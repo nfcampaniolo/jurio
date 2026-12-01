@@ -30,12 +30,37 @@ export async function requireAdminUser(
   return true;
 }
 
+const ROME_TZ = "Europe/Rome";
+
+/** Offset (ms) di Europe/Rome rispetto a UTC nell'istante dato (+1h o +2h con l'ora legale). */
+function romeOffsetMs(at: Date): number {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: ROME_TZ, hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    }).formatToParts(at).map(({ type, value }) => [type, Number(value)])
+  );
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return asUtc - Math.floor(at.getTime() / 1000) * 1000;
+}
+
+/** Mezzanotte di oggi in ora italiana, indipendente dal fuso del server (UTC su Cloud Functions). */
+export function startOfTodayInRome(now: Date = new Date()): Date {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: ROME_TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(now).map(({ type, value }) => [type, Number(value)])
+  );
+  const utcMidnight = Date.UTC(p.year, p.month - 1, p.day);
+  // Il cambio d'ora avviene alle 2-3 di notte, quindi l'offset a mezzanotte è quello di utcMidnight.
+  return new Date(utcMidnight - romeOffsetMs(new Date(utcMidnight)));
+}
+
 async function forEachTodaySentencePage(
   onPage: (docs: QueryDocumentSnapshot[], pageCount: number) => void | Promise<void>
 ): Promise<void> {
-  const midnight = new Date();
-  midnight.setHours(0, 0, 0, 0);
-  const midnightTs = Timestamp.fromDate(midnight);
+  const midnightTs = Timestamp.fromDate(startOfTodayInRome());
   let lastDoc: QueryDocumentSnapshot | null = null;
   let pageCount = 0;
 

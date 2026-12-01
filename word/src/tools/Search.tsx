@@ -1,6 +1,6 @@
 // Search.tsx
 /// <reference types="office-js" />
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { fetchWithSecurity } from "../firebase/functions";
 import { Fonte } from "./types";
 import { isWordEnvironment } from "./utils";
@@ -28,6 +28,15 @@ const Search: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef(false);
+
+  // All'arrivo della risposta porta in vista l'esito (non quando lo si ritrova riaprendo lo strumento).
+  useEffect(() => {
+    if (!testoQuote || isLoading || !pendingScroll.current) return;
+    pendingScroll.current = false;
+    resultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [testoQuote, isLoading]);
 
   // ─────────────────────────────────────────────
   // 2. SINCRONIZZAZIONE CACHE (useEffect)
@@ -114,6 +123,7 @@ const Search: React.FC = () => {
       await readSseStream<{ testoQuote?: string; fonti?: Fonte[] }>(response, {
         onStatus: setStatusMessage,
         onResult: (result) => {
+          pendingScroll.current = true;
           setTestoQuote(result?.testoQuote || "");
           setFonti(result?.fonti || []);
         },
@@ -195,7 +205,7 @@ const Search: React.FC = () => {
       )}
 
       {testoQuote && (
-        <div className="result-section">
+        <div className="result-section" ref={resultsRef}>
           <div className="result-box">
             <div className="result-header">
               <h3>Esito della ricerca</h3>

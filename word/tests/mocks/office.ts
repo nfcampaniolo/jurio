@@ -14,24 +14,52 @@ export interface FakeRange {
   insertText: ReturnType<typeof vi.fn>;
   insertComment: ReturnType<typeof vi.fn>;
   insertFootnote: ReturnType<typeof vi.fn>;
+  getRange: ReturnType<typeof vi.fn>;
+  select: ReturnType<typeof vi.fn>;
   /** Range creati da insertText (per verificare ad es. il link di una citazione). */
-  inserted: { hyperlink?: string }[];
+  inserted: InsertedRange[];
 }
 
-function makeRange(text: string): FakeRange {
-  const inserted: { hyperlink?: string }[] = [];
-  return {
+export interface InsertedRange {
+  text: string;
+  hyperlink?: string;
+  font: { bold?: boolean; italic?: boolean };
+  insertText: ReturnType<typeof vi.fn>;
+  select: ReturnType<typeof vi.fn>;
+}
+
+/**
+ * Range minimale. `inserted` è condiviso tra il range e quelli derivati (getRange/insertText),
+ * così i test vedono in ordine tutto il testo inserito a partire dalla selezione.
+ */
+function makeRange(text: string, inserted: InsertedRange[] = [], textBefore = text): FakeRange {
+  const insertedRange = (t: string): InsertedRange => {
+    const r: InsertedRange = {
+      text: t,
+      font: {},
+      insertText: vi.fn((next: string) => insertedRange(next)),
+      select: vi.fn(),
+    };
+    inserted.push(r);
+    return r;
+  };
+  const range: FakeRange = {
     text,
     load: vi.fn(),
-    insertText: vi.fn(() => {
-      const range = {};
-      inserted.push(range);
-      return range;
-    }),
+    insertText: vi.fn((t: string) => insertedRange(t)),
     insertComment: vi.fn(),
-    insertFootnote: vi.fn(),
+    insertFootnote: vi.fn(() => ({ reference: { select: vi.fn() } })),
+    getRange: vi.fn(() => range),
+    select: vi.fn(),
     inserted,
   };
+  // Testo del paragrafo dall'inizio fino alla fine della selezione (per decidere lo spazio).
+  Object.assign(range, {
+    paragraphs: {
+      getLast: () => ({ getRange: () => ({ expandTo: () => ({ text: textBefore, load: vi.fn() }) }) }),
+    },
+  });
+  return range;
 }
 
 export interface WordMock {
@@ -45,8 +73,10 @@ export interface WordMock {
 
 const normalize = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 
-export function installWordMock(opts: { selectionText?: string; bodyText?: string } = {}): WordMock {
-  const selection = makeRange(opts.selectionText ?? "");
+export function installWordMock(
+  opts: { selectionText?: string; bodyText?: string; textBefore?: string } = {}
+): WordMock {
+  const selection = makeRange(opts.selectionText ?? "", [], opts.textBefore ?? opts.selectionText ?? "");
   const foundRanges: FakeRange[] = [];
   const bodyRange = makeRange(opts.bodyText ?? "");
 
@@ -66,7 +96,9 @@ export function installWordMock(opts: { selectionText?: string; bodyText?: strin
 
   g.Word = {
     run,
-    InsertLocation: { replace: "Replace", end: "End", start: "Start" },
+    InsertLocation: { replace: "Replace", end: "End", start: "Start", after: "After", before: "Before" },
+    RangeLocation: { start: "Start", end: "End", whole: "Whole" },
+    SelectionMode: { start: "Start", end: "End", select: "Select" },
   };
 
   return { selection, body, foundRanges, run, sync };

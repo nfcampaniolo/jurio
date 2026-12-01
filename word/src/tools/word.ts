@@ -31,13 +31,36 @@ export async function readDocumentText(): Promise<string> {
   });
 }
 
-/** Inserisce la citazione subito dopo la selezione (non la sostituisce), con link alla scheda Jurio. */
+/** Caratteri dopo i quali la citazione si attacca senza spazio (inizio paragrafo, spazi, aperture). */
+const NO_SPACE_AFTER = /(^|[\s(\[{«"“'‘/-])$/;
+
+/**
+ * Inserisce la citazione subito dopo la selezione (non la sostituisce), con link alla scheda Jurio.
+ * - si aggancia sempre alla fine della selezione, che sia un cursore o un passaggio selezionato;
+ * - aggiunge uno spazio se il testo precedente non ne ha già uno;
+ * - non eredita grassetto/corsivo dal punto di inserimento;
+ * - lascia il cursore dopo la citazione, così inserimenti successivi si accodano.
+ */
 export async function insertCitation(text: string, url?: string): Promise<void> {
   assertWord();
   await Word.run(async (context) => {
     const selection = context.document.getSelection();
-    const range = selection.insertText(text, Word.InsertLocation.end);
+    const end = selection.getRange(Word.RangeLocation.end);
+    const before = selection.paragraphs.getLast().getRange(Word.RangeLocation.start).expandTo(end);
+    before.load("text");
+    await context.sync();
+
+    let cursor: Word.Range = end;
+    if (!NO_SPACE_AFTER.test(before.text ?? "")) {
+      cursor = end.insertText(" ", Word.InsertLocation.after);
+      cursor.font.bold = false;
+      cursor.font.italic = false;
+    }
+    const range = cursor.insertText(text, Word.InsertLocation.after);
+    range.font.bold = false;
+    range.font.italic = false;
     if (url) range.hyperlink = url;
+    range.select(Word.SelectionMode.end);
     await context.sync();
   });
 }
@@ -59,7 +82,12 @@ export async function insertFootnote(text: string): Promise<void> {
     );
   }
   await Word.run(async (context) => {
-    context.document.getSelection().insertFootnote(text);
+    // Il richiamo va alla fine della selezione e il cursore resta subito dopo di esso.
+    const note = context.document
+      .getSelection()
+      .getRange(Word.RangeLocation.end)
+      .insertFootnote(text);
+    note.reference.select(Word.SelectionMode.end);
     await context.sync();
   });
 }

@@ -1,6 +1,6 @@
 // src/components/Redrafting.tsx
 /// <reference types="office-js" />
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { FascicoloSelector } from "./FascicoloSelector";
 import { DocumentInputArea } from "./DocumentInputArea";
 import { PastFascicolo, fetchWithSecurity } from "../firebase/functions";
@@ -25,6 +25,15 @@ const Redrafting: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const pendingScroll = useRef(false);
+
+  // All'arrivo della bozza porta in vista il testo proposto (renderizzato solo a elaborazione conclusa).
+  useEffect(() => {
+    if (!bozzaGenerata || isProcessing || !pendingScroll.current) return;
+    pendingScroll.current = false;
+    resultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [bozzaGenerata, isProcessing]);
 
   // ─────────────────────────────────────────────
   // AZIONE 1: CHIAMATA ALL'AI (Re-Drafting)
@@ -53,7 +62,10 @@ const Redrafting: React.FC = () => {
       await readSseStream<{ risultato?: string }>(response, {
         onStatus: setStatusMessage,
         onResult: (result) => {
-          if (result?.risultato) setBozzaGenerata(result.risultato);
+          if (result?.risultato) {
+            pendingScroll.current = true;
+            setBozzaGenerata(result.risultato);
+          }
         },
       });
     } catch (err: unknown) {
@@ -147,7 +159,7 @@ const Redrafting: React.FC = () => {
 
       {/* ZONA OUTPUT: Editabile dall'utente */}
       {!isProcessing && bozzaGenerata && (
-        <div className="result-section">
+        <div className="result-section" ref={resultsRef}>
           <div className="result-box">
             <div className="result-header">
               <h3>Testo proposto</h3>

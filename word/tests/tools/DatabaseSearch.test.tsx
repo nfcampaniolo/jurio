@@ -70,7 +70,7 @@ describe("Ricerca in banca dati (senza AI)", () => {
     await waitFor(() =>
       expect(word.selection.insertText).toHaveBeenCalledWith(
         "Cassazione civile, Sez. III n. 1234/2020 (ECLI:IT:CASS:2020:1234CIV)",
-        "End"
+        "After"
       )
     );
     expect(word.selection.inserted[0].hyperlink).toBe("https://jurio.it/giurisprudenza/s1");

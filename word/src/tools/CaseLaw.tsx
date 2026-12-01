@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { RisultatoRicerca, startWordAgentStream } from "../api/wordApi";
 import { AiQuotaNote } from "../components/AiQuota";
 import { ResultCard } from "../components/ResultCard";
@@ -25,6 +25,16 @@ const CaseLaw: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const resultsRef = useRef<HTMLElement>(null);
+  const pendingScroll = useRef(false);
+
+  // All'arrivo del risultato porta in vista la sezione (sintesi + precedenti).
+  // La sezione è renderizzata solo a loading concluso, quindi si attende anche quello.
+  useEffect(() => {
+    if (!esito || loading || !pendingScroll.current) return;
+    pendingScroll.current = false;
+    resultsRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [esito, loading]);
 
   const avvia = async () => {
     setError("");
@@ -59,12 +69,14 @@ const CaseLaw: React.FC = () => {
       const response = await startWordAgentStream({ action: "case_law", documento });
       await readSseStream<Esito>(response, {
         onStatus: setStatus,
-        onResult: (r) =>
+        onResult: (r) => {
+          pendingScroll.current = true;
           setEsito({
             sintesi: r?.sintesi ?? "",
             query: r?.query ?? [],
             risultati: r?.risultati ?? [],
-          }),
+          });
+        },
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Si è verificato un errore.");
@@ -123,7 +135,7 @@ const CaseLaw: React.FC = () => {
       )}
 
       {esito && !loading && (
-        <section className="result-section">
+        <section className="result-section" ref={resultsRef}>
           <details className="summary-box" open>
             <summary>Sintesi del documento</summary>
             <p>{esito.sintesi}</p>
