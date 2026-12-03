@@ -1,24 +1,23 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ fetchWithSecurity: vi.fn() }));
 vi.mock("@word/firebase/functions", () => ({ fetchWithSecurity: mocks.fetchWithSecurity }));
-// Il selettore dei criteri ha i suoi test: qui un semplice select evita la chiamata "prompts".
-vi.mock("@word/components/PromptSelector", () => ({
-  PromptSelector: ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-    <select aria-label="Criteri di revisione" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">Standard</option>
-      <option value="pb1">Playbook</option>
-    </select>
-  ),
-}));
 
 import Review from "@word/tools/Review";
 import type { TesiReview } from "@word/tools/types";
 import { installWordMock, uninstallOfficeMocks } from "../mocks/office";
-import { readMemoryState, writeMemoryState } from "@word/tools/memoryState";
+import { clearMemoryState, readMemoryState, writeMemoryState } from "@word/tools/memoryState";
 import { SSE_DONE, sseEvent, sseResponse } from "../mocks/sse";
+import { jsonResponse } from "../mocks/http";
+
+const playbooks = {
+  jurio: [{ id: "playbook-nda", titolo: "Accordo di riservatezza (NDA)", obiettivo: "Revisione di NDA bilaterali" }],
+  personali: [{ id: "pb1", titolo: "Locazioni studio", obiettivo: "Lato conduttore" }],
+};
+const reviewCalls = () =>
+  mocks.fetchWithSecurity.mock.calls.filter((c) => (c[1] as { action: string }).action === "review");
 
 const WORD_AGENT_URL = "https://wordagent.test";
 const UUID = "123e4567-e89b-12d3-a456-426614174000";
@@ -45,6 +44,9 @@ describe("Review (Analisi conformità)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "log").mockImplementation(() => {});
     Element.prototype.scrollIntoView = vi.fn();
+    mocks.fetchWithSecurity.mockReset();
+    // Elenco dei playbook già caricato nella sessione del pannello: nessuna chiamata "playbooks".
+    writeMemoryState("review_playbooks", playbooks);
   });
 
   it("il bottone è disabilitato senza testo", () => {
@@ -55,7 +57,7 @@ describe("Review (Analisi conformità)", () => {
   it("invia action=review con il testo spezzato in chunk e le istruzioni", async () => {
     mocks.fetchWithSecurity.mockResolvedValue(sseResponse([SSE_DONE]));
     render(<Review />);
-    fireEvent.change(screen.getByPlaceholderText(/clausola risolutiva/), { target: { value: "focus" } });
+    fireEvent.change(screen.getByLabelText("Criteri di revisione (facoltativi)"), { target: { value: "focus" } });
     startReview("x".repeat(2000));
     await waitFor(() => expect(mocks.fetchWithSecurity).toHaveBeenCalled());
     const [url, payload] = mocks.fetchWithSecurity.mock.calls[0];
@@ -144,13 +146,87 @@ describe("Review (Analisi conformità)", () => {
     expect(readMemoryState("review_testoAtto")).toBe("");
   });
 
-  it("invia il prompt o playbook scelto come promptId", async () => {
+  it("mostra solo i playbook (Jurio e personali) con il link Gestisci alla sezione dedicata", () => {
+    render(<Review />);
+    const select = screen.getByLabelText("Playbook");
+    expect(within(select).getByRole("group", { name: "Playbook Jurio" })).toBeInTheDocument();
+    expect(within(select).getByRole("group", { name: "I tuoi playbook" })).toBeInTheDocument();
+    expect(within(select).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Nessun playbook: scrivo i miei criteri",
+      "Accordo di riservatezza (NDA)",
+      "Locazioni studio",
+    ]);
+    expect(screen.getByRole("link", { name: "Gestisci" })).toHaveAttribute(
+      "href",
+      "https://jurio.it/profilo/prompt-builder#playbook-revisione"
+    );
+  });
+
+  it("carica i playbook dal server alla prima apertura", async () => {
+    clearMemoryState();
+    mocks.fetchWithSecurity.mockImplementation(async () => jsonResponse(playbooks));
+    render(<Review />);
+    expect(await screen.findByRole("option", { name: "Locazioni studio" })).toBeInTheDocument();
+    expect(mocks.fetchWithSecurity).toHaveBeenCalledWith(WORD_AGENT_URL, { action: "playbooks" });
+  });
+
+  it("con un playbook scelto nasconde i criteri scritti e invia solo il promptId", async () => {
     mocks.fetchWithSecurity.mockResolvedValue(sseResponse([SSE_DONE]));
     render(<Review />);
-    fireEvent.change(screen.getByLabelText("Criteri di revisione"), { target: { value: "pb1" } });
+    fireEvent.change(screen.getByLabelText("Criteri di revisione (facoltativi)"), { target: { value: "scritti" } });
+    fireEvent.change(screen.getByLabelText("Playbook"), { target: { value: "playbook-nda" } });
+    expect(screen.queryByLabelText("Criteri di revisione (facoltativi)")).toBeNull();
+    expect(screen.getByText("Revisione di NDA bilaterali")).toBeInTheDocument();
     startReview();
-    await waitFor(() => expect(mocks.fetchWithSecurity).toHaveBeenCalled());
-    expect(mocks.fetchWithSecurity.mock.calls[0][1]).toMatchObject({ action: "review", promptId: "pb1" });
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    expect(reviewCalls()[0][1]).toMatchObject({ action: "review", promptId: "playbook-nda", promptIndirizzamento: "" });
+  });
+
+  it("salva i criteri come playbook prima dell'analisi e poi lo usa per id", async () => {
+    mocks.fetchWithSecurity.mockImplementation(async (_url: string, body: { action: string }) =>
+      body.action === "save_playbook"
+        ? jsonResponse({ id: "nuovo", titolo: "Appalti", obiettivo: "Lato committente" }, 201)
+        : sseResponse([SSE_DONE])
+    );
+    render(<Review />);
+    fireEvent.change(screen.getByLabelText("Criteri di revisione (facoltativi)"), { target: { value: " penali alte in rosso " } });
+    fireEvent.click(screen.getByLabelText("Salva come playbook per riutilizzarlo"));
+    fireEvent.change(screen.getByLabelText("Titolo del playbook"), { target: { value: " Appalti " } });
+    fireEvent.change(screen.getByLabelText("Obiettivo del playbook"), { target: { value: " Lato committente " } });
+    startReview();
+    await waitFor(() => expect(reviewCalls()).toHaveLength(1));
+    const actions = mocks.fetchWithSecurity.mock.calls.map((c) => (c[1] as { action: string }).action);
+    expect(actions).toEqual(["save_playbook", "review"]);
+    expect(mocks.fetchWithSecurity.mock.calls[0][1]).toEqual({
+      action: "save_playbook", titolo: "Appalti", obiettivo: "Lato committente", testo: "penali alte in rosso",
+    });
+    expect(reviewCalls()[0][1]).toMatchObject({ promptId: "nuovo", promptIndirizzamento: "" });
+    expect(await screen.findByRole("option", { name: "Appalti" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Playbook")).toHaveValue("nuovo");
+  });
+
+  it("'Salva come playbook' senza titolo blocca prima di qualsiasi chiamata", async () => {
+    render(<Review />);
+    fireEvent.change(screen.getByLabelText("Criteri di revisione (facoltativi)"), { target: { value: "criteri" } });
+    fireEvent.click(screen.getByLabelText("Salva come playbook per riutilizzarlo"));
+    fireEvent.change(screen.getByLabelText("Obiettivo del playbook"), { target: { value: "Locazioni" } });
+    startReview();
+    expect(await screen.findByText("Per salvare il playbook indica titolo e obiettivo.")).toBeInTheDocument();
+    expect(mocks.fetchWithSecurity).not.toHaveBeenCalled();
+  });
+
+  it("se il salvataggio del playbook fallisce non parte l'analisi", async () => {
+    mocks.fetchWithSecurity.mockImplementation(async () =>
+      jsonResponse({ error: "Conflict", details: "Hai raggiunto il massimo di 50 playbook salvati." }, 409)
+    );
+    render(<Review />);
+    fireEvent.change(screen.getByLabelText("Criteri di revisione (facoltativi)"), { target: { value: "criteri" } });
+    fireEvent.click(screen.getByLabelText("Salva come playbook per riutilizzarlo"));
+    fireEvent.change(screen.getByLabelText("Titolo del playbook"), { target: { value: "T" } });
+    fireEvent.change(screen.getByLabelText("Obiettivo del playbook"), { target: { value: "O" } });
+    startReview();
+    expect(await screen.findByText(/massimo di 50 playbook/)).toBeInTheDocument();
+    expect(reviewCalls()).toHaveLength(0);
   });
 
   it("mostra gli orientamenti difformi della tesi", () => {

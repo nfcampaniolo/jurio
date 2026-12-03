@@ -1,8 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Add16Regular, ArrowUp20Filled, Comment16Regular } from "@fluentui/react-icons";
+import {
+  Add16Regular,
+  ArrowUp20Filled,
+  ChevronDown16Regular,
+  ChevronRight16Regular,
+  Comment16Regular,
+} from "@fluentui/react-icons";
 import { appendDictation, AutoTextarea } from "../components/AutoTextarea";
 import { DictationButton } from "../components/DictationButton";
-import { startWordAgentStream } from "../api/wordApi";
+import { DocumentoUsato, startWordAgentStream } from "../api/wordApi";
+import { DocumentPicker } from "../components/DocumentPicker";
+import { DocumentiUsati } from "../components/DocumentiUsati";
+import { PastFascicolo } from "../firebase/functions";
+import { FascicoloSelector } from "./FascicoloSelector";
 import { AiQuotaNote } from "../components/AiQuota";
 import { RichText } from "../components/RichText";
 import { usePlan } from "../plan/PlanContext";
@@ -18,6 +28,8 @@ interface Turno {
   role: "user" | "model";
   text: string;
   fonti?: Fonte[];
+  documentiUsati?: DocumentoUsato[];
+  avvisiDocumenti?: string[];
 }
 
 /** Massimo di caratteri elaborabili per domanda: deve coincidere con `askDocumentChars` del backend (wordAgent/logic.ts). */
@@ -66,6 +78,9 @@ const Ask: React.FC = () => {
   const { aiEsaurita, refresh } = usePlan();
   const [turni, setTurni] = useMemoryState<Turno[]>("ask_turni", []);
   const [contesto, setContesto] = useMemoryState<Contesto>("ask_contesto", "document");
+  const [fascicolo, setFascicolo] = useMemoryState<PastFascicolo | null>("ask_fascicolo", null);
+  const [docs, setDocs] = useMemoryState<string[]>("ask_docs", []);
+  const [riferimentiAperti, setRiferimentiAperti] = useState(false);
   const [domanda, setDomanda] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(false);
@@ -99,13 +114,26 @@ const Ask: React.FC = () => {
         domanda: q,
         documento,
         cronologia,
+        ...(fascicolo ? { fascicoloId: fascicolo.id } : {}),
+        ...(docs.length > 0 ? { docs } : {}),
       });
-      await readSseStream<{ risposta?: string; fonti?: Fonte[] }>(response, {
+      await readSseStream<{
+        risposta?: string;
+        fonti?: Fonte[];
+        documentiUsati?: DocumentoUsato[];
+        avvisiDocumenti?: string[];
+      }>(response, {
         onStatus: setStatus,
         onResult: (r) =>
           setTurni((prev) => [
             ...prev,
-            { role: "model", text: r?.risposta ?? "", fonti: r?.fonti ?? [] },
+            {
+              role: "model",
+              text: r?.risposta ?? "",
+              fonti: r?.fonti ?? [],
+              documentiUsati: r?.documentiUsati ?? [],
+              avvisiDocumenti: r?.avvisiDocumenti ?? [],
+            },
           ]),
       });
     } catch (err) {
@@ -156,6 +184,35 @@ const Ask: React.FC = () => {
         )}
       </div>
 
+      <div className="riferimenti">
+        <button
+          type="button"
+          className="riferimenti-toggle"
+          aria-expanded={riferimentiAperti}
+          aria-controls="ask-riferimenti"
+          onClick={() => setRiferimentiAperti((v) => !v)}
+        >
+          {riferimentiAperti ? <ChevronDown16Regular aria-hidden /> : <ChevronRight16Regular aria-hidden />}
+          <span>Fascicolo e documenti di Jurio</span>
+          {(fascicolo || docs.length > 0) && (
+            <span className="riferimenti-count">
+              {[fascicolo ? "1 fascicolo" : "", docs.length ? `${docs.length} doc.` : ""].filter(Boolean).join(" · ")}
+            </span>
+          )}
+        </button>
+        {riferimentiAperti && (
+          <div id="ask-riferimenti" className="riferimenti-body">
+            <FascicoloSelector selected={fascicolo} onSelect={setFascicolo} disabled={loading} />
+            <DocumentPicker
+              selected={docs}
+              onChange={setDocs}
+              disabled={loading}
+              descrizione="Fai domande anche su contratti, corrispondenza o atti del caso: a ogni domanda Jurio ne legge i passaggi pertinenti e indica da quale documento ricava la risposta."
+            />
+          </div>
+        )}
+      </div>
+
       <div className="chat" aria-live="polite">
         {turni.length === 0 && !loading && (
           <div className="chat-empty">
@@ -172,6 +229,7 @@ const Ask: React.FC = () => {
             {t.role === "user" ? <p>{t.text}</p> : <RichText text={t.text} />}
             {t.role === "model" && (
               <>
+                <DocumentiUsati usati={t.documentiUsati ?? []} avvisi={t.avvisiDocumenti ?? []} />
                 {t.fonti && t.fonti.length > 0 && (
                   <div className="fonti-section">
                     <h4>Fonti</h4>

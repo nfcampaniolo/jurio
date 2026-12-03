@@ -4,10 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ fetchWithSecurity: vi.fn() }));
 vi.mock("@word/firebase/functions", () => ({ fetchWithSecurity: mocks.fetchWithSecurity }));
-// Il selettore ha i suoi test (utils.test.tsx): qui lo sostituiamo con uno stub
+// Selettori con i loro test (utils.test.tsx, Search.test.tsx): qui stub che scelgono un elemento.
 vi.mock("@word/tools/FascicoloSelector", () => ({
   FascicoloSelector: ({ onSelect }: { onSelect: (f: unknown) => void }) => (
     <button onClick={() => onSelect({ id: "fasc-1", title: "Rossi c. Bianchi" })}>stub-seleziona-fascicolo</button>
+  ),
+}));
+vi.mock("@word/components/DocumentPicker", () => ({
+  DocumentPicker: ({ onChange, descrizione }: { onChange: (ids: string[]) => void; descrizione?: string }) => (
+    <button title={descrizione} onClick={() => onChange(["d1"])}>stub-seleziona-documento</button>
   ),
 }));
 
@@ -94,5 +99,22 @@ describe("Redrafting (Riscrivi)", () => {
     setText("x");
     fireEvent.click(screen.getByRole("button", { name: "Riscrivi Testo" }));
     expect(await screen.findByText("Errore modello")).toBeInTheDocument();
+  });
+
+  it("invia i documenti di Jurio scelti, mostra la bozza ampia e i documenti utilizzati", async () => {
+    mocks.fetchWithSecurity.mockResolvedValue(
+      sseResponse([
+        sseEvent({ result: { risultato: "Bozza", documentiUsati: [{ id: "d1", nome: "contratto.pdf" }], avvisiDocumenti: [] } }),
+        SSE_DONE,
+      ])
+    );
+    render(<Redrafting />);
+    setText("Clausola");
+    fireEvent.click(screen.getByText("stub-seleziona-documento"));
+    fireEvent.click(screen.getByRole("button", { name: "Riscrivi Testo" }));
+    const bozza = await screen.findByLabelText("Testo proposto");
+    expect(mocks.fetchWithSecurity.mock.calls[0][1]).toMatchObject({ action: "redraft", docs: ["d1"] });
+    expect(bozza).toHaveAttribute("rows", "12");
+    expect(screen.getByText("contratto.pdf")).toBeInTheDocument();
   });
 });

@@ -4,9 +4,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ fetchWithSecurity: vi.fn() }));
 vi.mock("@word/firebase/functions", () => ({ fetchWithSecurity: mocks.fetchWithSecurity }));
+// Selettori con i loro test (utils.test.tsx, Search.test.tsx): qui stub che scelgono un elemento.
+vi.mock("@word/tools/FascicoloSelector", () => ({
+  FascicoloSelector: ({ onSelect }: { onSelect: (f: unknown) => void }) => (
+    <button onClick={() => onSelect({ id: "fasc-1", title: "Rossi c. Bianchi" })}>stub-seleziona-fascicolo</button>
+  ),
+}));
+vi.mock("@word/components/DocumentPicker", () => ({
+  DocumentPicker: ({ onChange, descrizione }: { onChange: (ids: string[]) => void; descrizione?: string }) => (
+    <button title={descrizione} onClick={() => onChange(["d1"])}>stub-seleziona-documento</button>
+  ),
+}));
 
 import Ask, { ASK_DOCUMENT_LIMIT } from "@word/tools/Ask";
-import { readMemoryState } from "@word/tools/memoryState";
+import { clearMemoryState, readMemoryState } from "@word/tools/memoryState";
 import { installWordMock } from "../mocks/office";
 import { SSE_DONE, sseEvent, sseResponse } from "../mocks/sse";
 
@@ -127,5 +138,37 @@ describe("Chiedi al documento", () => {
     fireEvent.click(screen.getByRole("button", { name: "Nuova conversazione" }));
     expect(screen.queryByText("Risposta")).toBeNull();
     expect(screen.getByText("Esempi di domande:")).toBeInTheDocument();
+  });
+
+  it("fascicolo e documenti di Jurio: pannello chiuso di default, inviati con la domanda e documenti usati mostrati", async () => {
+    clearMemoryState();
+    installWordMock({ bodyText: "Atto" });
+    mocks.fetchWithSecurity.mockResolvedValue(
+      sseResponse([
+        sseEvent({
+          result: {
+            risposta: "Il canone è di 1.000 euro.",
+            fonti: [],
+            documentiUsati: [{ id: "d1", nome: "contratto.pdf" }],
+            avvisiDocumenti: ["Il documento perizia.pdf è ancora in elaborazione."],
+          },
+        }),
+        SSE_DONE,
+      ])
+    );
+    render(<Ask />);
+    const toggle = screen.getByRole("button", { name: /Fascicolo e documenti di Jurio/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("stub-seleziona-documento")).toBeNull();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByText("stub-seleziona-fascicolo"));
+    fireEvent.click(screen.getByText("stub-seleziona-documento"));
+    expect(toggle).toHaveTextContent("1 fascicolo · 1 doc.");
+    chiedi("Qual è il canone?");
+    expect(await screen.findByText("Il canone è di 1.000 euro.")).toBeInTheDocument();
+    expect(mocks.fetchWithSecurity.mock.calls[0][1]).toMatchObject({ fascicoloId: "fasc-1", docs: ["d1"] });
+    expect(screen.getByText("contratto.pdf")).toBeInTheDocument();
+    expect(screen.getByText("Il documento perizia.pdf è ancora in elaborazione.")).toBeInTheDocument();
+    clearMemoryState();
   });
 });

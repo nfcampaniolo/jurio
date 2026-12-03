@@ -86,6 +86,16 @@ vi.mock("@/features/document/components/PdfPreviewSidebar", () => ({
   ),
 }));
 
+vi.mock("@/features/document/components/TestoIntegraleSidebar", () => ({
+  TestoIntegraleSidebar: ({ id, uid, share }: { id: string; uid: string; share?: boolean }) => (
+    <div data-testid="mock-testo-integrale-sidebar">
+      <span>ID: {id}</span>
+      <span>UID: {uid}</span>
+      <span>Share: {share ? "true" : "false"}</span>
+    </div>
+  ),
+}));
+
 vi.mock("./RenderGiurisprudenza", () => ({
   RenderGiurisprudenza: ({
     data,
@@ -344,5 +354,42 @@ describe("MassimaCard Component Suite", () => {
 
     render(<MassimaCard result={doc} file={file} />, "/giurisprudenza/abc");
     expect(screen.queryByTestId("mock-pdf-preview-sidebar")).toBeNull();
+  });
+
+  test("su /giurisprudenza mostra il testo integrale quando il PDF non è mostrabile", () => {
+    const doc = {
+      tipo_documento: "sentenza",
+      organo_giudicante: "Corte di Cassazione",
+      massima: "Massima valida.",
+      fonte: "https://www.italgiure.giustizia.it/",
+    };
+
+    render(<MassimaCard result={doc} file={null} share uid="user-1" id="abc" />, "/giurisprudenza/abc");
+
+    const sidebar = screen.getByTestId("mock-testo-integrale-sidebar");
+    expect(within(sidebar).getByText("ID: abc")).toBeInTheDocument();
+    expect(within(sidebar).getByText("UID: user-1")).toBeInTheDocument();
+    expect(within(sidebar).getByText("Share: true")).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-pdf-preview-sidebar")).toBeNull();
+    expect(screen.queryByText(/fonte non ammessa/i)).toBeNull();
+  });
+
+  test("non mostra il testo integrale quando c'è l'anteprima PDF o fuori da /giurisprudenza", () => {
+    const ammesso = {
+      tipo_documento: "sentenza",
+      organo_giudicante: "Corte costituzionale",
+      massima: "Massima valida.",
+      fonte: "https://www.cortecostituzionale.it/",
+    };
+    const { unmount } = render(
+      <MassimaCard result={ammesso} file="https://storage.jurio.it/x.pdf" id="abc" />,
+      "/giurisprudenza/abc"
+    );
+    expect(screen.getByTestId("mock-pdf-preview-sidebar")).toBeInTheDocument();
+    expect(screen.queryByTestId("mock-testo-integrale-sidebar")).toBeNull();
+    unmount();
+
+    render(<MassimaCard result={ammesso} file={null} id="abc" />, "/documenti/abc");
+    expect(screen.queryByTestId("mock-testo-integrale-sidebar")).toBeNull();
   });
 });

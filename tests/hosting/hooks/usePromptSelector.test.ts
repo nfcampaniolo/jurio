@@ -136,6 +136,28 @@ describe("usePromptSelector Hook Suite", () => {
       expect(result.current.publicPrompts).toEqual(samplePublicPrompts);
     });
 
+    test("esclude istruzioni di scrittura e playbook dell'add-in Word da personali e pubblici", async () => {
+      mockGetDocs.mockImplementation(async (q: { args?: unknown[] }) => {
+        const path = (q?.args?.[0] as { path?: string } | undefined)?.path || "";
+        const docs = path.includes("prompt_list")
+          ? [
+              { id: "pub-a", data: () => ({ title: "Analisi" }) },
+              { id: "pub-w", data: () => ({ title: "Sentenza", type: "scrittura" }) },
+              { id: "pub-pb", data: () => ({ title: "NDA", type: "playbook" }) },
+            ]
+          : [
+              { id: "pers-a", data: () => ({ title: "Playbook" }) },
+              { id: "pers-w", data: () => ({ title: "Mio stile", type: "scrittura" }) },
+              { id: "pers-pb", data: () => ({ title: "Locazioni", type: "playbook" }) },
+            ];
+        return { docs };
+      });
+      const { result } = renderHook(() => usePromptSelector({ value: "", onChange: vi.fn() }));
+      await waitFor(() => expect(result.current.publicPrompts).toHaveLength(1));
+      expect(result.current.savedPrompts.map((p) => p.id)).toEqual(["pers-a"]);
+      expect(result.current.publicPrompts.map((p) => p.id)).toEqual(["pub-a"]);
+    });
+
     test("recupera esclusivamente i prompt pubblici se l'utente non è autenticato", async () => {
       mockAuthState.currentUser = null;
       const onChangeMock = vi.fn();

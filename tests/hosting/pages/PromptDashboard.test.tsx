@@ -10,7 +10,9 @@ const {
   mockRequestDelete,
   mockConfirmDelete,
   mockCancelDelete,
+  mockUpdateWritingPrompt,
 } = vi.hoisted(() => ({
+  mockUpdateWritingPrompt: vi.fn(),
   mockHandleOpenCreator: vi.fn(),
   mockHandleBackToList: vi.fn(),
   mockRequestDelete: vi.fn(),
@@ -122,9 +124,13 @@ vi.mock("@/shared/components/ConfirmModal", () => ({
 type PromptDashboardState = {
   view: "list" | "create";
   prompts: PromptItem[];
+  writingPrompts: { id: string; title: string; objective: string; content: string }[];
+  playbookPrompts: { id: string; title: string; objective: string; content: string }[];
   isLoading: boolean;
   selectedTemplate: TemplateItem | null;
   isDeleteModalOpen: boolean;
+  deletingWordPromptType: "scrittura" | "playbook" | null;
+  updateWordPrompt: (id: string, title: string, objective: string, content: string) => Promise<boolean>;
   handleOpenCreator: () => void;
   handleBackToList: () => void;
   requestDelete: (id: string) => void;
@@ -138,9 +144,13 @@ let mockDashboardState: PromptDashboardState = {
     { id: "p1", title: "Atto di Citazione" },
     { id: "p2", title: "Ricorso per Decreto Ingiuntivo" },
   ],
+  writingPrompts: [],
+  playbookPrompts: [],
   isLoading: false,
   selectedTemplate: null,
   isDeleteModalOpen: false,
+  deletingWordPromptType: null,
+  updateWordPrompt: mockUpdateWritingPrompt,
   handleOpenCreator: mockHandleOpenCreator,
   handleBackToList: mockHandleBackToList,
   requestDelete: mockRequestDelete,
@@ -166,7 +176,11 @@ describe("PromptDashboard Suite", () => {
         { id: "p1", title: "Atto di Citazione" },
         { id: "p2", title: "Ricorso per Decreto Ingiuntivo" },
       ],
+      writingPrompts: [],
+      playbookPrompts: [],
       isLoading: false,
+      deletingWordPromptType: null,
+      updateWordPrompt: mockUpdateWritingPrompt,
       selectedTemplate: null,
       isDeleteModalOpen: false,
       handleOpenCreator: mockHandleOpenCreator,
@@ -251,5 +265,79 @@ describe("PromptDashboard Suite", () => {
     // Click Conferma Eliminazione
     fireEvent.click(screen.getByTestId("btn-modal-confirm"));
     expect(mockConfirmDelete).toHaveBeenCalledTimes(1);
+  });
+
+  test("mostra le istruzioni di scrittura in una sezione separata con modifica ed eliminazione", async () => {
+    mockDashboardState.writingPrompts = [
+      { id: "w1", title: "Motivazione", objective: "Sentenze di merito", content: "Scrivi come sentenza" },
+    ];
+    mockUpdateWritingPrompt.mockResolvedValue(true);
+    renderComponent();
+
+    expect(screen.getByRole("heading", { name: /Istruzioni di scrittura/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("prompt-item-w1")).not.toBeInTheDocument();
+    expect(screen.getByText("Scrivi come sentenza")).toBeInTheDocument();
+    expect(screen.getByText("Sentenze di merito")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Elimina Motivazione" }));
+    expect(mockRequestDelete).toHaveBeenCalledWith("w1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica Motivazione" }));
+    fireEvent.change(screen.getByLabelText("Titolo"), { target: { value: "Motivazione breve" } });
+    expect(screen.getByLabelText("Obiettivo")).toHaveValue("Sentenze di merito");
+    fireEvent.change(screen.getByLabelText("Obiettivo"), { target: { value: "Sentenze brevi" } });
+    fireEvent.change(screen.getByLabelText("Testo dell'istruzione"), { target: { value: "Max 10 righe" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mockUpdateWritingPrompt).toHaveBeenCalledWith("w1", "Motivazione breve", "Sentenze brevi", "Max 10 righe");
+    expect(await screen.findByText("Scrivi come sentenza")).toBeInTheDocument();
+  });
+
+  test("senza istruzioni di scrittura spiega come salvarle da Word", () => {
+    renderComponent();
+    expect(screen.getByText(/Nessuna istruzione salvata/)).toBeInTheDocument();
+  });
+
+  test("il modale di eliminazione distingue le istruzioni di scrittura", () => {
+    mockDashboardState.isDeleteModalOpen = true;
+    mockDashboardState.deletingWordPromptType = "scrittura";
+    renderComponent();
+    expect(screen.getByText("Elimina Istruzione di Scrittura")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Confermi l'eliminazione definitiva dell'istruzione? Non sarà più disponibile nella Redazione con fonti dell'add-in Word."
+      )
+    ).toBeInTheDocument();
+  });
+
+  test("mostra i playbook in una sezione separata con modifica ed eliminazione", async () => {
+    mockDashboardState.playbookPrompts = [
+      { id: "pb1", title: "Locazioni", objective: "Lato conduttore", content: "Durata 6+6" },
+    ];
+    mockUpdateWritingPrompt.mockResolvedValue(true);
+    renderComponent();
+
+    const sezione = screen.getByRole("region", { name: /Playbook di revisione/ });
+    expect(sezione).toHaveAttribute("id", "playbook-revisione");
+    expect(screen.getByText("Durata 6+6")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Elimina Locazioni" }));
+    expect(mockRequestDelete).toHaveBeenCalledWith("pb1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Modifica Locazioni" }));
+    fireEvent.change(screen.getByLabelText("Criteri del playbook"), { target: { value: "Durata 9+6" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salva" }));
+    expect(mockUpdateWritingPrompt).toHaveBeenCalledWith("pb1", "Locazioni", "Lato conduttore", "Durata 9+6");
+    expect(await screen.findByText("Durata 6+6")).toBeInTheDocument();
+  });
+
+  test("senza playbook spiega come salvarli da Word", () => {
+    renderComponent();
+    expect(screen.getByText(/Nessun playbook salvato/)).toBeInTheDocument();
+  });
+
+  test("il modale di eliminazione distingue i playbook", () => {
+    mockDashboardState.isDeleteModalOpen = true;
+    mockDashboardState.deletingWordPromptType = "playbook";
+    renderComponent();
+    expect(screen.getByText("Elimina Playbook")).toBeInTheDocument();
   });
 });

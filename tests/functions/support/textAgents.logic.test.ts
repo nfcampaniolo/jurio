@@ -270,6 +270,49 @@ describe("speech and document text agents", () => {
     });
   });
 
+  it("with format 'readable' strips page stamps from court decisions and keeps paragraphs", async () => {
+    // Arrange
+    mocks.pdfExtract.mockResolvedValueOnce({
+      text: [
+        "SENTENZA",
+        "Il ricorso è infondato.",
+        "Corte di Cassazione - copia non ufficiale",
+        "2 ",
+        "P.Q.M.",
+        "Rigetta il ricorso.",
+      ].join("\n"),
+      numpages: 2,
+    });
+    const request = { ...extractRequest("sentences/abc-123.pdf"), body: { storagePath: "sentences/abc-123.pdf", format: "readable" } };
+    const res = response();
+
+    // Act
+    await executeExtractDocumentText(request as never, res as never);
+
+    // Assert
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      text: "SENTENZA\n\nIl ricorso è infondato.\n\nP.Q.M.\n\nRigetta il ricorso.",
+      pages: 2,
+    });
+  });
+
+  it("ignores format 'readable' outside the sentences folder", async () => {
+    // Arrange
+    const request = { ...extractRequest(), body: { storagePath: "docs/contract.pdf", format: "readable" } };
+    const res = response();
+
+    // Act
+    await executeExtractDocumentText(request as never, res as never);
+
+    // Assert
+    expect(res.json).toHaveBeenCalledWith({
+      success: true,
+      text: "Prima riga seconda riga\n\nterza",
+      pages: 3,
+    });
+  });
+
   it("returns not-found, size, and internal-error responses for storage extraction failures", async () => {
     // Arrange
     mocks.fileExists.mockResolvedValueOnce([false]);

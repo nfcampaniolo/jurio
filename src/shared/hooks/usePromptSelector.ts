@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { getFirestore, collection, getDocs, query, orderBy } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
-import type { SavedPrompt } from "@/interfaces/interfaces";
+import { isWordOnlyPrompt, type SavedPrompt } from "@/interfaces/interfaces";
 
 interface UsePromptSelectorProps {
   value: string;
@@ -23,11 +23,12 @@ export const usePromptSelector = ({ value, onChange }: UsePromptSelectorProps) =
         if (user) {
           const personalRef = collection(db, "register", user.uid, "prompts");
           const personalSnapshot = await getDocs(query(personalRef, orderBy("createdAt", "desc")));
+          // Istruzioni di scrittura e playbook servono solo all'add-in Word: qui solo i prompt di analisi.
           setSavedPrompts(
-            personalSnapshot.docs.map((doc) => ({
+            (personalSnapshot.docs.map((doc) => ({
               id: doc.id,
               ...doc.data(),
-            })) as SavedPrompt[]
+            })) as SavedPrompt[]).filter((p) => !isWordOnlyPrompt(p))
           );
         }
 
@@ -35,10 +36,10 @@ export const usePromptSelector = ({ value, onChange }: UsePromptSelectorProps) =
         const publicRef = collection(db, "prompt_list");
         const publicSnapshot = await getDocs(query(publicRef, orderBy("title", "asc")));
         setPublicPrompts(
-          publicSnapshot.docs.map((doc) => ({
+          (publicSnapshot.docs.map((doc) => ({
             id: doc.id,
             ...doc.data(),
-          })) as SavedPrompt[]
+          })) as SavedPrompt[]).filter((p) => !isWordOnlyPrompt(p))
         );
       } catch (error) {
         console.error("Errore caricamento prompt:", error);

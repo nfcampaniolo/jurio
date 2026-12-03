@@ -43,7 +43,7 @@ describe("registerEstraiTestoDocumento", () => {
     expect(mocks.mcpFetch).toHaveBeenCalledWith(
       JURIO_EXTRACT_TEXT_URL,
       "Bearer extract-token",
-      { storagePath: "sentences/8c0893ca-5a7a-471a-9ed0-128ab34d0bfa.pdf" }
+      { storagePath: "sentences/8c0893ca-5a7a-471a-9ed0-128ab34d0bfa.pdf", format: "readable" }
     );
 
     expect(result.content[0].text).toContain("ESTRAZIONE COMPLETATA (Pagine: 12)");
@@ -68,7 +68,7 @@ describe("registerEstraiTestoDocumento", () => {
     expect(mocks.mcpFetch).toHaveBeenCalledWith(
       JURIO_EXTRACT_TEXT_URL,
       "Bearer extract-token",
-      { storagePath: "sentences/abc123.pdf" }
+      { storagePath: "sentences/abc123.pdf", format: "readable" }
     );
     expect(result.content[0].text).toContain("ESTRAZIONE COMPLETATA");
   });

@@ -48,7 +48,57 @@ export interface PromptOption {
   obiettivo: string;
 }
 
-export interface PromptsResponse {
+/** Istruzioni di scrittura o playbook: pubblici di Jurio e personali dell'utente. */
+export interface SavedPromptsResponse {
   jurio: PromptOption[];
-  playbook: PromptOption[];
+  personali: PromptOption[];
+}
+
+/** Tipo di risposta atteso: decide il campo mostrato nel modulo delle informazioni mancanti. */
+export type TipoDomanda = "testo_breve" | "testo_lungo" | "scelta" | "data" | "importo";
+
+export interface Domanda {
+  id: string;
+  domanda: string;
+  tipo: TipoDomanda;
+  opzioni?: string[];
+  obbligatoria: boolean;
+}
+
+/** Documento di Jurio da cui sono arrivati estratti per la risposta. */
+export interface DocumentoUsato {
+  id: string;
+  nome: string;
+}
+
+/** Esito "domande" della redazione con fonti: servono informazioni prima di redigere. */
+export interface RichiestaInformazioni {
+  motivo: string;
+  domande: Domanda[];
+  /** Giro di domande corrente (1 = primo) e massimo previsto: dopo l'ultimo si redige comunque. */
+  giro: number;
+  maxGiri: number;
+}
+
+/** Domanda già posta e risposta dell'avvocato ("" se lasciata vuota: non verrà riproposta). */
+export interface InformazioneFornita {
+  domanda: string;
+  risposta: string;
+}
+
+export type StatoDocumento = "pronto" | "in_elaborazione" | "errore";
+
+/** Documento caricato su Jurio (proprio o condiviso), selezionabile nella redazione con fonti. */
+export interface DocumentoJurio {
+  id: string;
+  nome: string;
+  /** ISO 8601 o null. */
+  data: string | null;
+  stato: StatoDocumento;
+  fascicoli: { id: string; titolo: string }[];
+}
+
+export interface DocumentsResponse {
+  documenti: DocumentoJurio[];
+  max: number;
 }

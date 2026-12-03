@@ -82,6 +82,29 @@ describe("document-analysis endpoint", () => {
     });
   });
 
+  it.each([
+    ["personale", { exists: true, data: () => ({ type: "scrittura", content: "Scrivi come sentenza" }) }, { exists: false }],
+    ["pubblica", { exists: false }, { exists: true, data: () => ({ type: "scrittura", content: "Scrivi come sentenza" }) }],
+    ["playbook personale", { exists: true, data: () => ({ type: "playbook", content: "Durata 6+6" }) }, { exists: false }],
+    ["playbook pubblico", { exists: false }, { exists: true, data: () => ({ type: "playbook", content: "Durata 6+6" }) }],
+  ])("ignores a Word-only prompt (%s) as analysis prompt", async (_label, personal, pub) => {
+    mocks.db.collection.mockImplementation((name: string) => {
+      if (name === "register") {
+        return {
+          doc: () => ({
+            get: vi.fn().mockResolvedValue({ exists: true }),
+            collection: () => ({ doc: () => ({ get: vi.fn().mockResolvedValue(personal) }) }),
+          }),
+        };
+      }
+      if (name === "prompt_list") return { doc: () => ({ get: vi.fn().mockResolvedValue(pub) }) };
+      return { where: vi.fn().mockReturnThis(), count: vi.fn(() => ({ get: vi.fn().mockResolvedValue({ data: () => ({ count: 3 }) }) })) };
+    });
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await executeReasoning({ body: { question: "q", promptId: "w1" } } as never, res as never);
+    expect(mocks.reasoning).toHaveBeenCalledWith(expect.objectContaining({ customPrompt: undefined }));
+  });
+
   it("blocks analysis at the 100-document limit", async () => {
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }

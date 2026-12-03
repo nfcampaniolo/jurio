@@ -314,6 +314,8 @@ export function detectArticleSurnames(text: string, judgeWords: Set<string> = ne
     if (/^[ \t]+\p{Lu}/u.test(after)) continue;
     if (!isNameLikeWord(word) || CAPITALIZED_FUNCTION_WORDS.has(lower) || INSTITUTIONAL_WORDS.has(lower)) continue;
     if (judgeWords.has(lower) || AMBIGUOUS_NAME_WORDS.has(lower) || lower.length < 3) continue;
+    // Sigle di tre lettere ("la CTR", "il TAR", "la ASL"): non sono cognomi.
+    if (/^\p{Lu}{3}$/u.test(word)) continue;
     candidates.set(word, (candidates.get(word) ?? 0) + 1);
   }
 

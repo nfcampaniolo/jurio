@@ -17,7 +17,9 @@ const {
   mockOrderBy,
   mockOnSnapshot,
   mockDeleteDoc,
+  mockUpdateDoc,
 } = vi.hoisted(() => ({
+  mockUpdateDoc: vi.fn().mockResolvedValue(undefined),
   mockNavigate: vi.fn(),
   mockUseLocation: vi.fn(() => ({ hash: "", pathname: "/dashboard", search: "", state: null, key: "default" })),
   mockToast: {
@@ -73,6 +75,7 @@ vi.mock("firebase/firestore", () => ({
   orderBy: (field: string, dir?: "asc" | "desc") => mockOrderBy(field, dir),
   onSnapshot: mockOnSnapshot,
   deleteDoc: mockDeleteDoc,
+  updateDoc: mockUpdateDoc,
 }));
 
 /* ---------- helper per stream SSE ---------- */
@@ -286,6 +289,107 @@ describe("Prompt Hooks Suite", () => {
 
       unmount();
       expect(mockUnsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    test("separa le istruzioni di scrittura (type scrittura) dai prompt di analisi", () => {
+      mockOnSnapshot.mockImplementationOnce((_q: unknown, onNext: (snap: unknown) => void) => {
+        onNext({
+          docs: [
+            { id: "p-1", data: () => ({ title: "Prompt Appello" }) },
+            { id: "w-1", data: () => ({ title: "Motivazione", type: "scrittura", content: "Scrivi" }) },
+          ],
+        });
+        return mockUnsubscribe;
+      });
+      const { result } = renderHook(() => usePromptDashboard());
+      expect(result.current.prompts.map((p) => p.id)).toEqual(["p-1"]);
+      expect(result.current.writingPrompts.map((p) => p.id)).toEqual(["w-1"]);
+
+      act(() => result.current.requestDelete("w-1"));
+      expect(result.current.deletingWordPromptType).toBe("scrittura");
+      act(() => result.current.requestDelete("p-1"));
+      expect(result.current.deletingWordPromptType).toBeNull();
+    });
+
+    test("separa i playbook (type playbook) da prompt di analisi e istruzioni; messaggi dedicati", async () => {
+      mockOnSnapshot.mockImplementationOnce((_q: unknown, onNext: (snap: unknown) => void) => {
+        onNext({
+          docs: [
+            { id: "p-1", data: () => ({ title: "Prompt Appello" }) },
+            { id: "w-1", data: () => ({ title: "Motivazione", type: "scrittura", content: "Scrivi" }) },
+            { id: "pb-1", data: () => ({ title: "Locazioni", type: "playbook", content: "Durata" }) },
+          ],
+        });
+        return mockUnsubscribe;
+      });
+      const { result } = renderHook(() => usePromptDashboard());
+      expect(result.current.prompts.map((p) => p.id)).toEqual(["p-1"]);
+      expect(result.current.writingPrompts.map((p) => p.id)).toEqual(["w-1"]);
+      expect(result.current.playbookPrompts.map((p) => p.id)).toEqual(["pb-1"]);
+
+      act(() => result.current.requestDelete("pb-1"));
+      expect(result.current.deletingWordPromptType).toBe("playbook");
+
+      let ok = false;
+      await act(async () => {
+        ok = await result.current.updateWordPrompt("pb-1", "Locazioni", "Conduttore", "Durata 6+6");
+      });
+      expect(ok).toBe(true);
+      expect(mockToast.success).toHaveBeenCalledWith("Playbook aggiornato.");
+    });
+
+    test("updateWordPrompt accetta istruzioni lunghe fino a 10.000 caratteri", async () => {
+      const { result } = renderHook(() => usePromptDashboard());
+      let ok = false;
+      await act(async () => {
+        ok = await result.current.updateWordPrompt("w-1", "t", "o", "x".repeat(10_000));
+      });
+      expect(ok).toBe(true);
+    });
+
+    test("updateWordPrompt aggiorna solo titolo, obiettivo e testo", async () => {
+      const { result } = renderHook(() => usePromptDashboard());
+      let ok = false;
+      await act(async () => {
+        ok = await result.current.updateWordPrompt("w-1", "  Nuovo titolo ", " Nuovo obiettivo ", " Nuovo testo ");
+      });
+      expect(ok).toBe(true);
+      expect(mockDoc).toHaveBeenCalledWith(mockFirestoreDb, "register", "usr_flv_2026", "prompts", "w-1");
+      expect(mockUpdateDoc).toHaveBeenCalledWith(expect.anything(), {
+        title: "Nuovo titolo",
+        objective: "Nuovo obiettivo",
+        content: "Nuovo testo",
+      });
+      expect(mockToast.success).toHaveBeenCalledWith("Istruzione aggiornata.");
+    });
+
+    test.each([
+      ["", "obiettivo", "testo"],
+      ["titolo", " ", "testo"],
+      ["titolo", "obiettivo", "  "],
+      ["t".repeat(121), "obiettivo", "testo"],
+      ["titolo", "o".repeat(1001), "testo"],
+      ["titolo", "obiettivo", "x".repeat(10_001)],
+    ])("updateWordPrompt rifiuta %j / %j / testo non validi senza scrivere", async (title, objective, content) => {
+      const { result } = renderHook(() => usePromptDashboard());
+      let ok = true;
+      await act(async () => {
+        ok = await result.current.updateWordPrompt("w-1", title, objective, content);
+      });
+      expect(ok).toBe(false);
+      expect(mockUpdateDoc).not.toHaveBeenCalled();
+      expect(mockToast.error).toHaveBeenCalled();
+    });
+
+    test("updateWordPrompt segnala l'errore se Firestore rifiuta", async () => {
+      mockUpdateDoc.mockRejectedValueOnce(new Error("denied"));
+      const { result } = renderHook(() => usePromptDashboard());
+      let ok = true;
+      await act(async () => {
+        ok = await result.current.updateWordPrompt("w-1", "t", "o", "c");
+      });
+      expect(ok).toBe(false);
+      expect(mockToast.error).toHaveBeenCalledWith("Errore durante il salvataggio dell'istruzione.");
     });
 
     test("gestisce errore nel listener onSnapshot mostrando toast", () => {

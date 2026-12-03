@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => {
     "executeSpeechToTextAgent",
     "executeExtractDocumentText",
     "executeSubmitFeedback",
+    "executeGetSentenceText",
     "executeAdminMaintenanceTask",
     "executeAdminMergeCategoryTask",
     "executeAdminUploadManualContentTask",
@@ -116,6 +117,9 @@ vi.mock("../../functions/src/support/textAgents.logic", () => ({
   executeSpeechToTextAgent: mocks.handlers.executeSpeechToTextAgent,
   executeExtractDocumentText: mocks.handlers.executeExtractDocumentText,
 }));
+vi.mock("../../functions/src/support/sentenceText.logic", () => ({
+  executeGetSentenceText: mocks.handlers.executeGetSentenceText,
+}));
 vi.mock("../../functions/src/support/feedback.logic", () => ({
   executeSubmitFeedback: mocks.handlers.executeSubmitFeedback,
 }));
@@ -199,6 +203,7 @@ const requestDispatches: Array<[keyof typeof functions, keyof typeof mocks.handl
   ["generateEmbedding", "executeGenerateEmbedding"],
   ["speechToTextAgent", "executeSpeechToTextAgent"],
   ["extractDocumentText", "executeExtractDocumentText"],
+  ["getSentenceText", "executeGetSentenceText"],
   ["submitFeedback", "executeSubmitFeedback"],
   ["adminMaintenanceTask", "executeAdminMaintenanceTask"],
   ["adminMergeCategoryTask", "executeAdminMergeCategoryTask"],
@@ -246,7 +251,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(49);
+    expect(exportedRegistrations).toHaveLength(50);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({

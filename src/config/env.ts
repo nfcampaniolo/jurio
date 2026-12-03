@@ -58,6 +58,10 @@ export const getPrompt = (): string | undefined => {
 export const getFeedback = (): string | undefined => {
   return import.meta.env.VITE_FEEDBACK_ENDPOINT;
 };
+/** Testo integrale anonimizzato di un provvedimento (funzione getSentenceText). */
+export const getSentenceTextEndpoint = (): string | undefined => {
+  return import.meta.env.VITE_SENTENCE_TEXT_ENDPOINT;
+};
 
 export function getSessionUrl() {
   const env = import.meta.env as Record<string, unknown>;

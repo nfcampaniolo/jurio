@@ -21,7 +21,11 @@ vi.mock("node:crypto", async (importOriginal) => {
 
 import {
   estraiFontiDalRisultato,
+  normalizzaDomande,
   rimuoviIdInterni,
+  valutaInformazioniMancanti,
+  WORD_LITE_MODEL,
+  WORD_MAX_TURNS,
   wordAskFlow,
   wordCaseLawFlow,
   wordQuoteFlow,
@@ -84,7 +88,7 @@ describe("Word-agent flows", () => {
     mocks.generate.mockResolvedValueOnce({ text: "NESSUN_RISULTATO", messages: [] });
     const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
     await expect(quote({ contesto: "case", userId: "u1" }, { sendChunk: vi.fn() }))
-      .resolves.toEqual({ testoQuote: "Nessuna giurisprudenza pertinente trovata per questo concetto.", fonti: [] });
+      .resolves.toEqual({ testoQuote: "", fonti: [], senzaFonti: true, documentiUsati: [], avvisiDocumenti: [] });
     mocks.generate.mockResolvedValueOnce({ output: { tesi: [] } });
     const review = wordReviewFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
     await expect(review({ chunks: [], userId: "u1" }, { sendChunk: vi.fn() })).resolves.toEqual({ tesi: [] });
@@ -108,11 +112,152 @@ describe("Word-agent flows", () => {
     }, { sendChunk })).resolves.toEqual({
       testoQuote: "Quote text",
       fonti: [{ id: "doc-1", titolo: "5/24", url: undefined, score: 0.88 }],
+      senzaFonti: false,
+      documentiUsati: [],
+      avvisiDocumenti: [],
     });
     expect(mocks.generate.mock.calls[0][0].messages[1].content[0].text)
       .toContain("<ISTRUZIONE_UTENTE>\nfocus");
+    expect(mocks.generate.mock.calls[0][0].messages[1].content[0].text).not.toContain("ISTRUZIONI_DI_SCRITTURA");
     expect(mocks.generate.mock.calls[0][0].context.uiFilters).toEqual([]);
     expect(sendChunk).toHaveBeenCalledWith({ status: "Analisi sentenze trovate..." });
+  });
+
+  it("without relevant sources drafts from the prompt only, strips the marker and hides tool results", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      text: "[SENZA_FONTI]\nIl recesso va esercitato secondo buona fede.",
+      request: { messages: [{ role: "tool", content: [{ toolResponse: { output: [{ id: "x", caseNumber: "1/24" }] } }] }] },
+    });
+    const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+    await expect(quote({ contesto: "recesso", userId: "u1" }, { sendChunk: vi.fn() })).resolves.toEqual({
+      testoQuote: "Il recesso va esercitato secondo buona fede.",
+      fonti: [],
+      senzaFonti: true,
+      documentiUsati: [],
+      avvisiDocumenti: [],
+    });
+  });
+
+  it("treats a drafted text as source-less when the tool returned nothing, even without the marker", async () => {
+    mocks.generate.mockResolvedValueOnce({ text: "Testo redatto.", messages: [] });
+    const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+    await expect(quote({ contesto: "x", userId: "u1" }, { sendChunk: vi.fn() })).resolves.toEqual({
+      testoQuote: "Testo redatto.",
+      fonti: [],
+      senzaFonti: true,
+      documentiUsati: [],
+      avvisiDocumenti: [],
+    });
+  });
+
+  it("normalizes model questions: max 5, unique ids, 'scelta' only with at least two options", () => {
+    const domande = normalizzaDomande([
+      { id: "parte assistita!", domanda: " Chi? ", tipo: "testo_breve", obbligatoria: true },
+      { id: "parteassistita", domanda: "Ancora?", tipo: "testo_lungo", obbligatoria: false },
+      { id: "tipo", domanda: "Quale?", tipo: "scelta", opzioni: ["Solo una"], obbligatoria: false },
+      { id: "", domanda: "Importo", tipo: "importo", obbligatoria: false },
+      { id: "vuota", domanda: "  ", tipo: "data", obbligatoria: false },
+      { id: "d", domanda: "Quando?", tipo: "data", obbligatoria: false },
+      { id: "e", domanda: "Sesta", tipo: "scelta", opzioni: ["A", "B"], obbligatoria: false },
+      { id: "f", domanda: "Settima", tipo: "testo_breve", obbligatoria: false },
+    ] as never);
+    expect(domande).toHaveLength(5);
+    expect(domande[0]).toEqual({ id: "parteassistita", domanda: "Chi?", tipo: "testo_breve", obbligatoria: true });
+    expect(domande[1].id).toBe("parteassistita_2");
+    expect(domande[2]).toEqual({ id: "tipo", domanda: "Quale?", tipo: "testo_breve", obbligatoria: false });
+    expect(domande[3].id).toBe("d4");
+    expect(domande[4]).toEqual({ id: "d", domanda: "Quando?", tipo: "data", obbligatoria: false });
+    expect(normalizzaDomande([
+      { id: "e", domanda: "Tipo", tipo: "scelta", opzioni: [" A ", "B", ""], obbligatoria: false },
+    ] as never)).toEqual([{ id: "e", domanda: "Tipo", tipo: "scelta", opzioni: ["A", "B"], obbligatoria: false }]);
+  });
+
+  it("asks for missing information with the lite model and no tools, or returns null", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: { servonoInformazioni: true, motivo: " Servono dati ", domande: [
+      { id: "parte", domanda: "Chi è la parte assistita?", tipo: "testo_breve", obbligatoria: true },
+    ] } });
+    await expect(valutaInformazioniMancanti({ contesto: "diffida a Mario Rossi", promptIndirizzamento: "breve" }))
+      .resolves.toEqual({
+        motivo: "Servono dati",
+        domande: [{ id: "parte", domanda: "Chi è la parte assistita?", tipo: "testo_breve", obbligatoria: true }],
+      });
+    const call = mocks.generate.mock.calls[0][0];
+    expect(call.model).toBe(WORD_LITE_MODEL);
+    expect(call.tools).toBeUndefined();
+    expect(call.prompt).toContain("<CONTESTO_GIURIDICO>\ndiffida a Mario Rossi");
+    expect(call.prompt).toContain("<ISTRUZIONE_UTENTE>\nbreve");
+
+    mocks.generate.mockResolvedValueOnce({ output: { servonoInformazioni: false } });
+    await expect(valutaInformazioniMancanti({ contesto: "principio di buona fede" })).resolves.toBeNull();
+    mocks.generate.mockResolvedValueOnce({ output: { servonoInformazioni: true, domande: [] } });
+    await expect(valutaInformazioniMancanti({ contesto: "x" })).resolves.toBeNull();
+  });
+
+  it("in later rounds sends answers and unanswered questions, and never re-asks a question", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: { servonoInformazioni: true, domande: [
+      { id: "chi", domanda: "Chi è la parte assistita?", tipo: "testo_breve", obbligatoria: true },
+      { id: "quando", domanda: "quando?", tipo: "data", obbligatoria: false },
+    ] } });
+    await expect(valutaInformazioniMancanti({
+      contesto: "diffida",
+      informazioni: [
+        { domanda: "Chi è la parte assistita?", risposta: "Scrooge S.r.l." },
+        { domanda: "Quando?", risposta: "" },
+      ],
+    })).resolves.toBeNull();
+    const prompt = mocks.generate.mock.calls[0][0].prompt as string;
+    expect(prompt).toContain("<INFORMAZIONI_AGGIUNTIVE>\n- Chi è la parte assistita?: Scrooge S.r.l.\n</INFORMAZIONI_AGGIUNTIVE>");
+    expect(prompt).toContain("<DOMANDE_SENZA_RISPOSTA>\n- Quando?\n</DOMANDE_SENZA_RISPOSTA>");
+  });
+
+  it("adds the user's document extracts to the drafting request and reports them in the output", async () => {
+    mocks.generate.mockResolvedValueOnce({ text: "[SENZA_FONTI]\nDiffida basata sul contratto." });
+    const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+    const documenti = {
+      testo: "<DOCUMENTI_UTENTE>\n<DOCUMENTO nome=\"c.pdf\">\nArt. 5\n</DOCUMENTO>\n</DOCUMENTI_UTENTE>",
+      usati: [{ id: "c", nome: "c.pdf" }],
+      avvisi: ["x: in elaborazione"],
+    };
+    await expect(quote({ contesto: "diffida", documenti, userId: "u1" }, { sendChunk: vi.fn() })).resolves.toEqual({
+      testoQuote: "Diffida basata sul contratto.",
+      fonti: [],
+      senzaFonti: true,
+      documentiUsati: [{ id: "c", nome: "c.pdf" }],
+      avvisiDocumenti: ["x: in elaborazione"],
+    });
+    expect(mocks.generate.mock.calls[0][0].messages[1].content[0].text).toContain(documenti.testo);
+  });
+
+  it("gives the question check the document extracts, so it does not ask what they already contain", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: { servonoInformazioni: false } });
+    await valutaInformazioniMancanti({ contesto: "diffida", documenti: "<DOCUMENTI_UTENTE>Alfa</DOCUMENTI_UTENTE>" });
+    expect(mocks.generate.mock.calls[0][0].prompt).toContain("<DOCUMENTI_UTENTE>Alfa</DOCUMENTI_UTENTE>");
+  });
+
+  it("passes the lawyer's answers to the drafting request as additional information", async () => {
+    mocks.generate.mockResolvedValueOnce({ text: "[SENZA_FONTI]\nTesto con [●]." });
+    const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+    await quote({
+      contesto: "diffida",
+      informazioni: [{ domanda: "Parte assistita", risposta: "Alfa S.r.l." }, { domanda: "Data", risposta: " " }],
+      userId: "u1",
+    }, { sendChunk: vi.fn() });
+    const text = mocks.generate.mock.calls[0][0].messages[1].content[0].text as string;
+    expect(text).toContain("<INFORMAZIONI_AGGIUNTIVE>\n- Parte assistita: Alfa S.r.l.\n</INFORMAZIONI_AGGIUNTIVE>");
+  });
+
+  it("adds the chosen writing instructions to the quote request, before the free-text directive", async () => {
+    mocks.generate.mockResolvedValueOnce({ text: "NESSUN_RISULTATO" });
+    const quote = wordQuoteFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+    await quote({
+      contesto: "scenario",
+      istruzioni: { titolo: 'Motivazione "sentenza"', testo: " Scrivi come motivazione " },
+      promptIndirizzamento: "breve",
+      userId: "u1",
+    }, { sendChunk: vi.fn() });
+    const text = mocks.generate.mock.calls[0][0].messages[1].content[0].text as string;
+    expect(text).toContain("<ISTRUZIONI_DI_SCRITTURA titolo=\"Motivazione 'sentenza'\">\nScrivi come motivazione\n</ISTRUZIONI_DI_SCRITTURA>");
+    expect(text.indexOf("ISTRUZIONI_DI_SCRITTURA")).toBeLessThan(text.indexOf("<ISTRUZIONE_UTENTE>"));
   });
 
   it("normalizes review sources and streams research progress for both tools", async () => {
@@ -160,7 +305,7 @@ describe("Word-agent flows", () => {
         { text: "Clausola", promptDirettiva: " più chiara ", fascicoloId: null, userId: "u1" },
         { sendChunk: vi.fn() }
       );
-      expect(out).toEqual({ risultato: "Clausola riscritta", fonti: [] });
+      expect(out).toEqual({ risultato: "Clausola riscritta", fonti: [], documentiUsati: [], avvisiDocumenti: [] });
       const call = mocks.generate.mock.calls[0][0];
       expect(call.messages[1].content[0].text).toBe(
         "<TESTO_DA_RISCRIVERE>\nClausola\n</TESTO_DA_RISCRIVERE>\n<DIRETTIVA>\npiù chiara\n</DIRETTIVA>"
@@ -182,6 +327,28 @@ describe("Word-agent flows", () => {
       expect(sendChunk).toHaveBeenCalledWith({ status: "Consultazione dei documenti del fascicolo..." });
     });
 
+    it("con i documenti di Jurio li aggiunge al messaggio e li restituisce come usati", async () => {
+      mocks.generate.mockResolvedValueOnce({ text: "ok", messages: [] });
+      const documenti = {
+        testo: '<DOCUMENTI_UTENTE>\n<DOCUMENTO nome="c.pdf">\nCanone 1.000\n</DOCUMENTO>\n</DOCUMENTI_UTENTE>',
+        usati: [{ id: "d1", nome: "c.pdf" }],
+        avvisi: ["Il documento x è in elaborazione."],
+      };
+      const out = await redraft({ text: "Clausola", documenti, userId: "u1" }, { sendChunk: vi.fn() });
+      const call = mocks.generate.mock.calls[0][0];
+      expect(call.messages[1].content[0].text).toBe(
+        `<TESTO_DA_RISCRIVERE>\nClausola\n</TESTO_DA_RISCRIVERE>\n${documenti.testo}`
+      );
+      expect(call.messages[0].content[0].text).toContain("# DOCUMENTI DELL'UTENTE");
+      expect(out).toMatchObject({ documentiUsati: documenti.usati, avvisiDocumenti: documenti.avvisi });
+    });
+
+    it("senza documenti il prompt di sistema non ne parla", async () => {
+      mocks.generate.mockResolvedValueOnce({ text: "ok", messages: [] });
+      await redraft({ text: "x", documenti: null, userId: "u1" }, { sendChunk: vi.fn() });
+      expect(mocks.generate.mock.calls[0][0].messages[0].content[0].text).not.toContain("DOCUMENTI_UTENTE");
+    });
+
     it("risposta vuota o errore del modello → errore generico", async () => {
       mocks.generate.mockResolvedValueOnce({ text: "  ", messages: [] });
       await expect(redraft({ text: "x", userId: "u1" }, { sendChunk: vi.fn() }))
@@ -189,6 +356,32 @@ describe("Word-agent flows", () => {
       mocks.generate.mockRejectedValueOnce(new Error("provider"));
       await expect(redraft({ text: "x", userId: "u1" }, { sendChunk: vi.fn() }))
         .rejects.toThrow("Si è verificato un errore durante la riscrittura.");
+    });
+  });
+
+  describe("giri di chiamate agli strumenti", () => {
+    it("ogni flow con strumenti alza il limite di Genkit (5); la revisione ne ha di più", async () => {
+      const run = (flow: unknown, input: unknown) =>
+        (flow as (i: unknown, c: unknown) => Promise<unknown>)(input, { sendChunk: vi.fn() });
+      mocks.generate.mockResolvedValue({ text: "ok", output: { testoQuote: "ok", tesi: [] }, messages: [] });
+      await run(wordReviewFlow, { chunks: ["Art. 1"], userId: "u1" });
+      await run(wordRedraftFlow, { text: "x", userId: "u1" });
+      await run(wordAskFlow, { domanda: "x", userId: "u1" });
+      const turns = mocks.generate.mock.calls.map((c) => c[0].maxTurns);
+      expect(turns).toEqual([WORD_MAX_TURNS.review, WORD_MAX_TURNS.redraft, WORD_MAX_TURNS.ask]);
+      expect(WORD_MAX_TURNS.review).toBeGreaterThan(5);
+      expect(Object.values(WORD_MAX_TURNS).every((n) => n > 5)).toBe(true);
+    });
+
+    it("il prompt di revisione chiede ricerche in parallelo e un verdetto entro pochi giri", async () => {
+      mocks.generate.mockResolvedValueOnce({ output: { tesi: [] } });
+      await (wordReviewFlow as unknown as (i: unknown, c: unknown) => Promise<unknown>)(
+        { chunks: ["Art. 1"], userId: "u1" },
+        { sendChunk: vi.fn() }
+      );
+      const system = mocks.generate.mock.calls[0][0].messages[0].content[0].text as string;
+      expect(system).toContain("IN PARALLELO");
+      expect(system).toContain("emetti SEMPRE il verdetto finale");
     });
   });
 
@@ -221,13 +414,27 @@ describe("Word-agent flows", () => {
         },
         { sendChunk: vi.fn() }
       );
-      expect(out).toEqual({ risposta: "Risposta", fonti: [] });
+      expect(out).toEqual({ risposta: "Risposta", fonti: [], documentiUsati: [], avvisiDocumenti: [] });
       const call = mocks.generate.mock.calls[0][0];
       expect(call.messages.map((m: { role: string }) => m.role)).toEqual(["system", "user", "model", "user"]);
       expect(call.messages[3].content[0].text).toBe(
         "<DOCUMENTO>\nContratto...\n</DOCUMENTO>\n<DOMANDA>\nChi può recedere?\n</DOMANDA>"
       );
       expect(call.tools.map((t: { name: string }) => t.name)).toEqual(["internalDatabaseSearch"]);
+    });
+
+    it("documenti di Jurio prima della domanda; fascicolo abilita userFileSearch", async () => {
+      mocks.generate.mockResolvedValueOnce({ text: "ok", messages: [] });
+      const documenti = { testo: "<DOCUMENTI_UTENTE>\nX\n</DOCUMENTI_UTENTE>", usati: [{ id: "d1", nome: "a.pdf" }], avvisi: [] };
+      const out = await ask({ domanda: "Chi?", fascicoloId: "f1", documenti, userId: "u1" }, { sendChunk: vi.fn() });
+      const call = mocks.generate.mock.calls[0][0];
+      expect(call.messages.at(-1).content[0].text).toBe(`${documenti.testo}\n<DOMANDA>\nChi?\n</DOMANDA>`);
+      expect(call.tools.map((t: { name: string }) => t.name)).toEqual(["internalDatabaseSearch", "userFileSearch"]);
+      expect(call.context).toEqual({ userId: "u1", uiFilters: [], fascicoloId: "f1" });
+      const system = call.messages[0].content[0].text as string;
+      expect(system).toContain("# DOCUMENTI DELL'UTENTE");
+      expect(system).toContain("userFileSearch");
+      expect(out).toMatchObject({ documentiUsati: documenti.usati });
     });
 
     it("senza documento lo dichiara nel prompt di sistema", async () => {

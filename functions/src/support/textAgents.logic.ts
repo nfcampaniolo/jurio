@@ -4,13 +4,24 @@ import { SpeechClient } from "@google-cloud/speech";
 import { corsHandlerDomain, withSecureApiEndpoint, validateUserPlanAndLimits, requireAppCheck, requireUidFromAuthHeader } from "../_utils";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
-import { extractPdfTextFromStorage } from "./pdfText";
+import { extractPdfTextFromStorage, extractRawPdfTextFromStorage, type ExtractedPdfText } from "./pdfText";
+import { formatSentenceText } from "./sentenceText";
 
 const db = getDb();
 let speechClientInstance: SpeechClient | null = null;
 
 export interface ExtractDocumentRequestBody {
   storagePath?: string;
+  /** "readable": per i provvedimenti (sentences/*.pdf) rimuove timbri e numeri di pagina e ricompone i paragrafi. */
+  format?: string;
+}
+
+const SENTENCE_PDF_PATH = /^sentences\/[a-zA-Z0-9_-]{1,128}\.pdf$/;
+
+/** Testo di un provvedimento senza timbri di pagina, a paragrafi separati da una riga vuota. Non anonimizza. */
+async function extractReadableSentenceText(storagePath: string): Promise<ExtractedPdfText> {
+  const { text, pages } = await extractRawPdfTextFromStorage(storagePath);
+  return { text: formatSentenceText(text).map((block) => block.text).join("\n\n"), pages };
 }
 
 export async function executeSpeechToTextAgent(req: Request, res: Response): Promise<any> {
@@ -242,7 +253,9 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
     // 5. Estrazione Documento da Storage (path traversal protection inclusa)
     let extracted;
     try {
-      extracted = await extractPdfTextFromStorage(storagePathRaw);
+      extracted = body.format === "readable" && SENTENCE_PDF_PATH.test(storagePathRaw)
+        ? await extractReadableSentenceText(storagePathRaw)
+        : await extractPdfTextFromStorage(storagePathRaw);
     } catch (err: unknown) {
       const code = err instanceof Error ? err.message : "";
       if (code === "FILE_NOT_FOUND") {

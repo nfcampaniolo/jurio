@@ -196,6 +196,27 @@ describe("registerGetPromptList", () => {
     expect(onlyLegacy.content[0].text).toBe("Nessun prompt disponibile.");
   });
 
+  it.each(["scrittura", "playbook"])("excludes the Word-only prompts (type %s) from catalog and detail", async (type) => {
+    const { handler } = setup();
+
+    makeDb({
+      docs: [
+        fakeDoc("p-a", { title: "Analisi", type: "analisi", chatContent: "Istruzioni A" }),
+        fakeDoc("w-1", { title: "Motivazione", type, chatContent: "Scrivi come sentenza" }),
+      ],
+    });
+    const catalog = await handler({});
+    expect(catalog.content[0].text).toContain("Analisi");
+    expect(catalog.content[0].text).not.toContain("Motivazione");
+
+    makeDb({
+      single: { exists: true, id: "w-1", data: () => ({ title: "Motivazione", type, chatContent: "Scrivi" }) },
+    });
+    const detail = await handler({ id: "w-1" });
+    expect(detail.isError).toBe(true);
+    expect(detail.content[0].text).not.toContain("Scrivi");
+  });
+
   it("uses safe defaults for missing title, type and objective", async () => {
     const { handler } = setup();
 

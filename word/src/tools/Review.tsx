@@ -9,7 +9,13 @@ import { readSseStream } from "./sse";
 import { WORD_AGENT_URL, giurisprudenzaUrl } from "../config/env";
 import { ArrowUpRight12Regular, Comment16Regular } from "@fluentui/react-icons";
 import { useMemoryState } from "./memoryState";
-import { PromptSelector } from "../components/PromptSelector";
+import {
+  SavedInstructions,
+  erroreSalvataggio,
+  risolviIstruzioni,
+  useSavedInstructionsForm,
+  useSavedPrompts,
+} from "../components/SavedInstructions";
 import { AiQuotaNote } from "../components/AiQuota";
 import { usePlan } from "../plan/PlanContext";
 
@@ -36,8 +42,9 @@ const Review: React.FC = () => {
 
   const { aiEsaurita, refresh } = usePlan();
   const [testoAtto, setTestoAtto] = useMemoryState("review_testoAtto", "");
-  const [istruzioni, setIstruzioni] = useMemoryState("review_istruzioni", "");
-  const [promptId, setPromptId] = useMemoryState("review_promptId", "");
+  // Criteri: un playbook (Jurio o personale) oppure criteri scritti dall'utente, salvabili come playbook.
+  const criteriForm = useSavedInstructionsForm("review");
+  const playbooks = useSavedPrompts("playbook");
   const [risultati, setRisultati] = useMemoryState<TesiReview[]>("review_risultati", []);
 
   const [isLoading, setIsLoading] = useState(false);
@@ -64,7 +71,9 @@ const Review: React.FC = () => {
   const handleClear = () => {
     setRisultati([]);
     setTestoAtto("");
-    setIstruzioni("");
+    criteriForm.setIstruzioni("");
+    criteriForm.setPromptId("");
+    criteriForm.resetSalvataggio();
     setStatusMessage("");
     setError("");
     setLogs([]);
@@ -162,6 +171,12 @@ const Review: React.FC = () => {
       setError("Inserisci o cattura il testo da analizzare.");
       return;
     }
+    const erroreCriteri = erroreSalvataggio(criteriForm, "playbook");
+    if (erroreCriteri) {
+      setError(erroreCriteri);
+      return;
+    }
+    const daSalvare = criteriForm.salva && !criteriForm.promptId && !!criteriForm.istruzioni.trim();
 
     setIsLoading(true);
     setError("");
@@ -170,11 +185,15 @@ const Review: React.FC = () => {
     setStatusMessage("Avvio analisi di conformità...");
 
     try {
+      // Salvataggio del playbook prima della richiesta AI: se fallisce non si consuma quota.
+      if (daSalvare) setStatusMessage("Salvataggio del playbook...");
+      const { promptId, testoLibero } = await risolviIstruzioni(criteriForm, playbooks.save);
+      if (daSalvare) setStatusMessage("Avvio analisi di conformità...");
       const chunks = spezzaTesto(testoAtto);
       const payload = {
         action: "review",
         chunks: chunks,
-        promptIndirizzamento: istruzioni,
+        promptIndirizzamento: testoLibero,
         ...(promptId ? { promptId } : {}),
       };
 
@@ -216,18 +235,17 @@ const Review: React.FC = () => {
 
   return (
     <div className="tool-body">
-      <PromptSelector value={promptId} onChange={setPromptId} disabled={isLoading} />
 
       {/* INPUT AREA (Componentizzato) */}
-      <DocumentInputArea
-        testo={testoAtto}
-        setTesto={setTestoAtto}
-        istruzioni={istruzioni}
-        setIstruzioni={setIstruzioni}
-        isLoading={isLoading}
-        onError={setError}
-        labelIstruzioni="Istruzioni (facoltative)"
-        placeholderIstruzioni="es. Fai attenzione alla validità della clausola risolutiva"
+      <DocumentInputArea testo={testoAtto} setTesto={setTestoAtto} isLoading={isLoading} onError={setError} />
+
+      <SavedInstructions
+        kind="playbook"
+        prompts={playbooks.prompts}
+        loadError={playbooks.error}
+        form={criteriForm}
+        disabled={isLoading}
+        onDictationError={setError}
       />
 
       {/* ERRORI */}

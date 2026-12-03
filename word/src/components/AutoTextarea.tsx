@@ -18,6 +18,10 @@ interface Props extends TextareaProps {
   onDictationError?: (message: string) => void;
 }
 
+/** Altezza dei testi generati (esito, testo proposto): ampia di partenza, cresce col contenuto. */
+export const RESULT_MIN_ROWS = 12;
+export const RESULT_MAX_ROWS = 32;
+
 /** Aggiunge il testo dettato in coda a quello già scritto. */
 export const appendDictation = (current: string, dictated: string) =>
   current.trim() ? `${current.replace(/\s+$/, "")} ${dictated}` : dictated;

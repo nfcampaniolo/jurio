@@ -271,6 +271,17 @@ export const extractDocumentText = onRequest(
   }
 );
 
+export const getSentenceText = onRequest(
+  {
+    timeoutSeconds: 60,
+    memory: "1GiB",
+  },
+  async (req, res) => {
+    const { executeGetSentenceText } = await import("./support/sentenceText.logic.js");
+    return executeGetSentenceText(req, res);
+  }
+);
+
 export const submitFeedback = onRequest(
   { 
     timeoutSeconds: 60,

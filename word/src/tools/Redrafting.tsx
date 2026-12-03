@@ -9,6 +9,10 @@ import { readSseStream } from "./sse";
 import { WORD_AGENT_URL } from "../config/env";
 import { ArrowSwap16Regular, Comment16Regular } from "@fluentui/react-icons";
 import { AiQuotaNote } from "../components/AiQuota";
+import { AutoTextarea, RESULT_MAX_ROWS, RESULT_MIN_ROWS } from "../components/AutoTextarea";
+import { DocumentPicker } from "../components/DocumentPicker";
+import { DocumentiUsati } from "../components/DocumentiUsati";
+import { DocumentoUsato } from "../api/wordApi";
 import { usePlan } from "../plan/PlanContext";
 
 const Redrafting: React.FC = () => {
@@ -17,9 +21,12 @@ const Redrafting: React.FC = () => {
   const [testoIniziale, setTestoIniziale] = useState("");
   const [direttiva, setDirettiva] = useState("");
   const [selectedFascicolo, setSelectedFascicolo] = useState<PastFascicolo | null>(null);
+  const [docs, setDocs] = useState<string[]>([]);
 
   // Stato di Output (Editabile)
   const [bozzaGenerata, setBozzaGenerata] = useState("");
+  const [documentiUsati, setDocumentiUsati] = useState<DocumentoUsato[]>([]);
+  const [avvisiDocumenti, setAvvisiDocumenti] = useState<string[]>([]);
 
   // Stati di UI e Streaming
   const [isProcessing, setIsProcessing] = useState(false);
@@ -47,6 +54,8 @@ const Redrafting: React.FC = () => {
     setIsProcessing(true);
     setError("");
     setBozzaGenerata("");
+    setDocumentiUsati([]);
+    setAvvisiDocumenti([]);
     setStatusMessage("Avvio riscrittura...");
 
     try {
@@ -55,16 +64,19 @@ const Redrafting: React.FC = () => {
         text: testoIniziale,
         fascicoloId: selectedFascicolo ? selectedFascicolo.id : null,
         promptDirettiva: direttiva,
+        ...(docs.length > 0 ? { docs } : {}),
       };
 
       const response = await fetchWithSecurity(WORD_AGENT_URL, payload);
 
-      await readSseStream<{ risultato?: string }>(response, {
+      await readSseStream<{ risultato?: string; documentiUsati?: DocumentoUsato[]; avvisiDocumenti?: string[] }>(response, {
         onStatus: setStatusMessage,
         onResult: (result) => {
           if (result?.risultato) {
             pendingScroll.current = true;
             setBozzaGenerata(result.risultato);
+            setDocumentiUsati(result.documentiUsati ?? []);
+            setAvvisiDocumenti(result.avvisiDocumenti ?? []);
           }
         },
       });
@@ -133,6 +145,13 @@ const Redrafting: React.FC = () => {
         disabled={isProcessing}
       />
 
+      <DocumentPicker
+        selected={docs}
+        onChange={setDocs}
+        disabled={isProcessing}
+        descrizione="Usa contratti, corrispondenza o atti del caso: Jurio ne legge i passaggi pertinenti e allinea la riscrittura a parti, definizioni, importi e termini."
+      />
+
       {error && <div className="error-box">{error}</div>}
 
       {!isProcessing && !bozzaGenerata && (
@@ -165,14 +184,18 @@ const Redrafting: React.FC = () => {
               <h3>Testo proposto</h3>
               <span className="fonte-score">Modificabile</span>
             </div>
-            <textarea
+            <AutoTextarea
               className="result-textarea"
               aria-label="Testo proposto"
+              minRows={RESULT_MIN_ROWS}
+              maxRows={RESULT_MAX_ROWS}
+              dictation={false}
               value={bozzaGenerata}
-              onChange={(e) => setBozzaGenerata(e.target.value)}
-              rows={8}
+              onValueChange={setBozzaGenerata}
             />
           </div>
+
+          <DocumentiUsati usati={documentiUsati} avvisi={avvisiDocumenti} />
 
           <div className="actions-stack">
             <button onClick={handleReplaceInWord} className="btn-primary">

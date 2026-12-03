@@ -2,6 +2,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getDb } from "../../_deps";
 import { verifyPlanAndLimits } from "../helpers";
+// Istruzioni di scrittura e playbook sono riservati all'add-in Word: esclusi dal catalogo MCP.
+import { isWordOnlyPrompt } from "../../support/wordPromptTypes";
 
 const PROMPTS_COLLECTION = "prompt_list";
 
@@ -47,7 +49,7 @@ export function registerGetPromptList(server: McpServer, authHeader: string): vo
         if (id) {
           const doc = await db.collection(PROMPTS_COLLECTION).doc(id).get();
           const d = doc.data();
-          if (!doc.exists || !d?.chatContent) {
+          if (!doc.exists || !d?.chatContent || isWordOnlyPrompt(d)) {
             return {
               content: [
                 {
@@ -82,7 +84,7 @@ export function registerGetPromptList(server: McpServer, authHeader: string): vo
         const snapshot = await query.select("title", "type", "objective", "chatContent").get();
 
         const prompts = snapshot.docs
-          .filter((doc) => !!doc.data().chatContent)
+          .filter((doc) => !!doc.data().chatContent && !isWordOnlyPrompt(doc.data()))
           .map((doc) => {
             const d = doc.data();
             return {

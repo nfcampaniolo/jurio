@@ -37,3 +37,32 @@ export const TesiReviewSchema = z.object({
 export const ReviewListSchema = z.object({
   tesi: z.array(TesiReviewSchema).describe("Lista delle tesi giuridiche individuate e analizzate. Vuoto se non ci sono tesi rilevanti.")
 });
+
+/** Tipi di risposta che l'add-in sa raccogliere: decidono il campo mostrato all'utente. */
+export const TIPI_DOMANDA = ["testo_breve", "testo_lungo", "scelta", "data", "importo"] as const;
+export const MAX_DOMANDE = 5;
+/** Giri di domande al massimo: oltre si redige comunque, con [●] per i dati mancanti. */
+export const MAX_GIRI_DOMANDE = 5;
+/** Domande accumulate nei vari giri (con o senza risposta). */
+export const MAX_INFORMAZIONI = MAX_DOMANDE * MAX_GIRI_DOMANDE;
+
+export const DomandaSchema = z.object({
+  id: z.string().describe("Identificativo breve e univoco, es. 'parte_assistita'."),
+  domanda: z.string().describe("Domanda chiara e sintetica rivolta all'avvocato."),
+  tipo: z.enum(TIPI_DOMANDA).describe(
+    "testo_breve: nome o dato di una riga; testo_lungo: fatti o descrizioni; scelta: alternative chiuse (compila 'opzioni'); data: una data; importo: una somma in euro."
+  ),
+  opzioni: z.array(z.string()).optional().describe("Solo per tipo 'scelta': da 2 a 5 alternative."),
+  obbligatoria: z.boolean().describe("true solo se senza questo dato il documento non è redigibile in modo efficace."),
+});
+
+export const RichiestaInformazioniSchema = z.object({
+  servonoInformazioni: z.boolean().describe("true solo se mancano elementi ESSENZIALI per il tipo di testo richiesto."),
+  motivo: z.string().optional().describe("Una frase: perché servono queste informazioni."),
+  domande: z.array(DomandaSchema).optional().describe(`Al massimo ${MAX_DOMANDE} domande, solo sugli elementi essenziali mancanti.`),
+});
+
+export type Domanda = z.infer<typeof DomandaSchema>;
+export type RichiestaInformazioni = { motivo: string; domande: Domanda[] };
+/** Domanda già posta all'avvocato e relativa risposta ("" se lasciata vuota). */
+export type InformazioneGiro = { domanda: string; risposta: string };

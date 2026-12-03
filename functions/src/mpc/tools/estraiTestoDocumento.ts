@@ -85,7 +85,8 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
       const res = await mcpFetch<{ pages?: number; text?: string }>(
         JURIO_EXTRACT_TEXT_URL,
         authHeader,
-        { storagePath }
+        // "readable": senza i timbri "copia non ufficiale" e con i paragrafi ricomposti.
+        { storagePath, format: "readable" }
       );
 
       if (res.errorText) {

@@ -10,11 +10,10 @@ export interface ExtractedPdfText {
 }
 
 /**
- * Scarica un PDF dallo Storage e ne estrae il testo ripulito.
+ * Scarica un PDF dallo Storage e ne restituisce il testo così come estratto, riga per riga.
  * Lancia "FILE_NOT_FOUND" se il file non esiste e "FILE_TOO_LARGE" oltre i 30MB.
- * Condivisa tra l'endpoint extractDocumentText (MCP/web) e il tool del consulente legale.
  */
-export async function extractPdfTextFromStorage(storagePath: string): Promise<ExtractedPdfText> {
+export async function extractRawPdfTextFromStorage(storagePath: string): Promise<ExtractedPdfText> {
   // Path Traversal Protection
   const safeStoragePath = storagePath.trim().replace(/\.\./g, "");
 
@@ -32,7 +31,20 @@ export async function extractPdfTextFromStorage(storagePath: string): Promise<Ex
 
   const [buffer] = await file.download();
   const pdfData = await pdfExtract(buffer);
-  const rawText = typeof pdfData?.text === "string" ? pdfData.text : "";
+
+  return {
+    text: typeof pdfData?.text === "string" ? pdfData.text : "",
+    pages: typeof pdfData?.numpages === "number" ? pdfData.numpages : 1,
+  };
+}
+
+/**
+ * Scarica un PDF dallo Storage e ne estrae il testo ripulito.
+ * Lancia "FILE_NOT_FOUND" se il file non esiste e "FILE_TOO_LARGE" oltre i 30MB.
+ * Condivisa tra l'endpoint extractDocumentText (MCP/web) e il tool del consulente legale.
+ */
+export async function extractPdfTextFromStorage(storagePath: string): Promise<ExtractedPdfText> {
+  const { text: rawText, pages } = await extractRawPdfTextFromStorage(storagePath);
 
   // Pulizia testuale standardizzata
   const text = rawText
@@ -41,8 +53,5 @@ export async function extractPdfTextFromStorage(storagePath: string): Promise<Ex
     .replace(/\n\s*\n\s*\n/g, "\n\n")
     .trim();
 
-  return {
-    text,
-    pages: typeof pdfData?.numpages === "number" ? pdfData.numpages : 1,
-  };
+  return { text, pages };
 }

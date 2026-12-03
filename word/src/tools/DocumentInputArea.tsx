@@ -7,8 +7,9 @@ import { AutoTextarea } from "../components/AutoTextarea";
 interface Props {
   testo: string;
   setTesto: (val: string) => void;
-  istruzioni: string;
-  setIstruzioni: (val: string) => void;
+  /** Campo istruzioni sotto il testo: omesso quando lo strumento le gestisce a parte (es. playbook). */
+  istruzioni?: string;
+  setIstruzioni?: (val: string) => void;
   isLoading: boolean;
   onError: (msg: string) => void;
   labelIstruzioni?: string;
@@ -94,19 +95,21 @@ export const DocumentInputArea: React.FC<Props> = ({
         />
       </div>
 
-      <div className="form-group">
-        <label htmlFor="doc-istruzioni">{labelIstruzioni}</label>
-        <AutoTextarea
-          id="doc-istruzioni"
-          minRows={1}
-          maxRows={5}
-          placeholder={placeholderIstruzioni}
-          value={istruzioni}
-          onValueChange={setIstruzioni}
-          onDictationError={onError}
-          disabled={isLoading}
-        />
-      </div>
+      {setIstruzioni && (
+        <div className="form-group">
+          <label htmlFor="doc-istruzioni">{labelIstruzioni}</label>
+          <AutoTextarea
+            id="doc-istruzioni"
+            minRows={1}
+            maxRows={5}
+            placeholder={placeholderIstruzioni}
+            value={istruzioni ?? ""}
+            onValueChange={setIstruzioni}
+            onDictationError={onError}
+            disabled={isLoading}
+          />
+        </div>
+      )}
     </div>
   );
 };

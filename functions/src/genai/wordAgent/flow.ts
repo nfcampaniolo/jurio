@@ -2,14 +2,27 @@ import { randomUUID } from "node:crypto";
 import { z } from 'genkit';
 import { ai } from "../_config";
 import { internalDatabaseSearch, userFileSearch, webSearch } from "../tools/index";
-import { FonteSchema, ReviewListSchema } from "./_schema";
+import {
+  Domanda,
+  FonteSchema,
+  InformazioneGiro,
+  MAX_DOMANDE,
+  RichiestaInformazioni,
+  RichiestaInformazioniSchema,
+  ReviewListSchema,
+} from "./_schema";
 import {
   buildAskSystemPrompt,
   buildCaseLawSummaryPrompt,
+  buildQuoteQuestionsPrompt,
   buildQuoteSystemPrompt,
+  formatAdditionalInformation,
+  formatUnansweredQuestions,
   buildRedraftSystemPrompt,
   buildReviewSystemPrompt,
   formatReviewCriteria,
+  formatWritingInstructions,
+  SENZA_FONTI_MARKER,
 } from "./_prompts";
 import { RisultatoRicerca, searchJurioDatabase, titoloProvvedimento } from "./_search";
 import { logSafeError } from "../../_logging";
@@ -20,13 +33,34 @@ import { logSafeError } from "../../_logging";
  * Il lite solo per compiti di pura trasformazione del testo, senza tool.
  */
 export const WORD_LITE_MODEL = "vertexai/gemini-3.5-flash-lite";
-export const WORD_MODELS: Record<"quote" | "review" | "redraft" | "ask" | "caseLawPlan", string | undefined> = {
+export const WORD_MODELS: Record<"quote" | "quoteQuestions" | "review" | "redraft" | "ask" | "caseLawPlan", string | undefined> = {
   quote: undefined,
+  quoteQuestions: WORD_LITE_MODEL,
   review: undefined,
   redraft: undefined,
   ask: undefined,
   caseLawPlan: WORD_LITE_MODEL,
 };
+
+/**
+ * Giri massimi di chiamate agli strumenti per richiesta. Il default di Genkit (5) interrompe la
+ * revisione con un playbook (molte clausole da verificare) con "Exceeded maximum tool call iterations".
+ * La revisione ne ha di più; tutte restano ben dentro il timeout di wordAgent (300 s).
+ */
+export const WORD_MAX_TURNS = { quote: 8, review: 12, redraft: 8, ask: 8 } as const;
+
+const DocumentoUsatoSchema = z.object({ id: z.string(), nome: z.string() });
+
+/** Documenti di Jurio scelti nel pannello, già letti e autorizzati dal chiamante (vedi _documents.ts). */
+const DocumentiLettiSchema = z
+  .object({
+    testo: z.string().nullable(),
+    usati: z.array(DocumentoUsatoSchema),
+    avvisi: z.array(z.string()),
+  })
+  .nullable()
+  .optional()
+  .describe("Estratti dei documenti dell'utente già letti e autorizzati dal chiamante.");
 
 export const wordQuoteFlow = ai.defineFlow(
   {
@@ -34,12 +68,27 @@ export const wordQuoteFlow = ai.defineFlow(
     inputSchema: z.object({
       contesto: z.string().min(1).describe("Il testo evidenziato in Word o il concetto digitato dall'utente."),
       promptIndirizzamento: z.string().optional().describe("Eventuale direttiva specifica."),
+      istruzioni: z
+        .object({ titolo: z.string(), testo: z.string() })
+        .nullable()
+        .optional()
+        .describe("Istruzioni di scrittura (type 'scrittura') già caricate e autorizzate dal chiamante."),
+      informazioni: z
+        .array(z.object({ domanda: z.string(), risposta: z.string() }))
+        .optional()
+        .describe("Risposte dell'avvocato alle domande sulle informazioni mancanti."),
+      documenti: DocumentiLettiSchema,
       filters: z.array(z.any()).optional(),
       userId: z.string(),
     }),
     outputSchema: z.object({
       testoQuote: z.string(),
       fonti: z.array(FonteSchema),
+      /** true = nessuna fonte pertinente: testo redatto solo su concetto e istruzioni. */
+      senzaFonti: z.boolean(),
+      /** Documenti dell'utente da cui sono arrivati estratti, e avvisi sulla loro lettura. */
+      documentiUsati: z.array(z.object({ id: z.string(), nome: z.string() })).optional(),
+      avvisiDocumenti: z.array(z.string()).optional(),
     }),
   },
   async (input, { sendChunk }) => {
@@ -47,7 +96,20 @@ export const wordQuoteFlow = ai.defineFlow(
 
     // Isolamento degli input dell'utente con Delimitatori XML per evitare Prompt Injection
     let userPrompt = `<CONTESTO_GIURIDICO>\n${input.contesto}\n</CONTESTO_GIURIDICO>`;
-    
+
+    if (input.istruzioni?.testo.trim()) {
+      userPrompt += `\n${formatWritingInstructions(input.istruzioni.titolo, input.istruzioni.testo.trim())}`;
+    }
+
+    if (input.documenti?.testo) {
+      userPrompt += `\n${input.documenti.testo}`;
+    }
+
+    const informazioni = (input.informazioni ?? []).filter((i) => i.risposta.trim());
+    if (informazioni.length > 0) {
+      userPrompt += `\n${formatAdditionalInformation(informazioni)}`;
+    }
+
     if (input.promptIndirizzamento?.trim()) {
       userPrompt += `\n<ISTRUZIONE_UTENTE>\n${input.promptIndirizzamento.trim()}\n</ISTRUZIONE_UTENTE>`;
     }
@@ -60,6 +122,7 @@ export const wordQuoteFlow = ai.defineFlow(
     try {
       const response = await ai.generate({
         model: WORD_MODELS.quote,
+        maxTurns: WORD_MAX_TURNS.quote,
         messages: messages as any,
         tools: [internalDatabaseSearch], 
         context: {
@@ -72,21 +135,24 @@ export const wordQuoteFlow = ai.defineFlow(
         }
       });
 
-      const fontiFinali = estraiFontiDalRisultato(response); 
+      const fontiFinali = estraiFontiDalRisultato(response);
       const rawText = rimuoviIdInterni(response.text ?? "");
+      const marcato = rawText.includes(SENZA_FONTI_MARKER) || rawText.includes("NESSUN_RISULTATO");
+      const testo = rawText.replace(SENZA_FONTI_MARKER, "").replace("NESSUN_RISULTATO", "").trim();
 
-      // Gestione sicura del fallback
-      if (rawText.includes("NESSUN_RISULTATO") || fontiFinali.length === 0) {
-        return {
-          testoQuote: "Nessuna giurisprudenza pertinente trovata per questo concetto.",
-          fonti: [],
-        };
+      // Testo vuoto: l'add-in lo mostra come errore, mai come testo da inserire nel documento.
+      const meta = {
+        documentiUsati: input.documenti?.usati ?? [],
+        avvisiDocumenti: input.documenti?.avvisi ?? [],
+      };
+      if (!testo) return { testoQuote: "", fonti: [], senzaFonti: true, ...meta };
+
+      // Senza fonti pertinenti (o se il tool non ne ha restituite) il testo si basa solo sul prompt: niente fonti mostrate.
+      if (marcato || fontiFinali.length === 0) {
+        return { testoQuote: testo, fonti: [], senzaFonti: true, ...meta };
       }
 
-      return {
-        testoQuote: rawText,
-        fonti: fontiFinali,
-      };
+      return { testoQuote: testo, fonti: fontiFinali, senzaFonti: false, ...meta };
 
     } catch (error) {
       logSafeError("WORD_QUOTE_FLOW_FAILED", error);
@@ -94,6 +160,72 @@ export const wordQuoteFlow = ai.defineFlow(
     }
   }
 );
+
+/** Ripulisce le domande del modello: tipi coerenti, id univoci, al massimo MAX_DOMANDE. */
+export function normalizzaDomande(domande: Domanda[]): Domanda[] {
+  const visti = new Set<string>();
+  return domande
+    .filter((d) => d?.domanda?.trim())
+    .slice(0, MAX_DOMANDE)
+    .map((d, i) => {
+      let id = (d.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || `d${i + 1}`;
+      if (visti.has(id)) id = `${id}_${i + 1}`;
+      visti.add(id);
+      const opzioni = (d.opzioni ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 5);
+      const scelta = d.tipo === "scelta" && opzioni.length >= 2;
+      return {
+        id,
+        domanda: d.domanda.trim(),
+        tipo: d.tipo === "scelta" && !scelta ? "testo_breve" : d.tipo,
+        ...(scelta ? { opzioni } : {}),
+        obbligatoria: !!d.obbligatoria,
+      };
+    });
+}
+
+/**
+ * Prima della redazione: chiede se mancano elementi essenziali (modello lite, senza tool né ricerca).
+ * Restituisce le domande da porre all'avvocato, oppure null se si può redigere subito.
+ */
+const chiaveDomanda = (d: string) => d.toLowerCase().replace(/[^a-z0-9àèéìòù]+/g, " ").trim();
+
+export async function valutaInformazioniMancanti(input: {
+  contesto: string;
+  istruzioni?: { titolo: string; testo: string } | null;
+  promptIndirizzamento?: string;
+  /** Domande dei giri precedenti con le risposte ("" = lasciata senza risposta). */
+  informazioni?: InformazioneGiro[];
+  /** Estratti dei documenti dell'utente (<DOCUMENTI_UTENTE>), per non chiedere dati già presenti. */
+  documenti?: string | null;
+}): Promise<RichiestaInformazioni | null> {
+  let userPrompt = `<CONTESTO_GIURIDICO>\n${input.contesto}\n</CONTESTO_GIURIDICO>`;
+  if (input.istruzioni?.testo.trim()) {
+    userPrompt += `\n${formatWritingInstructions(input.istruzioni.titolo, input.istruzioni.testo.trim())}`;
+  }
+  if (input.promptIndirizzamento?.trim()) {
+    userPrompt += `\n<ISTRUZIONE_UTENTE>\n${input.promptIndirizzamento.trim()}\n</ISTRUZIONE_UTENTE>`;
+  }
+  const precedenti = input.informazioni ?? [];
+  const risposte = precedenti.filter((i) => i.risposta.trim());
+  const senzaRisposta = precedenti.filter((i) => !i.risposta.trim()).map((i) => i.domanda);
+  if (risposte.length > 0) userPrompt += `\n${formatAdditionalInformation(risposte)}`;
+  if (senzaRisposta.length > 0) userPrompt += `\n${formatUnansweredQuestions(senzaRisposta)}`;
+  if (input.documenti) userPrompt += `\n${input.documenti}`;
+
+  const response = await ai.generate({
+    model: WORD_MODELS.quoteQuestions,
+    system: buildQuoteQuestionsPrompt(),
+    prompt: userPrompt,
+    output: { schema: RichiestaInformazioniSchema },
+  });
+  const out = response?.output;
+  if (!out?.servonoInformazioni) return null;
+  // Mai riproporre una domanda già posta in un giro precedente.
+  const giaPoste = new Set(precedenti.map((i) => chiaveDomanda(i.domanda)));
+  const domande = normalizzaDomande((out.domande ?? []).filter((d) => !giaPoste.has(chiaveDomanda(d?.domanda ?? ""))));
+  if (domande.length === 0) return null;
+  return { motivo: (out.motivo ?? "").trim() || "Per redigere un testo efficace servono alcune informazioni.", domande };
+}
 
 export const wordReviewFlow = ai.defineFlow(
   {
@@ -136,6 +268,7 @@ export const wordReviewFlow = ai.defineFlow(
     try {
       const response = await ai.generate({
         model: WORD_MODELS.review,
+        maxTurns: WORD_MAX_TURNS.review,
         messages: messages as any,
         tools: [internalDatabaseSearch, webSearch], 
         context: { userId: input.userId },
@@ -203,11 +336,14 @@ export const wordRedraftFlow = ai.defineFlow(
       text: z.string().min(1).describe("Il testo selezionato in Word da riscrivere."),
       promptDirettiva: z.string().optional().describe("La direttiva di riscrittura dell'avvocato."),
       fascicoloId: z.string().nullable().optional().describe("Fascicolo di contesto, già verificato dal chiamante."),
+      documenti: DocumentiLettiSchema,
       userId: z.string(),
     }),
     outputSchema: z.object({
       risultato: z.string(),
       fonti: z.array(FonteSchema),
+      documentiUsati: z.array(DocumentoUsatoSchema),
+      avvisiDocumenti: z.array(z.string()),
     }),
   },
   async (input, { sendChunk }) => {
@@ -218,15 +354,18 @@ export const wordRedraftFlow = ai.defineFlow(
     if (input.promptDirettiva?.trim()) {
       userPrompt += `\n<DIRETTIVA>\n${input.promptDirettiva.trim()}\n</DIRETTIVA>`;
     }
+    const testoDocumenti = input.documenti?.testo ?? null;
+    if (testoDocumenti) userPrompt += `\n${testoDocumenti}`;
 
     const messages = [
-      { role: "system" as const, content: [{ text: buildRedraftSystemPrompt(hasFascicolo) }] },
+      { role: "system" as const, content: [{ text: buildRedraftSystemPrompt(hasFascicolo, Boolean(testoDocumenti)) }] },
       { role: "user" as const, content: [{ text: userPrompt }] },
     ];
 
     try {
       const response = await ai.generate({
         model: WORD_MODELS.redraft,
+        maxTurns: WORD_MAX_TURNS.redraft,
         messages: messages as any,
         tools: hasFascicolo ? [internalDatabaseSearch, userFileSearch] : [internalDatabaseSearch],
         context: { userId: input.userId, fascicoloId: input.fascicoloId ?? undefined },
@@ -243,7 +382,12 @@ export const wordRedraftFlow = ai.defineFlow(
         throw new Error("EMPTY_REDRAFT");
       }
 
-      return { risultato, fonti: estraiFontiDalRisultato(response) };
+      return {
+        risultato,
+        fonti: estraiFontiDalRisultato(response),
+        documentiUsati: input.documenti?.usati ?? [],
+        avvisiDocumenti: input.documenti?.avvisi ?? [],
+      };
     } catch (error) {
       logSafeError("WORD_REDRAFT_FLOW_FAILED", error);
       throw new Error("Si è verificato un errore durante la riscrittura.");
@@ -261,9 +405,16 @@ export const wordAskFlow = ai.defineFlow(
       domanda: z.string().min(1),
       documento: z.string().optional(),
       cronologia: z.array(AskTurnSchema).optional(),
+      fascicoloId: z.string().nullable().optional().describe("Fascicolo di contesto, già verificato dal chiamante."),
+      documenti: DocumentiLettiSchema,
       userId: z.string(),
     }),
-    outputSchema: z.object({ risposta: z.string(), fonti: z.array(FonteSchema) }),
+    outputSchema: z.object({
+      risposta: z.string(),
+      fonti: z.array(FonteSchema),
+      documentiUsati: z.array(DocumentoUsatoSchema),
+      avvisiDocumenti: z.array(z.string()),
+    }),
   },
   async (input, { sendChunk }) => {
     sendChunk({ status: "Lettura del documento..." });
@@ -275,9 +426,12 @@ export const wordAskFlow = ai.defineFlow(
     }));
     let domanda = `<DOMANDA>\n${input.domanda.trim()}\n</DOMANDA>`;
     if (hasDocument) domanda = `<DOCUMENTO>\n${input.documento}\n</DOCUMENTO>\n${domanda}`;
+    const testoDocumenti = input.documenti?.testo ?? null;
+    if (testoDocumenti) domanda = `${testoDocumenti}\n${domanda}`;
+    const hasFascicolo = Boolean(input.fascicoloId);
 
     const messages = [
-      { role: "system" as const, content: [{ text: buildAskSystemPrompt(hasDocument) }] },
+      { role: "system" as const, content: [{ text: buildAskSystemPrompt(hasDocument, { hasFascicolo, hasDocumenti: Boolean(testoDocumenti) }) }] },
       ...storia,
       { role: "user" as const, content: [{ text: domanda }] },
     ];
@@ -285,17 +439,24 @@ export const wordAskFlow = ai.defineFlow(
     try {
       const response = await ai.generate({
         model: WORD_MODELS.ask,
+        maxTurns: WORD_MAX_TURNS.ask,
         messages: messages as any,
-        tools: [internalDatabaseSearch],
-        context: { userId: input.userId, uiFilters: [] },
+        tools: hasFascicolo ? [internalDatabaseSearch, userFileSearch] : [internalDatabaseSearch],
+        context: { userId: input.userId, uiFilters: [], fascicoloId: input.fascicoloId ?? undefined },
         onChunk: (chunk) => {
           const toolName = chunk.content?.find((p: any) => p.toolRequest)?.toolRequest?.name;
-          if (toolName) sendChunk({ status: "Ricerca nella banca dati Jurio..." });
+          if (toolName === "userFileSearch") sendChunk({ status: "Consultazione dei documenti del fascicolo..." });
+          else if (toolName) sendChunk({ status: "Ricerca nella banca dati Jurio..." });
         },
       });
       const risposta = rimuoviIdInterni(response.text ?? "");
       if (!risposta) throw new Error("EMPTY_ASK");
-      return { risposta, fonti: estraiFontiDalRisultato(response) };
+      return {
+        risposta,
+        fonti: estraiFontiDalRisultato(response),
+        documentiUsati: input.documenti?.usati ?? [],
+        avvisiDocumenti: input.documenti?.avvisi ?? [],
+      };
     } catch (error) {
       logSafeError("WORD_ASK_FLOW_FAILED", error);
       throw new Error("Si è verificato un errore durante la risposta.");

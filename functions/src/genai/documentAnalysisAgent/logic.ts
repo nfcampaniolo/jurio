@@ -8,6 +8,7 @@ import { ReasoningRequestBody, ReasoningFlowOutput } from "../_interfaces";
 import { randomUUID } from "crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { createDoctrineEmbeddings } from "./_embedding";
+import { isWordOnlyPrompt } from "../../support/wordPromptTypes";
 
 const db = getDb();
 const DOCTRINE_UPLOAD_LOCK_MS = 25 * 60 * 1000;
@@ -65,13 +66,14 @@ export async function executeReasoning(req: Request, res: Response): Promise<any
       if (safePromptId) {
         const promptDoc = await db.collection("register").doc(uid).collection("prompts").doc(safePromptId).get();
         
-        if (promptDoc.exists) {
+        // Istruzioni di scrittura e playbook servono solo all'add-in Word.
+        if (promptDoc.exists && !isWordOnlyPrompt(promptDoc.data())) {
           const content = promptDoc.data()?.content;
           customPromptText = typeof content === "string" ? content : undefined;
-        } else {
+        } else if (!promptDoc.exists) {
           const publicPromptDoc = await db.collection("prompt_list").doc(safePromptId).get();
           
-          if (publicPromptDoc.exists) {
+          if (publicPromptDoc.exists && !isWordOnlyPrompt(publicPromptDoc.data())) {
             const content = publicPromptDoc.data()?.content;
             customPromptText = typeof content === "string" ? content : undefined;
           } else {

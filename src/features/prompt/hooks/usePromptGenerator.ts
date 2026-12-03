@@ -2,8 +2,24 @@ import { useState, useEffect } from "react";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { type PromptBuilderForm } from "@/interfaces/interfaces";
 import { toast } from "react-hot-toast";
-import { type SavedPrompt } from "@/interfaces/interfaces";
-import { getFirestore, collection, onSnapshot, doc, deleteDoc, orderBy, query } from "firebase/firestore";
+import {
+  type SavedPrompt,
+  type WordPromptType,
+  WORD_PROMPT_LIMITS,
+  isPlaybookPrompt,
+  isWordOnlyPrompt,
+  isWritingPrompt,
+} from "@/interfaces/interfaces";
+import {
+  getFirestore,
+  collection,
+  onSnapshot,
+  doc,
+  deleteDoc,
+  orderBy,
+  query,
+  updateDoc,
+} from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getPrompt } from "@/config/env";
 import { useNavigate, useLocation } from 'react-router-dom'; 
@@ -95,6 +111,9 @@ export const usePromptDashboard = () => {
   const [selectedTemplate, setSelectedTemplate] = useState<SavedPrompt | undefined>(undefined);
 
   const [prompts, setPrompts] = useState<SavedPrompt[]>([]);
+  // Prompt dell'add-in Word (istruzioni di scrittura e playbook): elencati e gestiti a parte.
+  const [writingPrompts, setWritingPrompts] = useState<SavedPrompt[]>([]);
+  const [playbookPrompts, setPlaybookPrompts] = useState<SavedPrompt[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -116,7 +135,9 @@ export const usePromptDashboard = () => {
         ...doc.data()
       })) as SavedPrompt[];
       
-      setPrompts(fetchedPrompts);
+      setPrompts(fetchedPrompts.filter((p) => !isWordOnlyPrompt(p)));
+      setWritingPrompts(fetchedPrompts.filter(isWritingPrompt));
+      setPlaybookPrompts(fetchedPrompts.filter(isPlaybookPrompt));
       setIsLoading(false);
     }, (error) => {
       console.error("Errore fetch prompts:", error);
@@ -153,6 +174,63 @@ export const usePromptDashboard = () => {
     }
   };
 
+  /**
+   * Modifica titolo, obiettivo e testo di un prompt dell'add-in Word (istruzione di scrittura o
+   * playbook): le regole Firestore ammettono solo questo e solo per questi tipi.
+   */
+  const updateWordPrompt = async (
+    id: string,
+    title: string,
+    objective: string,
+    content: string
+  ): Promise<boolean> => {
+    const user = auth.currentUser;
+    const t = title.trim();
+    const o = objective.trim();
+    const c = content.trim();
+    const playbook = playbookPrompts.some((p) => p.id === id);
+    if (!user) return false;
+    if (!t || !o || !c) {
+      toast.error(
+        playbook
+          ? "Titolo, obiettivo e criteri del playbook sono obbligatori."
+          : "Titolo, obiettivo e testo dell'istruzione sono obbligatori."
+      );
+      return false;
+    }
+    if (
+      t.length > WORD_PROMPT_LIMITS.titleChars ||
+      o.length > WORD_PROMPT_LIMITS.objectiveChars ||
+      c.length > WORD_PROMPT_LIMITS.contentChars
+    ) {
+      toast.error(
+        `Massimo ${WORD_PROMPT_LIMITS.titleChars} caratteri per il titolo, ${WORD_PROMPT_LIMITS.objectiveChars} per l'obiettivo e ${WORD_PROMPT_LIMITS.contentChars} per il testo.`
+      );
+      return false;
+    }
+    try {
+      await updateDoc(doc(db, "register", user.uid, "prompts", id), { title: t, objective: o, content: c });
+      toast.success(playbook ? "Playbook aggiornato." : "Istruzione aggiornata.");
+      return true;
+    } catch (error) {
+      console.error("Errore aggiornamento prompt Word:", error);
+      toast.error(
+        playbook ? "Errore durante il salvataggio del playbook." : "Errore durante il salvataggio dell'istruzione."
+      );
+      return false;
+    }
+  };
+
+  const promptToDelete = [...prompts, ...writingPrompts, ...playbookPrompts].find((p) => p.id === promptToDeleteId);
+  /** Tipo del prompt da eliminare, per i testi del modale (null = prompt di analisi). */
+  const deletingWordPromptType: WordPromptType | null = promptToDelete
+    ? isWritingPrompt(promptToDelete)
+      ? "scrittura"
+      : isPlaybookPrompt(promptToDelete)
+        ? "playbook"
+        : null
+    : null;
+
   const handleOpenCreator = (template?: SavedPrompt) => {
       if (template) {
         setSelectedTemplate({
@@ -175,9 +253,13 @@ export const usePromptDashboard = () => {
   return {
     view,
     prompts,
+    writingPrompts,
+    playbookPrompts,
     isLoading,
     selectedTemplate,
     isDeleteModalOpen,
+    deletingWordPromptType,
+    updateWordPrompt,
     handleOpenCreator,
     handleBackToList,
     requestDelete,

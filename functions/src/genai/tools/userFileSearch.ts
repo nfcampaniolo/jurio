@@ -176,32 +176,42 @@ export const userFileSearch = ai.defineTool(
             input.specificDocumentId
           ) as FirebaseFirestore.Query
         );
-      } else if (fascicoloId) {
-        sharedQueries.push(
-          sharedBase.where(
-            "fascicoloIds",
-            "array-contains",
-            fascicoloId
-          ) as FirebaseFirestore.Query
-        );
       } else {
+        // Con un fascicolo NON si aggiunge `fascicoloIds array-contains`: Firestore ammette un solo
+        // array-contains per query (c'è già visibleTo). Si filtra per fascicolo sotto, in memoria.
         sharedQueries.push(sharedBase as FirebaseFirestore.Query);
       }
 
-      const searches = [...ownerQueries, ...sharedQueries].map((query) =>
+      const filtroFascicoloInMemoria = Boolean(fascicoloId) && attachedDocs.length === 0 && !input.specificDocumentId;
+      const nearest = (query: FirebaseFirestore.Query, limit: number) =>
         (query as any)
           .findNearest({
             vectorField: "embedding",
             queryVector,
-            limit: Math.min(safeLimit * 2, 30),
+            limit,
             distanceMeasure: "COSINE",
             distanceThreshold: CFG.ragDistance.document,
             distanceResultField: "__ragDistance",
           })
-          .get()
-      );
+          .get() as Promise<FirebaseFirestore.QuerySnapshot>;
+      const baseLimit = Math.min(safeLimit * 2, 30);
+      const searches = [
+        ...ownerQueries.map((query) => nearest(query, baseLimit)),
+        // Il filtro per fascicolo arriva dopo: si chiedono più candidati per non perdere i chunk pertinenti.
+        ...sharedQueries.map((query) => nearest(query, filtroFascicoloInMemoria ? 30 : baseLimit)),
+      ];
 
-      const snapshots = await Promise.all(searches);
+      // Una query fallita (es. indice in costruzione) non deve annullare i risultati delle altre.
+      const settled = await Promise.allSettled(searches);
+      const snapshots = settled
+        .filter((r): r is PromiseFulfilledResult<FirebaseFirestore.QuerySnapshot> => r.status === "fulfilled")
+        .map((r) => r.value);
+      for (const r of settled) {
+        if (r.status === "rejected") logSafeError("USER_FILE_SEARCH_QUERY_FAILED", r.reason);
+      }
+      if (snapshots.length === 0) {
+        throw (settled[0] as PromiseRejectedResult).reason;
+      }
 
       const uniqueDocs = new Map<
         string,
@@ -220,11 +230,7 @@ export const userFileSearch = ai.defineTool(
             continue;
           }
 
-          if (
-            fascicoloId &&
-            attachedDocs.length === 0 &&
-            input.specificDocumentId === undefined
-          ) {
+          if (filtroFascicoloInMemoria) {
             const fascicoli = Array.isArray(data.fascicoloIds)
               ? data.fascicoloIds
               : [];

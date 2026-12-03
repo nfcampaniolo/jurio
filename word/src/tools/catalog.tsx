@@ -39,7 +39,7 @@ export const TOOLS: ToolInfo[] = [
     id: "compliance",
     titolo: "Revisione con semaforo",
     descrizione:
-      "Esamina clausole e tesi, segnala i rischi con precedenti conformi e difformi e li annota a margine. Anche con i tuoi playbook.",
+      "Esamina clausole e tesi, segnala i rischi con precedenti conformi e difformi e li annota a margine, secondo i playbook di Jurio o i tuoi.",
     ai: true,
     icon: <ShieldCheckmark20Regular aria-hidden />,
   },

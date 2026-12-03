@@ -1,11 +1,31 @@
 import React, { useEffect, useState } from "react";
 import { PromptList } from "@/features/prompt/components/PromptList";
 import { PromptCreator } from "@/features/prompt/components/PromptCreator";
+import { WordPromptList, WORD_PROMPT_SECTIONS } from "@/features/prompt/components/WordPromptList";
 import { ConfirmModal } from "@/shared/components/ConfirmModal";
 import { usePromptDashboard } from "@/features/prompt/hooks/usePromptGenerator";
 import { SEO } from "@/shared/components/SEO";
 import { motion, AnimatePresence, useReducedMotion, type TargetAndTransition, type Transition } from "framer-motion";
 import { FaShieldAlt, FaArrowLeft, FaInfoCircle, FaFolderOpen, FaChevronRight } from "react-icons/fa";
+
+/** Testi del modale di eliminazione per tipo di prompt. */
+const DELETE_COPY = {
+  prompt: {
+    title: "Elimina Prompt Personalizzato",
+    message:
+      "Confermi l'eliminazione definitiva del prompt dal tuo archivio? La rimozione interromperà le automazioni collegate a questo schema di analisi.",
+  },
+  scrittura: {
+    title: "Elimina Istruzione di Scrittura",
+    message:
+      "Confermi l'eliminazione definitiva dell'istruzione? Non sarà più disponibile nella Redazione con fonti dell'add-in Word.",
+  },
+  playbook: {
+    title: "Elimina Playbook",
+    message:
+      "Confermi l'eliminazione definitiva del playbook? Non sarà più disponibile nella Revisione con semaforo dell'add-in Word.",
+  },
+} as const;
 
 export const PromptDashboard: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
@@ -17,9 +37,13 @@ export const PromptDashboard: React.FC = () => {
   const {
     view,
     prompts,
+    writingPrompts,
+    playbookPrompts,
     isLoading,
     selectedTemplate,
     isDeleteModalOpen,
+    deletingWordPromptType,
+    updateWordPrompt,
     handleOpenCreator,
     handleBackToList,
     requestDelete,
@@ -36,6 +60,13 @@ export const PromptDashboard: React.FC = () => {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); 
+
+  // Dai link "Gestisci" dell'add-in Word: porta in vista istruzioni o playbook a caricamento concluso.
+  useEffect(() => {
+    if (isLoading || view !== "list" || typeof window === "undefined") return;
+    const anchor = Object.values(WORD_PROMPT_SECTIONS).find((s) => window.location.hash === `#${s.anchor}`)?.anchor;
+    if (anchor) document.getElementById(anchor)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [isLoading, view]);
 
   // Gestore super-intelligente della navigazione
   const handleGoBack = () => {
@@ -171,6 +202,22 @@ export const PromptDashboard: React.FC = () => {
                 onCreateNew={handleOpenCreator} 
                 onDelete={requestDelete}
               />
+              {!isLoading && (
+                <>
+                  <WordPromptList
+                    type="playbook"
+                    prompts={playbookPrompts}
+                    onUpdate={updateWordPrompt}
+                    onDelete={requestDelete}
+                  />
+                  <WordPromptList
+                    type="scrittura"
+                    prompts={writingPrompts}
+                    onUpdate={updateWordPrompt}
+                    onDelete={requestDelete}
+                  />
+                </>
+              )}
             </motion.div>
           ) : (
             <motion.div key="create" {...animationProps}>
@@ -185,8 +232,8 @@ export const PromptDashboard: React.FC = () => {
 
       <ConfirmModal
         isOpen={isDeleteModalOpen}
-        title="Elimina Prompt Personalizzato"
-        message="Confermi l'eliminazione definitiva del prompt dal tuo archivio? La rimozione interromperà le automazioni collegate a questo schema di analisi."
+        title={DELETE_COPY[deletingWordPromptType ?? "prompt"].title}
+        message={DELETE_COPY[deletingWordPromptType ?? "prompt"].message}
         confirmText="Elimina definitivamente"
         cancelText="Annulla"
         onConfirm={confirmDelete}

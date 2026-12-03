@@ -116,4 +116,48 @@ describe("userFileSearch tool", () => {
       { message: expect.stringContaining("c.pdf: il documento non contiene testo leggibile") },
     ]);
   });
+
+  it("con un fascicolo: un solo array-contains per query, chunk condivisi filtrati in memoria", async () => {
+    const chunk = (id: string, fascicoloIds: string[], distance = 0.1) => ({
+      id, distance, data: () => ({ parentId: id, text: id, index: 0, fascicoloIds }),
+    });
+    const queries: { filters: unknown[][]; limit?: number }[] = [];
+    const makeQuery = (filters: unknown[][]) => ({
+      where: (...args: unknown[]) => makeQuery([...filters, args]),
+      findNearest: (opts: { limit: number }) => {
+        queries.push({ filters, limit: opts.limit });
+        const shared = filters.some((f) => f[0] === "visibleTo");
+        return {
+          get: async () => ({
+            docs: shared ? [chunk("condiviso-ok", ["f1"]), chunk("condiviso-altro", ["f2"])] : [chunk("mio", ["f1"], 0.2)],
+          }),
+        };
+      },
+    });
+    mocks.db.collection.mockReturnValue(makeQuery([]));
+    const handler = userFileSearch as unknown as (input: { query: string }, options?: unknown) => Promise<unknown>;
+    const result = (await handler({ query: "canone" }, { context: { userId: "u1", fascicoloId: "f1", dbLimit: 5 } })) as {
+      id: string;
+    }[];
+    for (const q of queries) {
+      expect(q.filters.filter((f) => f[1] === "array-contains")).toHaveLength(1);
+    }
+    expect(queries.find((q) => q.filters.some((f) => f[0] === "visibleTo"))?.limit).toBe(30);
+    expect(result.map((r) => r.id)).toEqual(["condiviso-ok", "mio"]);
+  });
+
+  it("una query fallita non annulla i risultati delle altre", async () => {
+    const ok = { get: vi.fn().mockResolvedValue({ docs: [
+      { id: "c1", distance: 0.1, data: () => ({ parentId: "d", text: "t", index: 0 }) },
+    ] }) };
+    const ko = { get: vi.fn().mockRejectedValue(new Error("FAILED_PRECONDITION")) };
+    let call = 0;
+    const base = { where: vi.fn().mockReturnThis(), findNearest: vi.fn(() => (call++ === 0 ? ok : ko)) };
+    mocks.db.collection.mockReturnValue(base);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const handler = userFileSearch as unknown as (input: { query: string }, options?: unknown) => Promise<unknown>;
+    const result = (await handler({ query: "canone" }, { context: { userId: "u1" } })) as { id: string }[];
+    expect(result.map((r) => r.id)).toEqual(["c1"]);
+    expect(console.error).toHaveBeenCalledWith("USER_FILE_SEARCH_QUERY_FAILED", { errorType: "Error" });
+  });
 });

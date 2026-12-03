@@ -27,6 +27,7 @@ export type JurioFeatureType =
   | "case_law_agent"
   | "word_dictation"
   | "word_login"
+  | "sentence_text"
   ;
 
 type FeatureLimit = { perMinute: number; perDay: number };
@@ -80,6 +81,15 @@ export const JURIO_USAGE_LIMITS = {
     business_m: [10, 20],
   }),
   extract_document: standardBusinessLimits,
+  // Lettura del testo integrale anonimizzato nella pagina del provvedimento (piani che leggono "sentences").
+  sentence_text: planLimits({
+    prova: [10, 100],
+    admin: [60, 500],
+    business: [20, 300],
+    business_m: [20, 300],
+    personale: [20, 300],
+    personale_m: [20, 300],
+  }),
   deep_analysis: planLimits({
     prova: [5, 15],
     admin: [5, 30],

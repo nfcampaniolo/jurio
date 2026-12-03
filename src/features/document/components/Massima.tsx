@@ -2,6 +2,7 @@ import React from "react";
 import { useLocation } from "react-router-dom";
 import { MassimaHeader } from "./MassimaHeader";
 import { PdfPreviewSidebar } from "./PdfPreviewSidebar";
+import { TestoIntegraleSidebar } from "./TestoIntegraleSidebar";
 import { RenderGiurisprudenza } from "./RenderGiurisprudenza";
 import { RenderContratto } from "./RenderContratto";
 import { RenderDueDiligence } from "./RenderDueDiligence";
@@ -65,8 +66,9 @@ export const MassimaCard: React.FC<Props> = ({ result, file, share, uid = "", id
   const hasFonteField = 'fonte' in result;
   // Il filtro sulle fonti ammesse vale solo per le pagine /giurisprudenza
   const canShowSidebarBySource = !isGiurisprudenzaRoute || !hasFonteField || isFonteAmmessa(fonte);
-  const showFonteNonAmmessaMessage = Boolean(file) && !canShowSidebarBySource;
   const shouldShowSidebar = file && (documentName || 'organo_giudicante' in result) && canShowSidebarBySource;
+  // Se il PDF originale non è mostrabile (fonte non ammessa o file assente), si mostra il testo integrale anonimizzato
+  const shouldShowTestoIntegrale = isGiurisprudenzaRoute && Boolean(id) && !shouldShowSidebar;
 
   return (
     <div className="flex flex-col lg:flex-row items-start gap-8 m-3">
@@ -82,12 +84,6 @@ export const MassimaCard: React.FC<Props> = ({ result, file, share, uid = "", id
         <div className="mt-6">
           {getRenderer()}
         </div>
-
-        {showFonteNonAmmessaMessage && (
-          <p className="mt-4 text-xs text-(--color-muted) font-light">
-            Anteprima PDF non disponibile: fonte non ammessa.
-          </p>
-        )}
       </div>
 
       {shouldShowSidebar && (
@@ -98,6 +94,10 @@ export const MassimaCard: React.FC<Props> = ({ result, file, share, uid = "", id
           id={id} 
           nomeFile={documentName} 
         />
+      )}
+
+      {shouldShowTestoIntegrale && (
+        <TestoIntegraleSidebar id={id} uid={uid} share={share} />
       )}
     </div>
   );
