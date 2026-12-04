@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { PromptList } from "@/features/prompt/components/PromptList";
 import { PromptCreator } from "@/features/prompt/components/PromptCreator";
-import { WordPromptList, WORD_PROMPT_SECTIONS } from "@/features/prompt/components/WordPromptList";
+import { WordPromptList } from "@/features/prompt/components/WordPromptList";
+import { WORD_PROMPT_SECTIONS } from "@/features/prompt/wordPromptSections";
 import { ConfirmModal } from "@/shared/components/ConfirmModal";
 import { usePromptDashboard } from "@/features/prompt/hooks/usePromptGenerator";
 import { SEO } from "@/shared/components/SEO";

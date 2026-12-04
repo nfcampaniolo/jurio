@@ -28,15 +28,30 @@ export type McpToolCall = McpUsageContext & {
 export const UNKNOWN_CLIENT = "unknown";
 const MAX_KEY_LENGTH = 40;
 
+/**
+ * Tetto all'input prima di qualsiasi elaborazione: il valore arriva anche dalla registrazione
+ * dinamica dei client OAuth (endpoint pubblico), quindi la lunghezza è decisa dal chiamante.
+ */
+const MAX_INPUT_LENGTH = 256;
+
+/** Toglie i "_" iniziali e finali in tempo lineare (una regex come /^_+|_+$/ è quadratica). */
+function trimUnderscores(s: string): string {
+  let start = 0;
+  let end = s.length;
+  while (start < end && s[start] === "_") start++;
+  while (end > start && s[end - 1] === "_") end--;
+  return s.slice(start, end);
+}
+
 /** Rende una stringa sicura come chiave di mappa Firestore (niente punti, spazi o caratteri speciali). */
 export function normalizeUsageKey(value: unknown): string {
   if (typeof value !== "string") return UNKNOWN_CLIENT;
-  const key = value
+  const normalized = value
+    .slice(0, MAX_INPUT_LENGTH)
     .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, MAX_KEY_LENGTH);
+    .replace(/[^a-z0-9_-]+/g, "_");
+  const key = trimUnderscores(normalized).slice(0, MAX_KEY_LENGTH);
   return key || UNKNOWN_CLIENT;
 }
 

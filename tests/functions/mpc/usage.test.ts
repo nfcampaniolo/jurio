@@ -35,6 +35,10 @@ describe("mcp usage", () => {
     expect(normalizeUsageKey("chatgpt.com/connector")).toBe("chatgpt_com_connector");
     expect(normalizeUsageKey("  ")).toBe("unknown");
     expect(normalizeUsageKey(undefined)).toBe("unknown");
+    expect(normalizeUsageKey("__Claude__")).toBe("claude");
+    expect(normalizeUsageKey("  .Claude. ")).toBe("claude");
+    expect(normalizeUsageKey("___")).toBe("unknown");
+    expect(normalizeUsageKey("a".repeat(100))).toBe("a".repeat(40));
     expect(normalizeUsageKey("x".repeat(100))).toHaveLength(40);
   });
 
@@ -75,5 +79,14 @@ describe("mcp usage", () => {
       recordMcpToolCall({ uid: "u", client: "unknown", tool: "t", ok: true, durationMs: 1 })
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("normalizeUsageKey resta lineare su input ostili (molti '_' non finali)", async () => {
+    const { normalizeUsageKey } = await import("@functions/mpc/usage");
+    const ostile = `${"_".repeat(200_000)}x`;
+    const start = performance.now();
+    expect(normalizeUsageKey(ostile)).toBe("unknown");
+    expect(normalizeUsageKey(`${"-".repeat(100_000)}${"_".repeat(100_000)}!`)).toBe("-".repeat(40));
+    expect(performance.now() - start).toBeLessThan(50);
   });
 });
