@@ -26,9 +26,18 @@ describe("global CSS (smoke)", () => {
     const css = readCss();
 
     expect(css).toContain("@media (prefers-color-scheme: dark)");
-    expect(css).toContain("--color-bg: #111111");
-    expect(css).toContain("--color-surface: #1a1a1a");
-    expect(css).toContain("--color-text: #e6e7ea");
+    expect(css).toContain("--color-bg: #161412");
+    expect(css).toContain("--color-surface: #1e1b18");
+    expect(css).toContain("--color-text: #ece6df");
+  });
+
+  it("defines the institutional theme tokens (logo ochre, brand font)", () => {
+    const css = readCss();
+
+    expect(css).toContain("@theme");
+    expect(css).toContain("--color-ochre: #e3a536");
+    // il wordmark "Jurio" deve usare lo stesso carattere del logo
+    expect(css).toMatch(/--font-brand:\s*Georgia/);
   });
 
   it("has base resets and accessibility focus styles", () => {
