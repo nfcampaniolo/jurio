@@ -45,17 +45,17 @@
         :root {
             --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
             --font-serif: "Lora", "Merriweather", Georgia, "Times New Roman", serif;
-            --color-bg: #f5f6f7;
+            --color-bg: #f4f1ec;
             --color-surface: #ffffff;
-            --color-text: #1a1d21;
-            --color-primary: #e0a32e;
-            --color-primary-hover: #f0b541;
-            --color-border: #d6d9de;
-            --color-muted: #5f6672;
+            --color-text: #2a2521;
+            --color-primary: #e3a536;
+            --color-primary-hover: #efb44a;
+            --color-border: #ddd5ca;
+            --color-muted: #6a625a;
             --shadow-soft: 0 14px 45px rgba(42, 34, 24, .07);
             --shadow-hover: 0 22px 60px rgba(42, 34, 24, .11);
             --container: 1180px;
-            --radius: 18px;
+            --radius: 3px;
             --button-bg: var(--color-text);
             --button-text: var(--color-bg);
             --button-bg-hover: var(--color-primary);
@@ -66,19 +66,19 @@
         
         @media (prefers-color-scheme: dark) {
             :root {
-                --color-bg: #111111;
-                --color-surface: #1a1a1a;
-                --color-text: #e6e7ea;
-                --color-primary: #e0a32e;
-                --color-primary-hover: #f0b541;
-                --color-border: #2e2e2e;
-                --color-muted: #a1a7b0;
+                --color-bg: #161412;
+                --color-surface: #1e1b18;
+                --color-text: #ece6df;
+                --color-primary: #e3a536;
+                --color-primary-hover: #efb44a;
+                --color-border: #2f2a26;
+                --color-muted: #a89e94;
                 --shadow-soft: 0 8px 18px rgba(0, 0, 0, 0.45);
             }
             .skip-link { background: var(--color-text); color: var(--color-bg); }
             .header-cta, .button-primary { color: var(--color-bg); background: var(--color-text); }
             .header-cta:hover { background: #ffffff; }
-            .button-secondary { background: #1a1a1a; border-color: #2e2e2e; color: #e6e7ea; }
+            .button-secondary { background: #1e1b18; border-color: #2f2a26; color: #ece6df; }
             ::selection { background: rgba(213, 168, 95, .24); }
         }
 
@@ -90,9 +90,9 @@
         img { max-width: 100%; display: block; }
         button, a { -webkit-tap-highlight-color: transparent; }
         :focus-visible { outline: 3px solid rgba(154, 107, 37, .55); outline-offset: 4px; }
-        ::selection { background: rgba(224, 163, 46, .18); color: var(--color-text); }
+        ::selection { background: rgba(227, 165, 54, .18); color: var(--color-text); }
         
-        .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 1000; transform: translateY(-160%); transition: transform .18s ease; background: var(--color-text); color: #fff; padding: .7rem 1rem; border-radius: 10px; font-weight: 700; text-decoration: none; }
+        .skip-link { position: fixed; left: 1rem; top: 1rem; z-index: 1000; transform: translateY(-160%); transition: transform .18s ease; background: var(--color-text); color: #fff; padding: .7rem 1rem; border-radius: 3px; font-weight: 700; text-decoration: none; }
         .skip-link:focus { transform: translateY(0); }
         .container { width: min(var(--container), calc(100% - 40px)); margin-inline: auto; }
         
@@ -105,7 +105,7 @@
         
         /* Hero */
         .hero { padding: clamp(3.2rem, 6vw, 5.5rem) 0 3.8rem; position: relative; isolation: isolate; }
-        .hero::before { content: ""; position: absolute; width: min(52vw, 720px); height: min(52vw, 720px); right: -18vw; top: -16vw; border-radius: 50%; border: 1px solid rgba(224, 163, 46, .14); box-shadow: 0 0 0 70px rgba(224, 163, 46, .045), 0 0 0 140px rgba(224, 163, 46, .022); pointer-events: none; z-index: -1; }
+        .hero::before { content: ""; position: absolute; width: min(52vw, 720px); height: min(52vw, 720px); right: -18vw; top: -16vw; border-radius: 50%; border: 1px solid rgba(227, 165, 54, .14); box-shadow: 0 0 0 70px rgba(227, 165, 54, .045), 0 0 0 140px rgba(227, 165, 54, .022); pointer-events: none; z-index: -1; }
         .hero-copy { position: relative; max-width: 820px; margin-inline: auto; text-align: center;}
         
         .eyebrow { display: inline-flex; margin-bottom: 1.2rem; color: var(--color-primary); font-size: .72rem; font-weight: 850; text-transform: uppercase; letter-spacing: .18em; gap: .45rem; align-items: center; justify-content: center; width: 100%;}
@@ -117,7 +117,7 @@
         
         /* Buttons */
         .hero-actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 2rem; justify-content: center; }
-        .button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 48px; padding: 0 1.15rem; border-radius: 10px; text-decoration: none; font-weight: 750; border: 1px solid transparent; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; position: relative; overflow: hidden; isolation: isolate; }
+        .button { display: inline-flex; align-items: center; justify-content: center; gap: .6rem; min-height: 48px; padding: 0 1.15rem; border-radius: 3px; text-decoration: none; font-weight: 750; border: 1px solid transparent; transition: transform .18s ease, box-shadow .18s ease, background .18s ease; position: relative; overflow: hidden; isolation: isolate; }
         .button::before { content: ""; position: absolute; inset: 0 auto 0 -120%; width: 90%; transform: skewX(-18deg); background: rgba(255, 255, 255, .13); transition: transform .55s var(--ease-smooth); z-index: -1; }
         .button:hover::before { transform: translateX(240%) skewX(-18deg); }
         .button-primary { color: var(--button-text); background: var(--button-bg); box-shadow: 0 10px 24px rgba(36,33,29,.08); }
@@ -129,7 +129,7 @@
         .integration-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1.5rem; margin-top: 2rem;}
         .card { position: relative; padding: 2.25rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow-soft); transition: transform .55s var(--ease-smooth), box-shadow .55s var(--ease-smooth), border-color .35s ease; overflow: hidden; display: flex; flex-direction: column; }
         .card:hover { transform: translateY(-4px); box-shadow: var(--shadow-hover); border-color: var(--color-primary); }
-        .card::after { content: ""; position: absolute; inset: auto -15% -70% 45%; height: 180px; border-radius: 50%; border: 1px solid rgba(224, 163, 46, .12); transform: rotate(-10deg); transition: transform .6s var(--ease-smooth), opacity .35s ease; opacity: .45; pointer-events: none; }
+        .card::after { content: ""; position: absolute; inset: auto -15% -70% 45%; height: 180px; border-radius: 50%; border: 1px solid rgba(227, 165, 54, .12); transform: rotate(-10deg); transition: transform .6s var(--ease-smooth), opacity .35s ease; opacity: .45; pointer-events: none; }
         .card:hover::after { transform: translate(-12px, -10px) rotate(-4deg); opacity: .9; }
         
         .card-tag { color: var(--color-primary); font-size: .68rem; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; display: inline-flex; align-items: center; gap: .5rem; }
@@ -191,6 +191,7 @@
             .reveal { opacity: 1; transform: none !important; }
         }
     </style>
+    <link rel="stylesheet" href="/theme-istituzionale.css" />
 </head>
 <body>
 

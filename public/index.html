@@ -7,8 +7,8 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <meta name="application-name" content="Jurio" />
-        <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#171614" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#0d121a" media="(prefers-color-scheme: dark)" />
         <meta
             name="description"
             content="Jurio è la piattaforma di ricerca giuridica con intelligenza artificiale pensata per avvocati e professionisti del diritto. Cerca precedenti, analizza documenti e collega i tuoi fascicoli alla giurisprudenza rilevante."
@@ -32,8 +32,10 @@
             content="Ricerca giurisprudenziale, analisi dei documenti e intelligenza artificiale in un unico ambiente per il lavoro legale."
         />
         <meta name="twitter:image" content="https://jurio.it/logo.webp" />
-        <link rel="preload" as="image" href="/demo.webp" type="image/webp" fetchpriority="high" />
+        
         <link rel="stylesheet" href="/styles.css" />
+        <link rel="stylesheet" href="/theme-istituzionale.css" />
+        <link rel="stylesheet" href="/home.css" />
         <title>Jurio — Ricerca giuridica con intelligenza artificiale</title>
         <script type="application/ld+json">
             {
@@ -47,934 +49,311 @@
                 "inLanguage": "it-IT"
             }
         </script>
-        <style>
-            #interactive-demo {
-                position: relative;
-                width: 100%;
-                aspect-ratio: 16/10;
-                background: radial-gradient(circle at center, #262420 0, #171614 100%);
-                overflow: hidden;
-                cursor: none;
-                box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.6);
-                border: 1px solid rgba(226, 185, 111, 0.15);
-            }
-            .demo-card {
-                border-radius: 0 !important;
-            }
-            #interactive-demo::before {
-                content: "";
-                position: absolute;
-                top: 0;
-                right: 0;
-                bottom: 0;
-                left: 0;
-                background-image: linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-                background-size: 40px 40px;
-                pointer-events: none;
-            }
-            .doc-mockup {
-                position: absolute;
-                width: 120px;
-                height: 160px;
-                background: rgba(255, 255, 255, 0.03);
-                border: 1px solid rgba(255, 255, 255, 0.1);
-                border-radius: 0;
-                padding: 16px;
-                display: flex;
-                flex-direction: column;
-                gap: 8px;
-                backdrop-filter: blur(8px);
-                transition: all 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-                box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
-                cursor: none;
-            }
-            .doc-mockup.scanning {
-                background: rgba(226, 185, 111, 0.08);
-                border-color: rgba(226, 185, 111, 0.6);
-                box-shadow:
-                    0 15px 40px rgba(226, 185, 111, 0.15),
-                    0 0 20px rgba(226, 185, 111, 0.1);
-                transform: scale(1.05) translateY(-5px) !important;
-                z-index: 10;
-            }
-            .doc-mockup .doc-line {
-                height: 4px;
-                background: rgba(255, 255, 255, 0.15);
-                border-radius: 0;
-                width: 100%;
-                transition: background 0.3s ease;
-            }
-            .doc-mockup .doc-line.title {
-                height: 8px;
-                width: 60%;
-                margin-bottom: 4px;
-                background: rgba(255, 255, 255, 0.3);
-                border-radius: 0;
-            }
-            .doc-mockup .doc-line.short {
-                width: 40%;
-            }
-            .doc-mockup .doc-line.med {
-                width: 80%;
-            }
-            .doc-mockup.scanning .doc-line {
-                background: rgba(226, 185, 111, 0.35);
-            }
-            .doc-mockup.scanning .doc-line.title {
-                background: rgba(226, 185, 111, 0.7);
-            }
-            .crosshair-container {
-                position: absolute;
-                top: 0;
-                left: 0;
-                width: 80px;
-                height: 80px;
-                pointer-events: none;
-                z-index: 50;
-                will-change: transform;
-            }
-            .crosshair {
-                position: relative;
-                width: 100%;
-                height: 100%;
-                transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
-            }
-            .crosshair.scanning {
-                transform: scale(0.8) rotate(45deg);
-            }
-            .crosshair-j {
-                position: absolute;
-                top: 50%;
-                left: 50%;
-                transform: translate(-50%, -50%);
-                color: #fff;
-                font-size: 28px;
-                font-family: var(--font-serif, "Lora", serif);
-                font-weight: 600;
-                letter-spacing: -0.04em;
-                text-shadow: 0 0 10px rgba(255, 255, 255, 0.3);
-                transition: all 0.3s ease;
-            }
-            .crosshair.scanning .crosshair-j {
-                color: #e2b96f;
-                text-shadow: 0 0 15px rgba(226, 185, 111, 0.6);
-                transform: translate(-50%, -50%) rotate(-45deg);
-            }
-            .bracket {
-                position: absolute;
-                width: 16px;
-                height: 16px;
-                border: 2px solid rgba(255, 255, 255, 0.6);
-                transition: all 0.3s ease;
-            }
-            .crosshair.scanning .bracket {
-                border-color: #e2b96f;
-            }
-            .bracket-tl {
-                top: 0;
-                left: 0;
-                border-right: none;
-                border-bottom: none;
-            }
-            .bracket-tr {
-                top: 0;
-                right: 0;
-                border-left: none;
-                border-bottom: none;
-            }
-            .bracket-bl {
-                bottom: 0;
-                left: 0;
-                border-right: none;
-                border-top: none;
-            }
-            .bracket-br {
-                bottom: 0;
-                right: 0;
-                border-left: none;
-                border-top: none;
-            }
-            .scanner-line-fx {
-                position: absolute;
-                top: 50%;
-                left: 50%;
-                width: 120px;
-                height: 2px;
-                background: #e2b96f;
-                box-shadow: 0 0 10px #e2b96f;
-                opacity: 0;
-                transform: translate(-50%, -50%) rotate(-45deg);
-                transition: opacity 0.3s ease;
-            }
-            .crosshair.scanning .scanner-line-fx {
-                opacity: 1;
-                animation: scan-anim 1.5s ease-in-out infinite alternate;
-            }
-            @keyframes scan-anim {
-                0% {
-                    transform: translate(-50%, -50%) rotate(-45deg) translateY(-35px);
-                }
-                100% {
-                    transform: translate(-50%, -50%) rotate(-45deg) translateY(35px);
-                }
-            }
-            .hero-value {
-                margin: 28px 0 26px;
-            }
-            .hero-value-price {
-                position: relative;
-                display: flex;
-                align-items: center;
-                gap: 15px;
-                padding: 18px 19px;
-                margin-bottom: 11px;
-                border: 1px solid rgba(0, 0, 0, 0.09);
-                border-radius: 17px;
-                background: rgba(255, 255, 255, 0.72);
-                overflow: hidden;
-            }
-            .hero-value-price::after {
-                content: "";
-                position: absolute;
-                top: 0;
-                bottom: 0;
-                left: -120%;
-                width: 65%;
-                background: linear-gradient(105deg, transparent 0, rgba(255, 255, 255, 0.7) 50%, transparent 100%);
-                transform: skewX(-18deg);
-                animation: hero-value-shimmer 4.5s ease-in-out infinite;
-                pointer-events: none;
-            }
-            @keyframes hero-value-shimmer {
-                0%,
-                58% {
-                    left: -120%;
-                }
-                100%,
-                78% {
-                    left: 150%;
-                }
-            }
-            .hero-value-price-visual {
-                position: relative;
-                z-index: 1;
-                display: grid;
-                place-items: center;
-                width: 45px;
-                height: 45px;
-                flex: 0 0 45px;
-                border-radius: 13px;
-                background: rgba(0, 0, 0, 0.055);
-                overflow: hidden;
-            }
-            .hero-value-price-visual i {
-                font-size: 1.45rem;
-                opacity: 0;
-                transform: translateY(6px) scale(0.72);
-                animation: hero-value-icon-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.12s forwards;
-            }
-            .hero-value-price-copy {
-                position: relative;
-                z-index: 1;
-                display: flex;
-                flex-direction: column;
-                gap: 3px;
-            }
-            .hero-value-price-copy span {
-                font-size: 0.7rem;
-                text-transform: uppercase;
-                letter-spacing: 0.1em;
-                opacity: 0.5;
-            }
-            .hero-value-price-copy strong {
-                font-size: clamp(1.05rem, 2vw, 1.38rem);
-                line-height: 1.15;
-                letter-spacing: -0.025em;
-                text-wrap: balance;
-            }
-            .hero-value-grid {
-                display: grid;
-                grid-template-columns: repeat(3, minmax(0, 1fr));
-                gap: 10px;
-            }
-            .hero-value-card {
-                padding: 17px;
-                border: 1px solid rgba(0, 0, 0, 0.075);
-                border-radius: 16px;
-                background: rgba(255, 255, 255, 0.58);
-                opacity: 0;
-                transform: translateY(18px);
-                animation: hero-value-card-in 0.6s cubic-bezier(0.2, 0.75, 0.25, 1) forwards;
-            }
-            .hero-value-card:nth-child(1) {
-                animation-delay: 0.1s;
-            }
-            .hero-value-card:nth-child(2) {
-                animation-delay: 0.22s;
-            }
-            .hero-value-card:nth-child(3) {
-                animation-delay: 0.34s;
-            }
-            @keyframes hero-value-card-in {
-                to {
-                    opacity: 1;
-                    transform: translateY(0);
-                }
-            }
-            .hero-value-icon {
-                display: grid;
-                place-items: center;
-                width: 40px;
-                height: 40px;
-                margin-bottom: 11px;
-                border-radius: 11px;
-                background: rgba(0, 0, 0, 0.045);
-            }
-            .hero-value-icon i {
-                font-size: 1.1rem;
-                opacity: 0;
-                transform: translateY(5px) scale(0.74);
-                animation: hero-value-icon-in 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
-            }
-            .hero-value-card:nth-child(1) .hero-value-icon i {
-                animation-delay: 0.2s;
-            }
-            .hero-value-card:nth-child(2) .hero-value-icon i {
-                animation-delay: 0.32s;
-            }
-            .hero-value-card:nth-child(3) .hero-value-icon i {
-                animation-delay: 0.44s;
-            }
-            @keyframes hero-value-icon-in {
-                0% {
-                    opacity: 0;
-                    transform: translateY(6px) scale(0.72);
-                }
-                70% {
-                    opacity: 1;
-                    transform: translateY(0) scale(1.08);
-                }
-                100% {
-                    opacity: 1;
-                    transform: translateY(0) scale(1);
-                }
-            }
-            .hero-value-card:hover .hero-value-icon i {
-                transform: translateY(-1px) scale(1.08);
-                transition: transform 0.25s ease;
-            }
-            .hero-value-card strong {
-                display: block;
-                margin-bottom: 4px;
-                font-size: 1.3rem;
-                line-height: 1;
-                letter-spacing: -0.035em;
-            }
-            .hero-value-card span {
-                display: block;
-                max-width: 180px;
-                font-size: 0.72rem;
-                line-height: 1.35;
-                opacity: 0.62;
-            }
-            .hero-value-icon i,
-            .hero-value-mark i,
-            .hero-value-price-visual i {
-                color: currentColor;
-            }
-            .hero-value-icon,
-            .hero-value-price-visual {
-                color: var(--color-text, #171614);
-            }
-            .hero-value-mark {
-                color: var(--color-primary, #e2b96f);
-            }
-            @media (prefers-color-scheme: dark) {
-                .hero-value-icon,
-                .hero-value-price-visual {
-                    color: #e2b96f;
-                }
-                .hero-value-mark {
-                    color: #e2b96f;
-                }
-            }
-            .hero-value-icon,
-            .hero-value-price-visual {
-                background: rgba(0, 0, 0, 0.045);
-            }
-            @media (prefers-color-scheme: dark) {
-                .hero-value-icon,
-                .hero-value-price-visual {
-                    background: rgba(226, 185, 111, 0.1);
-                }
-            }
-            @media (prefers-color-scheme: dark) {
-                .hero-value-price {
-                    background: #181818;
-                    border-color: #2e2e2e;
-                    box-shadow: none;
-                }
-                .hero-value-price::after {
-                    background: linear-gradient(
-                        105deg,
-                        transparent 0,
-                        rgba(255, 255, 255, 0.055) 50%,
-                        transparent 100%
-                    );
-                }
-                .hero-value-price-visual {
-                    background: rgba(224, 163, 46, 0.09);
-                    color: var(--color-primary);
-                }
-                .hero-value-price-copy span {
-                    color: #a1a7b0;
-                }
-                .hero-value-price-copy strong {
-                    color: #e6e7ea;
-                }
-                .hero-value-card {
-                    background: #181818;
-                    border-color: #2e2e2e;
-                    box-shadow: none;
-                }
-                .hero-value-card:hover {
-                    background: #1c1c1c;
-                    border-color: rgba(224, 163, 46, 0.28);
-                }
-                .hero-value-icon {
-                    background: rgba(224, 163, 46, 0.09);
-                    color: var(--color-primary);
-                }
-                .hero-value-icon i,
-                .hero-value-price-visual i {
-                    color: var(--color-primary);
-                }
-                .hero-value-card strong {
-                    color: #e6e7ea;
-                }
-                .hero-value-card span {
-                    color: #a1a7b0;
-                }
-                .hero-value-proof {
-                    color: #c8cbd0;
-                }
-                .hero-value-mark {
-                    color: var(--color-primary);
-                }
-            }
-            .hero-value-proof {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                margin-top: 14px;
-                font-size: 0.79rem;
-            }
-            .hero-value-mark {
-                display: grid;
-                place-items: center;
-                width: 20px;
-                height: 20px;
-            }
-            .hero-value-mark i {
-                font-size: 0.82rem;
-                opacity: 0.65;
-                animation: hero-value-proof-pulse 2s ease-in-out infinite;
-            }
-            @keyframes hero-value-proof-pulse {
-                0%,
-                100% {
-                    transform: scale(1);
-                    opacity: 0.5;
-                }
-                50% {
-                    transform: scale(1.1);
-                    opacity: 0.95;
-                }
-            }
-            @media (prefers-reduced-motion: reduce) {
-                .crosshair.scanning .scanner-line-fx,
-                .hero-value-card,
-                .hero-value-icon i,
-                .hero-value-mark i,
-                .hero-value-price-visual i,
-                .hero-value-price::after {
-                    animation: none !important;
-                }
-                .hero-value-card {
-                    opacity: 1;
-                    transform: none;
-                }
-                .hero-value-icon i,
-                .hero-value-price-visual i {
-                    opacity: 1;
-                    transform: none;
-                }
-            }
-            @media (max-width: 768px) {
-                #interactive-demo {
-                    cursor: default;
-                    aspect-ratio: 4/3;
-                }
-                .crosshair-container {
-                    display: block;
-                }
-                .doc-mockup {
-                    width: 95px;
-                    height: 130px;
-                    padding: 10px;
-                }
-                .hero-value-grid {
-                    grid-template-columns: 1fr;
-                }
-                .hero-value-card span {
-                    max-width: none;
-                }
-                .hero-value-price {
-                    padding: 17px;
-                }
-                .hero-value-price-copy strong {
-                    font-size: 1rem;
-                }
-            }
-        </style>
     </head>
-    <body>
+    <body class="ist">
         <a class="skip-link" href="#contenuto">Salta al contenuto</a>
         <div class="scroll-progress" aria-hidden="true"></div>
+
         <div id="header"></div>
+
         <main id="contenuto" tabindex="-1">
-            <section class="hero hero-jurio" aria-labelledby="hero-title">
-                <div class="container">
+            <!-- HERO -->
+            <section class="ist-hero" aria-labelledby="hero-title">
+                <div class="container ist-hero-grid">
+                    <div class="reveal">
+                        <p class="ist-kicker">Ricerca giuridica · AI verificabile</p>
+                        <h1 id="hero-title">L’essenziale per la <em>ricerca giuridica.</em></h1>
+                        <p class="ist-hero-lead">
+                            Cerca per questione giuridica, collega i documenti ai precedenti e verifica le analisi
+                            sulle fonti. Tutto in un unico flusso di lavoro, progettato per le esigenze del tuo studio.
+                        </p>
 
-                    <!-- HERO EDITORIALE -->
-                    <section class="hero-jurio-header reveal"
-                            aria-labelledby="hero-title">
-
-                        <!-- COLONNA TESTUALE -->
-                        <div class="hero-jurio-heading">
-
-                            <span class="eyebrow hero-jurio-eyebrow">
-                                Ricerca giuridica · AI verificabile
-                            </span>
-
-                            <h1 id="hero-title">
-                                L’essenziale per la
-                                <em>ricerca giuridica.</em>
-                            </h1>
-
+                        <div class="ist-hero-actions">
+                            <a class="ist-btn ist-btn-primary" href="/login">
+                                Inizia la prova gratuita <span aria-hidden="true">→</span>
+                            </a>
+                            <a class="ist-btn ist-btn-secondary" href="/ricerca">Esplora la ricerca</a>
+                            <a class="ist-link" href="https://jurio.it/fonti">
+                                Fonti verificate <span aria-hidden="true">↗</span>
+                            </a>
                         </div>
 
-                        <!-- COLONNA VISIVA -->
-                        <div class="hero-jurio-demo">
-
-                            <div id="interactive-demo"
-                                class="hero-jurio-visual"
-                                aria-label="Anteprima interattiva della ricerca giuridica di Jurio">
-
-                                <div class="hero-jurio-visual-caption">
-                                    <span class="hero-jurio-status"></span>
-                                    Motore di ricerca giuridica
-                                </div>
-
-                                <!-- Documento 1 -->
-                                <div class="doc-mockup"
-                                    style="top: 15%; left: 15%; transform: rotate(-6deg)">
-
-                                    <div class="doc-line title"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line short"></div>
-                                    <div class="doc-line med" style="margin-top: 12px"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line short"></div>
-                                </div>
-
-                                <!-- Documento 2 -->
-                                <div class="doc-mockup"
-                                    style="top: 40%; right: 10%; transform: rotate(8deg)">
-
-                                    <div class="doc-line title"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line med"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line short" style="margin-top: 12px"></div>
-                                    <div class="doc-line"></div>
-                                </div>
-
-                                <!-- Documento 3 -->
-                                <div class="doc-mockup"
-                                    style="bottom: 10%; left: 40%; transform: rotate(-2deg)">
-
-                                    <div class="doc-line title"></div>
-                                    <div class="doc-line med"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line short"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line"></div>
-                                    <div class="doc-line med"></div>
-                                </div>
-
-                                <!-- Scanner animato -->
-                                <div class="crosshair-container" id="crosshair-tracker">
-                                    <div class="crosshair" id="crosshair-ui">
-                                        <div class="bracket bracket-tl"></div>
-                                        <div class="bracket bracket-tr"></div>
-                                        <div class="bracket bracket-bl"></div>
-                                        <div class="bracket bracket-br"></div>
-                                        <div class="crosshair-j">J</div>
-                                        <div class="scanner-line-fx"></div>
-                                    </div>
-                                </div>
-
-                                <div class="hero-jurio-visual-footer">
-                                    <span>Ricerca semantica</span>
-                                    <span>Fonti collegate</span>
-                                </div>
-
+                        <dl class="ist-facts" aria-label="Specifiche tecniche">
+                            <div>
+                                <dt>Banche dati</dt>
+                                <dd><strong>400K+</strong><span>Sentenze e ordinanze elaborate e indicizzate</span></dd>
                             </div>
-
-                        </div>
-
-                    </section>
-
-                    <!-- PANNELLO PRINCIPALE: TECNOLOGIA + VISUAL -->
-                    <article class="hero-jurio-platform reveal reveal-scale"
-                            aria-label="Tecnologia e ricerca giuridica di Jurio">
-
-                        <div class="hero-jurio-platform-copy">
-
-                            <div class="hero-jurio-meta">
-                                <span class="hero-jurio-number">01</span>
-                                <span class="hero-jurio-label">
-                                    Architettura AI Enterprise
-                                </span>
+                            <div>
+                                <dt>Motore</dt>
+                                <dd><strong>RAG v2</strong><span>Ancoraggio alle fonti giurisprudenziali elaborate</span></dd>
                             </div>
-
-                            <h2 class="hero-jurio-platform-title">
-                                La tecnologia.
-                                <span>Al servizio delle fonti.</span>
-                            </h2>
-
-                            <p class="hero-jurio-platform-description">
-                                Una piattaforma AI con infrastruttura e dati
-                                100% europei, progettata per offrire al tuo
-                                studio ricerca giuridica avanzata, integrazione
-                                con gli strumenti AI e massima convenienza.
-                            </p>
-
-                            <!-- SPECIFICHE TECNICHE -->
-                            <div class="hero-jurio-specs"
-                                aria-label="Specifiche tecniche">
-
-                                <div class="hero-jurio-spec">
-                                    <div class="hero-jurio-spec-top">
-                                        <i class="fa-solid fa-database"
-                                        aria-hidden="true"></i>
-                                        <span>Banche dati</span>
-                                    </div>
-
-                                    <strong>400K+</strong>
-
-                                    <p>Sentenze e ordinanze elaborate e indicizzate</p>
-                                </div>
-
-                                <div class="hero-jurio-spec">
-                                    <div class="hero-jurio-spec-top">
-                                        <i class="fa-solid fa-network-wired"
-                                        aria-hidden="true"></i>
-                                        <span>Motore</span>
-                                    </div>
-
-                                    <strong>RAG v2</strong>
-
-                                    <p>Ancoraggio alle fonti giurisprudenziali elaborate</p>
-                                </div>
-
-                                <div class="hero-jurio-spec">
-                                    <div class="hero-jurio-spec-top">
-                                        <i class="fa-solid fa-code-branch"
-                                        aria-hidden="true"></i>
-                                        <span>Integrazione</span>
-                                    </div>
-
-                                    <strong>MCP Native</strong>
-
-                                    <p>Connessione a Claude, Mistral e AI Agents</p>
-                                </div>
-
+                            <div>
+                                <dt>Integrazione</dt>
+                                <dd><strong>MCP Native</strong><span>Connessione a Claude, Mistral e AI Agents</span></dd>
                             </div>
-
-                            <!-- VERIFICABILITÀ -->
-                            <div class="hero-jurio-proof">
-                                <span class="hero-jurio-proof-icon"
-                                    aria-hidden="true">
-                                    <i class="fa-solid fa-shield-halved"></i>
-                                </span>
-
-                                <p>
-                                    <strong>Fonti verificabili.</strong>
-                                    Verifica deterministica dei riferimenti citati,
-                                    con controllo delle fonti normative.
-                                </p>
-                            </div>
-
-                        </div>
-                        <!-- VISUAL INTERATTIVO: DOCUMENTI + SCANNER -->
-                        <div class="hero-jurio-intro">
-                            <p>
-                                Cerca per questione giuridica, collega i documenti
-                                ai precedenti e verifica le analisi sulle fonti.
-                                Tutto in un unico flusso di lavoro, progettato
-                                per le esigenze del tuo studio.
-                            </p>
-
-                            <div class="hero-jurio-actions hero-actions">
-                                <a class="button button-primary" href="/login">
-                                    Inizia la prova gratuita
-                                    <span aria-hidden="true">→</span>
-                                </a>
-
-                                <a class="button button-secondary" href="/ricerca">
-                                    Esplora la ricerca
-                                </a>
-
-                                <a class="button button-secondary"
-                                href="https://jurio.it/fonti">
-                                    Fonti verificate
-                                    <span aria-hidden="true">↗</span>
-                                </a>
-                            </div>
-                        </div>
-
-                    </article>
-
-                    <!-- FUNZIONALITÀ -->
-                    <div class="hero-jurio-features"
-                        aria-label="Funzionalità principali"
-                        data-stagger>
-
-                        <article class="hero-jurio-feature reveal reveal-right">
-                            <div class="hero-jurio-meta">
-                                <span class="hero-jurio-number">02</span>
-                                <span class="hero-jurio-label">Giurisprudenza</span>
-                            </div>
-
-                            <h2>
-                                I precedenti rilevanti.
-                                <span>Con le fonti in primo piano.</span>
-                            </h2>
-
-                            <p>
-                                Cassazione, Consiglio di Stato e Corte costituzionale,
-                                organizzati per aiutarti a individuare rapidamente
-                                precedenti, principi di diritto e orientamenti
-                                pertinenti, sempre collegati alle relative
-                                fonti giurisprudenziali elaborate.
-                            </p>
-                        </article>
-
-                        <article class="hero-jurio-feature reveal reveal-right">
-                            <div class="hero-jurio-meta">
-                                <span class="hero-jurio-number">03</span>
-                                <span class="hero-jurio-label">Ricerca intelligente</span>
-                            </div>
-
-                            <h2>
-                                Cerca per significato.
-                                <span>Non solo per parole chiave.</span>
-                            </h2>
-
-                            <p>
-                                Cerca per questione giuridica e fattispecie.
-                                L’AI individua le informazioni rilevanti e costruisce
-                                le proprie inferenze a partire dalla giurisprudenza
-                                sottostante, non da conclusioni prive di riscontro.
-                            </p>
-                        </article>
-
-                        <article class="hero-jurio-feature reveal reveal-right">
-                            <div class="hero-jurio-meta">
-                                <span class="hero-jurio-number">04</span>
-                                <span class="hero-jurio-label">Analisi verificabile</span>
-                            </div>
-
-                            <h2>
-                                Ogni analisi.
-                                <span>Resta verificabile.</span>
-                            </h2>
-
-                            <p>
-                                Analizza i fascicoli selezionati e mettili in relazione
-                                con la giurisprudenza. Ricerca, inferenze e deduzioni
-                                restano ancorate alle fonti, così puoi risalire ai
-                                documenti che supportano l’analisi e valutarne
-                                direttamente la rilevanza.
-                            </p>
-                        </article>
-
+                        </dl>
                     </div>
 
+                    <figure class="ist-record reveal" aria-label="Anteprima illustrativa di una ricerca su Jurio" style="margin: 0">
+                        <div class="ist-record-head">
+                            <span>Ricerca giurisprudenziale</span>
+                            <em>Anteprima illustrativa</em>
+                        </div>
+                        <div class="ist-record-query" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                            <span>Onere della prova nella responsabilità medica</span>
+                            <i class="ist-caret"></i>
+                        </div>
+                        <ol aria-hidden="true">
+                            <li>
+                                <span class="ist-record-num">I.</span>
+                                <span class="ist-record-court">Corte di Cassazione · Sez. civile</span>
+                                <span class="ist-record-line w-90"></span>
+                                <span class="ist-record-line w-60"></span>
+                            </li>
+                            <li>
+                                <span class="ist-record-num">II.</span>
+                                <span class="ist-record-court">Consiglio di Stato</span>
+                                <span class="ist-record-line w-75"></span>
+                                <span class="ist-record-line w-90"></span>
+                            </li>
+                            <li>
+                                <span class="ist-record-num">III.</span>
+                                <span class="ist-record-court">Corte costituzionale</span>
+                                <span class="ist-record-line w-60"></span>
+                                <span class="ist-record-line w-75"></span>
+                            </li>
+                        </ol>
+                        <figcaption class="ist-record-foot">
+                            <span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                                Ricerca semantica
+                            </span>
+                            <span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                                Fonti collegate
+                            </span>
+                            <span>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                                Riferimenti verificati
+                            </span>
+                        </figcaption>
+                    </figure>
                 </div>
             </section>
-            <section class="section integrations-section" aria-labelledby="integrazioni-title">
+
+            <!-- FONTI -->
+            <section class="ist-sources" aria-label="Fonti giurisprudenziali">
                 <div class="container">
-                    <div class="integrations-header reveal">
-                        <div class="integrations-header-main">
-                            <span class="eyebrow">Un ecosistema connesso</span>
-                            <h2 id="integrazioni-title">Il tuo lavoro legale.<span>Dentro il tuo flusso.</span></h2>
+                    <div class="ist-sources-label">Giurisprudenza di vertice</div>
+                    <div class="ist-source">
+                        <strong>Corte di Cassazione</strong>
+                        <span>Sezioni civili e penali</span>
+                    </div>
+                    <div class="ist-source">
+                        <strong>Consiglio di Stato</strong>
+                        <span>Giustizia amministrativa</span>
+                    </div>
+                    <div class="ist-source">
+                        <strong>Corte costituzionale</strong>
+                        <span>Sentenze e ordinanze</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PIATTAFORMA -->
+            <section class="ist-section" style="border-top: 0" aria-labelledby="piattaforma-title">
+                <div class="container">
+                    <div class="ist-platform reveal">
+                        <div>
+                            <p class="ist-kicker">Architettura AI Enterprise</p>
+                            <h2 id="piattaforma-title">La tecnologia. <span>Al servizio delle fonti.</span></h2>
                         </div>
-                        <p class="integrations-intro">
+                        <div class="ist-platform-body">
+                            <p>
+                                Una piattaforma AI con infrastruttura e dati 100% europei, progettata per offrire al tuo
+                                studio ricerca giuridica avanzata, integrazione con gli strumenti AI e massima
+                                convenienza.
+                            </p>
+                            <div class="ist-proof">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z" /><path d="m9 12 2 2 4-4" stroke-linecap="round" /></svg>
+                                <p>
+                                    <strong>Fonti verificabili.</strong> Verifica deterministica dei riferimenti
+                                    citati, con controllo delle fonti normative.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ARCHIVIO INTERATTIVO: mirino sui documenti -->
+                    <figure class="ist-scan reveal" id="ist-scan">
+                        <div class="ist-scan-bar">
+                            <span class="ist-scan-title"><i class="ist-scan-dot" aria-hidden="true"></i>Motore di ricerca giuridica</span>
+                            <span class="ist-scan-status" aria-hidden="true">
+                                <span class="ist-scan-hint">Passa il cursore sui provvedimenti</span>
+                                <span class="ist-scan-found" id="ist-scan-found"></span>
+                            </span>
+                        </div>
+
+                        <div class="ist-scan-stage" id="ist-scan-stage" aria-hidden="true">
+                            <div class="ist-doc" data-court="Corte di Cassazione · Sez. civile" style="left: 6%; top: 18%; --r: -4deg">
+                                <span class="ist-doc-court">Cassazione</span>
+                                <i class="t"></i><i></i><i></i><i class="s"></i><i class="m gap"></i><i></i><i class="s"></i>
+                                <span class="ist-doc-tag">Pertinente</span>
+                            </div>
+                            <div class="ist-doc" data-court="Consiglio di Stato · Sez. IV" style="left: 25%; top: 46%; --r: 3deg">
+                                <span class="ist-doc-court">Cons. di Stato</span>
+                                <i class="t"></i><i class="m"></i><i></i><i></i><i class="s gap"></i><i></i>
+                                <span class="ist-doc-tag">Pertinente</span>
+                            </div>
+                            <div class="ist-doc" data-court="Corte costituzionale" style="left: 45%; top: 14%; --r: -1.5deg">
+                                <span class="ist-doc-court">Corte cost.</span>
+                                <i class="t"></i><i></i><i class="m"></i><i class="s"></i><i class="gap"></i><i class="m"></i>
+                                <span class="ist-doc-tag">Pertinente</span>
+                            </div>
+                            <div class="ist-doc" data-court="Corte di Cassazione · Sez. penale" style="left: 64%; top: 44%; --r: 5deg">
+                                <span class="ist-doc-court">Cassazione</span>
+                                <i class="t"></i><i class="m"></i><i></i><i class="s"></i><i class="gap"></i><i class="s"></i>
+                                <span class="ist-doc-tag">Pertinente</span>
+                            </div>
+                            <div class="ist-doc" data-court="Il tuo fascicolo · documento riservato" style="left: 81%; top: 12%; --r: -3deg">
+                                <span class="ist-doc-court">Fascicolo</span>
+                                <i class="t"></i><i></i><i></i><i class="m"></i><i class="s gap"></i><i></i>
+                                <span class="ist-doc-tag">Collegato</span>
+                            </div>
+
+                            <div class="ist-reticle" id="ist-reticle">
+                                <div class="ist-reticle-ui" id="ist-reticle-ui">
+                                    <b class="tl"></b><b class="tr"></b><b class="bl"></b><b class="br"></b>
+                                    <span class="ist-reticle-j">J</span>
+                                    <span class="ist-reticle-beam"></span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <figcaption class="ist-scan-foot">
+                            <span>Ricerca semantica</span>
+                            <span>Fonti collegate</span>
+                            <span>Fascicoli riservati</span>
+                        </figcaption>
+                    </figure>
+
+                    <ul class="ist-principles" aria-label="Funzionalità principali">
+                        <li class="ist-principle reveal">
+                            <div class="ist-principle-meta"><b>I.</b> Giurisprudenza</div>
+                            <h3>I precedenti rilevanti. <span>Con le fonti in primo piano.</span></h3>
+                            <p>
+                                Cassazione, Consiglio di Stato e Corte costituzionale, organizzati per aiutarti a
+                                individuare rapidamente precedenti, principi di diritto e orientamenti pertinenti,
+                                sempre collegati alle relative fonti giurisprudenziali elaborate.
+                            </p>
+                        </li>
+                        <li class="ist-principle reveal">
+                            <div class="ist-principle-meta"><b>II.</b> Ricerca intelligente</div>
+                            <h3>Cerca per significato. <span>Non solo per parole chiave.</span></h3>
+                            <p>
+                                Cerca per questione giuridica e fattispecie. L’AI individua le informazioni rilevanti e
+                                costruisce le proprie inferenze a partire dalla giurisprudenza sottostante, non da
+                                conclusioni prive di riscontro.
+                            </p>
+                        </li>
+                        <li class="ist-principle reveal">
+                            <div class="ist-principle-meta"><b>III.</b> Analisi verificabile</div>
+                            <h3>Ogni analisi. <span>Resta verificabile.</span></h3>
+                            <p>
+                                Analizza i fascicoli selezionati e mettili in relazione con la giurisprudenza. Ricerca,
+                                inferenze e deduzioni restano ancorate alle fonti, così puoi risalire ai documenti che
+                                supportano l’analisi e valutarne direttamente la rilevanza.
+                            </p>
+                        </li>
+                    </ul>
+                </div>
+            </section>
+
+            <!-- INTEGRAZIONI -->
+            <section class="ist-section" aria-labelledby="integrazioni-title">
+                <div class="container">
+                    <div class="ist-section-head reveal">
+                        <div>
+                            <p class="ist-kicker">Un ecosistema connesso</p>
+                            <h2 id="integrazioni-title">Il tuo lavoro legale. <span>Dentro il tuo flusso.</span></h2>
+                        </div>
+                        <p>
                             Jurio porta ricerca giuridica, documenti e AI direttamente negli strumenti che utilizzi ogni
                             giorno. Senza interrompere il tuo lavoro.
                         </p>
                     </div>
-                    <div class="integrations-showcase">
-                        <article class="integration-card integration-drive reveal reveal-scale">
-                            <div class="integration-copy">
-                                <div class="integration-meta">
-                                    <span class="integration-number">01</span
-                                    ><span class="integration-label">Google Drive</span>
-                                </div>
-                                <h3>I tuoi documenti.<span>Quando servono.</span></h3>
-                                <p>
-                                    Seleziona i documenti dal tuo Google Drive e utilizzali direttamente all'interno
-                                    della ricerca giuridica. Analizza file e fonti nello stesso contesto.
-                                </p>
-                                <a class="integration-link" href="https://jurio.it/privacy"
-                                    ><span>Privacy &amp; sicurezza</span
-                                    ><span class="integration-arrow" aria-hidden="true">↗</span></a
-                                >
+
+                    <ol class="ist-integrations">
+                        <li class="ist-integration reveal">
+                            <span class="ist-integration-num">01</span>
+                            <div>
+                                <span class="ist-integration-label">Google Drive</span>
+                                <h3>I tuoi documenti. <span>Quando servono.</span></h3>
                             </div>
-                            <div class="integration-visual integration-visual-drive" aria-hidden="true">
-                                <div class="drive-window">
-                                    <div class="drive-topbar">
-                                        <div class="drive-brand">
-                                            <span class="drive-logo"></span><span>My Drive</span>
-                                        </div>
-                                        <div class="drive-dots"><i></i><i></i><i></i></div>
-                                    </div>
-                                    <div class="drive-files">
-                                        <div class="drive-file active">
-                                            <span class="file-icon pdf">PDF</span
-                                            ><span class="file-name">Parere_legale.pdf</span
-                                            ><span class="file-check">✓</span>
-                                        </div>
-                                        <div class="drive-file">
-                                            <span class="file-icon doc">DOC</span
-                                            ><span class="file-name">Contratto.docx</span>
-                                        </div>
-                                        <div class="drive-file">
-                                            <span class="file-icon pdf">PDF</span
-                                            ><span class="file-name">Sentenza_Cassazione.pdf</span>
-                                        </div>
-                                        <div class="drive-file">
-                                            <span class="file-icon doc">DOC</span
-                                            ><span class="file-name">Note_cliente.docx</span>
-                                        </div>
-                                    </div>
-                                </div>
+                            <p>
+                                Seleziona i documenti dal tuo Google Drive e utilizzali direttamente all'interno della
+                                ricerca giuridica. Analizza file e fonti nello stesso contesto.
+                            </p>
+                            <div class="ist-integration-links">
+                                <a class="ist-link" href="https://jurio.it/privacy">Privacy &amp; sicurezza <span aria-hidden="true">↗</span></a>
                             </div>
-                        </article>
-                        <article class="integration-card integration-word reveal reveal-scale">
-                            <div class="integration-copy">
-                                <div class="integration-meta">
-                                    <span class="integration-number">02</span
-                                    ><span class="integration-label">Microsoft Word Add-in</span>
-                                </div>
-                                <h3>La ricerca giuridica.<span>Dove stai già scrivendo.</span></h3>
-                                <p>
-                                    Cerca precedenti, consulta il database di Jurio e genera citazioni e approfondimenti
-                                    direttamente dentro Word. Nessun cambio di finestra.
-                                </p>
-                                <a class="integration-link" href="/supporto-word"
-                                    ><span>Scopri l'Add-in</span
-                                    ><span class="integration-arrow" aria-hidden="true">↗</span></a
-                                >
+                        </li>
+                        <li class="ist-integration reveal">
+                            <span class="ist-integration-num">02</span>
+                            <div>
+                                <span class="ist-integration-label">Microsoft Word Add-in</span>
+                                <h3>La ricerca giuridica. <span>Dove stai già scrivendo.</span></h3>
                             </div>
-                            <div class="integration-visual integration-visual-word" aria-hidden="true">
-                                <div class="word-window">
-                                    <div class="word-toolbar">
-                                        <div class="word-toolbar-brand"><span class="word-logo">W</span></div>
-                                        <div class="word-toolbar-lines"><i></i><i></i><i></i></div>
-                                    </div>
-                                    <div class="word-document">
-                                        <div class="document-title"></div>
-                                        <div class="document-line long"></div>
-                                        <div class="document-line medium"></div>
-                                        <div class="document-line short"></div>
-                                        <div class="document-highlight"><span></span><span></span></div>
-                                        <div class="document-line long"></div>
-                                        <div class="document-line medium"></div>
-                                    </div>
-                                    <div class="word-sidebar">
-                                        <div class="sidebar-header">Jurio</div>
-                                        <div class="sidebar-search"><span></span></div>
-                                        <div class="sidebar-result"><span></span><i></i><i></i></div>
-                                        <div class="sidebar-result"><span></span><i></i><i></i></div>
-                                    </div>
-                                </div>
+                            <p>
+                                Cerca precedenti, consulta il database di Jurio e genera citazioni e approfondimenti
+                                direttamente dentro Word. Nessun cambio di finestra.
+                            </p>
+                            <div class="ist-integration-links">
+                                <a class="ist-link" href="/supporto-word">Scopri l'Add-in <span aria-hidden="true">↗</span></a>
                             </div>
-                        </article>
-                        <article class="integration-card integration-mcp reveal reveal-scale">
-                            <div class="integration-copy">
-                                <div class="integration-meta">
-                                    <span class="integration-number">03</span
-                                    ><span class="integration-label">MCP · AI Integrations</span>
-                                </div>
-                                <h3>La ricerca giuridica.<span>Direttamente dentro la tua AI.</span></h3>
-                                <p>
-                                    Con il Model Context Protocol, Jurio diventa il layer giuridico dei tuoi assistenti
-                                    AI. Ricerca avanzata, fonti e precedenti entrano direttamente nel tuo workflow.
-                                </p>
-                                <div class="integration-actions">
-                                    <a class="integration-link" href="/guida/mcp-chatgpt"
-                                        ><span>Guida ChatGPT</span
-                                        ><span class="integration-arrow" aria-hidden="true">↗</span></a
-                                    >
-                                    <a class="integration-link" href="/guida/mcp-vibe"
-                                        ><span>Guida Vibe</span
-                                        ><span class="integration-arrow" aria-hidden="true">↗</span></a
-                                    ><a class="integration-link" href="/guida/mcp-claude"
-                                        ><span>Guida Claude</span
-                                        ><span class="integration-arrow" aria-hidden="true">↗</span></a
-                                    >
-                                </div>
+                        </li>
+                        <li class="ist-integration reveal">
+                            <span class="ist-integration-num">03</span>
+                            <div>
+                                <span class="ist-integration-label">MCP · AI Integrations</span>
+                                <h3>La ricerca giuridica. <span>Direttamente dentro la tua AI.</span></h3>
                             </div>
-                            <div class="integration-visual integration-visual-mcp" aria-hidden="true">
-                                <div class="mcp-visual">
-                                    <div class="mcp-ring mcp-ring-1"></div>
-                                    <div class="mcp-ring mcp-ring-2"></div>
-                                    <div class="mcp-ring mcp-ring-3"></div>
-                                    <div class="mcp-node node-top"><span>AI</span></div>
-                                    <div class="mcp-node node-left"><span>Normativa</span></div>
-                                    <div class="mcp-node node-right"><span>Diritto</span></div>
-                                    <div class="mcp-node node-bottom"><span>Documenti</span></div>
-                                    <div class="mcp-center"><span>J</span></div>
-                                </div>
+                            <p>
+                                Con il Model Context Protocol, Jurio diventa il layer giuridico dei tuoi assistenti AI.
+                                Ricerca avanzata, fonti e precedenti entrano direttamente nel tuo workflow.
+                            </p>
+                            <div class="ist-integration-links">
+                                <a class="ist-link" href="/guida/mcp-chatgpt">Guida ChatGPT <span aria-hidden="true">↗</span></a>
+                                <a class="ist-link" href="/guida/mcp-vibe">Guida Vibe <span aria-hidden="true">↗</span></a>
+                                <a class="ist-link" href="/guida/mcp-claude">Guida Claude <span aria-hidden="true">↗</span></a>
                             </div>
-                        </article>
-                    </div>
-                    <div class="integrations-footer reveal">
-                        <span class="footer-caption">Un unico ecosistema</span><span class="footer-line"></span
-                        > <strong>Ricerca<span>→</span>documenti<span>→</span>AI</strong>
-                    </div>
+                        </li>
+                    </ol>
+
+                    <p class="ist-flow">
+                        Un unico ecosistema <i aria-hidden="true">—</i>
+                        <b>Ricerca</b> <i aria-hidden="true">→</i> <b>Documenti</b> <i aria-hidden="true">→</i> <b>AI</b>
+                    </p>
                 </div>
             </section>
-            <section id="come-funziona" class="section" aria-labelledby="come-funziona-title">
+
+            <!-- COME FUNZIONA -->
+            <section id="come-funziona" class="ist-section" aria-labelledby="come-funziona-title">
                 <div class="container">
-                    <div class="section-heading reveal">
-                        <h2 id="come-funziona-title">
-                            Come funziona <span style="color: var(--color-primary); font-style: italic">Jurio</span>
-                        </h2>
+                    <div class="ist-section-head reveal">
+                        <div>
+                            <p class="ist-kicker">Metodo</p>
+                            <h2 id="come-funziona-title">Come funziona Jurio</h2>
+                        </div>
                         <p>
                             Unisce giurisprudenza delle Corti Supreme già analizzata, una base dati personale riservata
                             e un agente AI. Il risultato è una ricerca più essenziale, sicura e veloce.
                         </p>
                     </div>
-                    <ol class="steps" data-stagger>
-                        <li class="step reveal reveal-left">
-                            <span class="step-num">01</span>
+                    <ol class="ist-steps">
+                        <li class="ist-step reveal">
+                            <span class="ist-step-num">01</span>
                             <h3>Fonti ufficiali già elaborate</h3>
                             <p>
                                 Accedi alla giurisprudenza delle Corti Supreme — Cassazione Civile, Cassazione Penale,
@@ -982,16 +361,16 @@
                                 ricerca semantica.
                             </p>
                         </li>
-                        <li class="step reveal reveal-left">
-                            <span class="step-num">02</span>
+                        <li class="ist-step reveal">
+                            <span class="ist-step-num">02</span>
                             <h3>Base dati personale e sicura</h3>
                             <p>
                                 Carica atti e fascicoli in un ambiente riservato. I documenti restano interrogabili
                                 insieme alla giurisprudenza, senza confonderli con fonti esterne.
                             </p>
                         </li>
-                        <li class="step reveal reveal-left">
-                            <span class="step-num">03</span>
+                        <li class="ist-step reveal">
+                            <span class="ist-step-num">03</span>
                             <h3>Agente AI per ricerca e sintesi</h3>
                             <p>
                                 L’Agente AI collega fatti, precedenti e norme, mette in evidenza la ratio decidendi e
@@ -1001,49 +380,55 @@
                     </ol>
                 </div>
             </section>
-            <section id="prezzi" class="section" aria-labelledby="prezzi-title">
+
+            <!-- PREZZI -->
+            <section id="prezzi" class="ist-section" aria-labelledby="prezzi-title">
                 <div class="container">
-                    <div class="pricing-banner accent reveal reveal-scale">
+                    <div class="ist-pricing reveal">
                         <div>
-                            <span class="eyebrow" style="color: #e2b96f">Piani e tariffe</span>
+                            <p class="ist-kicker">Piani e tariffe</p>
                             <h2 id="prezzi-title">Scegli il piano adatto al tuo <em>modo di lavorare.</em></h2>
                             <p>
                                 Essential per la ricerca avanzata. Business per elaborazione e redazione automatica dei
                                 documenti. Per studi e team sono disponibili configurazioni dedicate.
                             </p>
-                            <ul class="pricing-points">
+                            <ul>
                                 <li>Confronta piani e funzionalità in un'unica pagina.</li>
                                 <li>Scopri disponibilità, condizioni e prova gratuita.</li>
                                 <li>Soluzioni Team ed Enterprise per studi legali.</li>
                             </ul>
                         </div>
-                        <div class="pricing-cta">
-                            <a class="button button-primary" href="/prezzi"
-                                >Vai alla pagina prezzi<span aria-hidden="true">↗</span></a
-                            ><small>Prezzi, dettagli e attivazione</small>
+                        <div class="ist-pricing-cta">
+                            <a class="ist-btn ist-btn-primary" href="/prezzi">
+                                Vai alla pagina prezzi <span aria-hidden="true">↗</span>
+                            </a>
+                            <small>Prezzi, dettagli e attivazione</small>
                         </div>
                     </div>
                 </div>
             </section>
-            <section id="faq" class="section" aria-labelledby="faq-title">
-                <div class="container">
-                    <div class="section-heading reveal">
-                        <span class="eyebrow">Fonti, sicurezza e AI</span>
+
+            <!-- FAQ -->
+            <section id="faq" class="ist-section" aria-labelledby="faq-title">
+                <div class="container ist-faq-grid">
+                    <div class="ist-faq-intro reveal">
+                        <p class="ist-kicker">Fonti, sicurezza e AI</p>
                         <h2 id="faq-title">La ricerca giuridica, con la sicurezza che ti aspetti.</h2>
                         <p>
                             Fonti di massimo livello, infrastruttura europea e Intelligenza Artificiale progettata per
                             aiutarti a lavorare meglio, senza rinunciare al controllo sulle informazioni.
                         </p>
+                        <a class="ist-link" href="https://jurio.it/gdpr">Privacy, GDPR &amp; Sicurezza <span aria-hidden="true">↗</span></a>
                     </div>
-                    <div class="faq reveal reveal-scale">
+                    <div class="ist-faq reveal">
                         <details open>
                             <summary>Quali fonti posso trovare su Jurio?</summary>
                             <p>
                                 Jurio è fortemente focalizzato sulla giurisprudenza di massimo livello, con un
-                                patrimonio che comprende in particolare <strong
-                                    > Corte di Cassazione, Consiglio di Stato e Corte costituzionale</strong
-                                >. Le fonti sono al centro della piattaforma: puoi cercare, esplorare e verificare
-                                rapidamente i precedenti più rilevanti per il tuo lavoro.
+                                patrimonio che comprende in particolare
+                                <strong>Corte di Cassazione, Consiglio di Stato e Corte costituzionale</strong>. Le fonti
+                                sono al centro della piattaforma: puoi cercare, esplorare e verificare rapidamente i
+                                precedenti più rilevanti per il tuo lavoro.
                             </p>
                         </details>
                         <details>
@@ -1075,22 +460,19 @@
                         <details>
                             <summary>I miei documenti vengono utilizzati per addestrare l'AI?</summary>
                             <p>
-                                 <strong>No. In nessun caso.</strong>I dati e i documenti degli utenti <strong
-                                    > non vengono utilizzati per addestrare, riaddestrare o migliorare i modelli di
-                                    Intelligenza Artificiale</strong
-                                >. I tuoi contenuti vengono utilizzati esclusivamente nell'ambito dell'erogazione del
-                                servizio secondo le condizioni applicabili.
+                                <strong>No. In nessun caso.</strong> I dati e i documenti degli utenti
+                                <strong>non vengono utilizzati per addestrare, riaddestrare o migliorare i modelli di
+                                Intelligenza Artificiale</strong>. I tuoi contenuti vengono utilizzati esclusivamente
+                                nell'ambito dell'erogazione del servizio secondo le condizioni applicabili.
                             </p>
                         </details>
                         <details>
                             <summary>Dove vengono conservati i miei dati?</summary>
                             <p>
-                                 <strong
-                                    > Tutti i dati e tutte le funzionalità di Jurio risiedono su infrastrutture server
-                                    localizzate in Europa.</strong
-                                >Questo significa che la piattaforma è progettata per offrire un ambiente coerente con
-                                le esigenze di sicurezza e protezione dei dati tipiche del lavoro professionale in
-                                ambito europeo.
+                                <strong>Tutti i dati e tutte le funzionalità di Jurio risiedono su infrastrutture server
+                                localizzate in Europa.</strong> Questo significa che la piattaforma è progettata per
+                                offrire un ambiente coerente con le esigenze di sicurezza e protezione dei dati tipiche
+                                del lavoro professionale in ambito europeo.
                             </p>
                         </details>
                         <details>
@@ -1105,10 +487,10 @@
                         <details>
                             <summary>I miei dati restano separati dai dati utilizzati per l'AI?</summary>
                             <p>
-                                Sì. I dati e i documenti caricati dagli utenti <strong
-                                    > non entrano nel processo di addestramento dei modelli</strong
-                                >. In questo modo puoi utilizzare le funzionalità AI di Jurio senza trasformare i tuoi
-                                documenti in materiale di training.
+                                Sì. I dati e i documenti caricati dagli utenti
+                                <strong>non entrano nel processo di addestramento dei modelli</strong>. In questo modo
+                                puoi utilizzare le funzionalità AI di Jurio senza trasformare i tuoi documenti in
+                                materiale di training.
                             </p>
                         </details>
                         <details>
@@ -1122,19 +504,19 @@
                         <details>
                             <summary>Posso integrare Jurio con altri strumenti AI?</summary>
                             <p>
-                                Sì. Il patrimonio documentale di Jurio può essere reso disponibile anche
-                                tramite <strong>endpoint</strong>, permettendo di collegare la ricerca giuridica ad
+                                Sì. Il patrimonio documentale di Jurio può essere reso disponibile anche tramite
+                                <strong>endpoint</strong>, permettendo di collegare la ricerca giuridica ad
                                 applicazioni, automazioni e workflow basati sull'AI.
                             </p>
                         </details>
                         <details>
                             <summary>Jurio può essere utilizzato tramite MCP?</summary>
                             <p>
-                                Sì. Gli endpoint di Jurio possono essere utilizzati come <strong
-                                    > connettore tramite Model Context Protocol (MCP)</strong
-                                >, permettendo ad agenti e applicazioni AI compatibili di interrogare il patrimonio
-                                documentale di Jurio. In pratica, le fonti giuridiche di Jurio possono entrare
-                                direttamente nel workflow tecnologico del tuo studio o della tua organizzazione.
+                                Sì. Gli endpoint di Jurio possono essere utilizzati come
+                                <strong>connettore tramite Model Context Protocol (MCP)</strong>, permettendo ad agenti e
+                                applicazioni AI compatibili di interrogare il patrimonio documentale di Jurio. In
+                                pratica, le fonti giuridiche di Jurio possono entrare direttamente nel workflow
+                                tecnologico del tuo studio o della tua organizzazione.
                             </p>
                         </details>
                         <details>
@@ -1151,26 +533,27 @@
                             <p>
                                 No. Jurio riduce il tempo necessario per cercare, comprendere e collegare le
                                 informazioni, lasciando al professionista il controllo della valutazione giuridica e
-                                delle decisioni. L'obiettivo è semplice: <strong
-                                    > meno tempo nella ricerca, più tempo nell'attività professionale.</strong
-                                >
+                                delle decisioni. L'obiettivo è semplice:
+                                <strong>meno tempo nella ricerca, più tempo nell'attività professionale.</strong>
                             </p>
                         </details>
                         <details>
                             <summary>Perché scegliere Jurio invece di un chatbot AI generalista?</summary>
                             <p>
-                                Perché Jurio non nasce semplicemente per generare testo. Nasce per la <strong
-                                    > ricerca giuridica</strong
-                                >. Il valore sta nell'unire un patrimonio di fonti specialistiche, ricerca semantica, AI
-                                e possibilità di integrazione in un unico ambiente, con la fonte sempre al centro.
+                                Perché Jurio non nasce semplicemente per generare testo. Nasce per la
+                                <strong>ricerca giuridica</strong>. Il valore sta nell'unire un patrimonio di fonti
+                                specialistiche, ricerca semantica, AI e possibilità di integrazione in un unico ambiente,
+                                con la fonte sempre al centro.
                             </p>
                         </details>
                     </div>
                 </div>
             </section>
-            <section class="section cta" aria-labelledby="cta-title">
+
+            <!-- CTA FINALE -->
+            <section class="ist-section" style="border-top: 0; padding-top: 0" aria-labelledby="cta-title">
                 <div class="container">
-                    <div class="cta-box reveal reveal-scale">
+                    <div class="ist-cta reveal">
                         <div>
                             <h2 id="cta-title">L’essenziale per la <em>ricerca giuridica.</em></h2>
                             <p>
@@ -1178,38 +561,30 @@
                                 ambiente essenziale e sicuro.
                             </p>
                         </div>
-                        <a class="button button-primary" href="/login">Prova Jurio<span aria-hidden="true">→</span></a>
+                        <a class="ist-btn ist-btn-primary" href="/login">Prova Jurio <span aria-hidden="true">→</span></a>
                     </div>
                 </div>
             </section>
         </main>
+
         <div id="footer"></div>
+
         <script>
             document.addEventListener("DOMContentLoaded", async () => {
                 const components = [
-                    {
-                        selector: "#header",
-                        file: "/header.html",
-                    },
-                    {
-                        selector: "#footer",
-                        file: "/footer.html",
-                    },
+                    { selector: "#header", file: "/header.html" },
+                    { selector: "#footer", file: "/footer.html" },
                 ];
 
                 await Promise.all(
                     components.map(async ({ selector, file }) => {
                         const element = document.querySelector(selector);
-
                         if (!element) return;
-
                         try {
                             const response = await fetch(file);
-
                             if (!response.ok) {
                                 throw new Error(`HTTP ${response.status}`);
                             }
-
                             element.innerHTML = await response.text();
                         } catch (error) {
                             console.error(`Errore nel caricamento di ${file}:`, error);
@@ -1220,23 +595,20 @@
         </script>
         <script>
             (() => {
-                const header = document.querySelector(".site-header");
-
                 const progress = document.querySelector(".scroll-progress");
-
                 const revealItems = document.querySelectorAll(".reveal");
 
                 const updateScrollUI = () => {
                     const scrollTop = window.scrollY || document.documentElement.scrollTop;
-
                     const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
-
                     const progressValue = maxScroll > 0 ? scrollTop / maxScroll : 0;
 
                     if (progress) {
                         progress.style.transform = `scaleX(${Math.min(1, Math.max(0, progressValue))})`;
                     }
 
+                    // l'header viene iniettato dopo il caricamento: va cercato a ogni aggiornamento
+                    const header = document.querySelector(".site-header");
                     if (header) {
                         header.classList.toggle("is-scrolled", scrollTop > 16);
                     }
@@ -1249,225 +621,141 @@
                     const observer = new IntersectionObserver(
                         (entries, obs) => {
                             entries.forEach((entry) => {
-                                if (!entry.isIntersecting) {
-                                    return;
-                                }
-
+                                if (!entry.isIntersecting) return;
                                 entry.target.classList.add("is-visible");
-
                                 obs.unobserve(entry.target);
                             });
                         },
-                        {
-                            threshold: 0.12,
-                            rootMargin: "0px 0px -8% 0px",
-                        }
+                        { threshold: 0.12, rootMargin: "0px 0px -8% 0px" }
                     );
 
-                    revealItems.forEach((item, index) => {
-                        if (item.closest(".feature-list, .integration-grid, .steps")) {
-                            const parent = item.parentElement;
-
-                            if (parent?.hasAttribute("data-stagger")) {
-                                item.style.transitionDelay = `${Math.min(index * 70, 350)}ms`;
-                            }
-                        }
-
-                        observer.observe(item);
-                    });
+                    revealItems.forEach((item) => observer.observe(item));
                 } else {
                     revealItems.forEach((item) => item.classList.add("is-visible"));
                 }
 
                 updateScrollUI();
-
                 window.addEventListener("scroll", updateScrollUI, { passive: true });
-
                 window.addEventListener("resize", updateScrollUI, { passive: true });
             })();
         </script>
         <script>
-            document.addEventListener("DOMContentLoaded", () => {
-                const demoContainer = document.getElementById("interactive-demo");
+            /* Archivio interattivo: il mirino segue il cursore su desktop,
+               su touch (o con riduzione del movimento) visita i documenti da solo. */
+            (() => {
+                const stage = document.getElementById("ist-scan-stage");
+                const reticle = document.getElementById("ist-reticle");
+                const ui = document.getElementById("ist-reticle-ui");
+                const found = document.getElementById("ist-scan-found");
+                const scan = document.getElementById("ist-scan");
+                if (!stage || !reticle || !ui || !scan) return;
 
-                const tracker = document.getElementById("crosshair-tracker");
+                const docs = Array.from(stage.querySelectorAll(".ist-doc"));
+                const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const isAuto = () => reduceMotion || window.matchMedia("(hover: none)").matches || window.innerWidth <= 768;
+                const visibleDocs = () => docs.filter((d) => d.offsetParent !== null);
 
-                const ui = document.getElementById("crosshair-ui");
+                let x = stage.clientWidth / 2;
+                let y = stage.clientHeight / 2;
+                let tx = x;
+                let ty = y;
+                let active = null;
+                let autoIndex = 0;
+                let dwelling = false;
+                let running = false;
+                let timer = null;
 
-                const mockups = Array.from(document.querySelectorAll(".doc-mockup"));
+                const setActive = (doc) => {
+                    if (active === doc) return;
+                    if (active) active.classList.remove("is-scanning");
+                    active = doc;
+                    ui.classList.toggle("is-scanning", Boolean(doc));
+                    scan.classList.toggle("has-match", Boolean(doc));
+                    if (doc) {
+                        doc.classList.add("is-scanning");
+                        if (found) found.textContent = doc.dataset.court || "";
+                    }
+                };
 
-                if (!demoContainer || !tracker || !ui || mockups.length === 0) {
-                    return;
+                const centerOf = (doc) => ({
+                    x: doc.offsetLeft + doc.offsetWidth / 2,
+                    y: doc.offsetTop + doc.offsetHeight / 2,
+                });
+
+                const goTo = (i) => {
+                    const list = visibleDocs();
+                    if (!list.length) return;
+                    autoIndex = i % list.length;
+                    const c = centerOf(list[autoIndex]);
+                    tx = c.x;
+                    ty = c.y;
+                };
+
+                /* desktop: segue il mouse */
+                stage.addEventListener("mousemove", (e) => {
+                    if (isAuto()) return;
+                    const r = stage.getBoundingClientRect();
+                    tx = e.clientX - r.left;
+                    ty = e.clientY - r.top;
+                });
+                stage.addEventListener("mouseleave", () => {
+                    if (isAuto()) return;
+                    tx = stage.clientWidth / 2;
+                    ty = stage.clientHeight / 2;
+                    setActive(null);
+                });
+                docs.forEach((doc) => {
+                    doc.addEventListener("mouseenter", () => !isAuto() && setActive(doc));
+                    doc.addEventListener("mouseleave", () => !isAuto() && setActive(null));
+                });
+
+                const frame = () => {
+                    if (!running) return;
+                    const auto = isAuto();
+                    const k = reduceMotion ? 1 : auto ? 0.05 : 0.16;
+                    x += (tx - x) * k;
+                    y += (ty - y) * k;
+                    reticle.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+
+                    if (auto && !dwelling && Math.hypot(tx - x, ty - y) < 4) {
+                        dwelling = true;
+                        setActive(visibleDocs()[autoIndex] || null);
+                        timer = setTimeout(() => {
+                            setActive(null);
+                            dwelling = false;
+                            goTo(autoIndex + 1);
+                        }, reduceMotion ? 2600 : 1800);
+                    }
+                    requestAnimationFrame(frame);
+                };
+
+                /* anima solo quando il pannello è visibile */
+                const start = () => {
+                    if (running) return;
+                    running = true;
+                    if (isAuto() && !dwelling) goTo(autoIndex);
+                    requestAnimationFrame(frame);
+                };
+                const stop = () => {
+                    running = false;
+                };
+
+                if ("IntersectionObserver" in window) {
+                    new IntersectionObserver((entries) => {
+                        entries.forEach((entry) => (entry.isIntersecting ? start() : stop()));
+                    }).observe(stage);
+                } else {
+                    start();
                 }
-
-                const isTouchOrMobile = () => {
-                    return window.matchMedia("(hover: none)").matches || window.innerWidth <= 768;
-                };
-
-                let currentX = demoContainer.clientWidth / 2;
-
-                let currentY = demoContainer.clientHeight / 2;
-
-                let targetX = currentX;
-
-                let targetY = currentY;
-
-                /* =====================================================
-           AUTONOMOUS MOBILE LOOP
-           ===================================================== */
-
-                let autoTargetIndex = 0;
-                let isDwelling = false;
-
-                const getDocCenter = (el) => {
-                    return {
-                        x: el.offsetLeft + el.offsetWidth / 2,
-
-                        y: el.offsetTop + el.offsetHeight / 2,
-                    };
-                };
-
-                const setAutoTarget = (index) => {
-                    const doc = mockups[index];
-
-                    if (!doc) return;
-
-                    const center = getDocCenter(doc);
-
-                    targetX = center.x;
-
-                    targetY = center.y;
-                };
-
-                const advanceAutoPatrol = () => {
-                    isDwelling = false;
-
-                    ui.classList.remove("scanning");
-
-                    mockups.forEach((m) => m.classList.remove("scanning"));
-
-                    autoTargetIndex = (autoTargetIndex + 1) % mockups.length;
-
-                    setAutoTarget(autoTargetIndex);
-                };
-
-                if (isTouchOrMobile()) {
-                    setAutoTarget(0);
-                }
-
-                /* =====================================================
-           DESKTOP MOUSE
-           ===================================================== */
-
-                let isInside = false;
-
-                demoContainer.addEventListener("mousemove", (e) => {
-                    if (isTouchOrMobile()) {
-                        return;
-                    }
-
-                    const rect = demoContainer.getBoundingClientRect();
-
-                    targetX = e.clientX - rect.left;
-
-                    targetY = e.clientY - rect.top;
-
-                    isInside = true;
-                });
-
-                demoContainer.addEventListener("mouseleave", () => {
-                    if (isTouchOrMobile()) {
-                        return;
-                    }
-
-                    isInside = false;
-                });
-
-                demoContainer.addEventListener("mouseenter", () => {
-                    if (isTouchOrMobile()) {
-                        return;
-                    }
-
-                    isInside = true;
-                });
-
-                mockups.forEach((doc) => {
-                    doc.addEventListener("mouseenter", () => {
-                        if (isTouchOrMobile()) {
-                            return;
-                        }
-
-                        ui.classList.add("scanning");
-
-                        doc.classList.add("scanning");
-                    });
-
-                    doc.addEventListener("mouseleave", () => {
-                        if (isTouchOrMobile()) {
-                            return;
-                        }
-
-                        ui.classList.remove("scanning");
-
-                        doc.classList.remove("scanning");
-                    });
-                });
 
                 window.addEventListener(
                     "resize",
                     () => {
-                        if (isTouchOrMobile() && !isDwelling) {
-                            setAutoTarget(autoTargetIndex);
-                        }
+                        if (isAuto() && !dwelling) goTo(autoIndex);
                     },
                     { passive: true }
                 );
-
-                /* =====================================================
-           MAIN ANIMATION LOOP
-           ===================================================== */
-
-                const updateFrame = () => {
-                    const onMobile = isTouchOrMobile();
-
-                    const lerpFactor = onMobile ? 0.045 : 0.15;
-
-                    currentX += (targetX - currentX) * lerpFactor;
-
-                    currentY += (targetY - currentY) * lerpFactor;
-
-                    tracker.style.transform = `translate(
-                calc(${currentX}px - 50%),
-                calc(${currentY}px - 50%)
-              )`;
-
-                    /* Mobile waypoint */
-
-                    if (onMobile && !isDwelling) {
-                        const dist = Math.hypot(targetX - currentX, targetY - currentY);
-
-                        if (dist < 6) {
-                            isDwelling = true;
-
-                            const currentDoc = mockups[autoTargetIndex];
-
-                            ui.classList.add("scanning");
-
-                            if (currentDoc) {
-                                currentDoc.classList.add("scanning");
-                            }
-
-                            setTimeout(() => {
-                                advanceAutoPatrol();
-                            }, 1800);
-                        }
-                    }
-
-                    requestAnimationFrame(updateFrame);
-                };
-
-                requestAnimationFrame(updateFrame);
-            });
+            })();
         </script>
     </body>
 </html>

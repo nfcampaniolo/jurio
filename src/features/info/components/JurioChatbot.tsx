@@ -120,7 +120,7 @@ const JurioChatbot: React.FC = () => {
             `}
           >
             {/* Accent Line Superiore in ambra/oro */}
-            <div className="absolute top-0 left-0 right-0 h-1 bg-[#e0a32e] z-20" />
+            <div className="absolute top-0 left-0 right-0 h-1 bg-[#e3a536] z-20" />
 
             {/* Header */}
             <div className="px-4 py-3.5 sm:px-5 flex justify-between items-center z-10 border-b border-neutral-200/70 dark:border-neutral-800 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-md">
@@ -132,7 +132,7 @@ const JurioChatbot: React.FC = () => {
                   <h3 className="font-semibold leading-tight text-base tracking-tight font-serif text-neutral-900 dark:text-neutral-100">
                     Jurio
                   </h3>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#e0a32e]">Support Agent</p>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-[#e3a536]">Support Agent</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
@@ -158,7 +158,7 @@ const JurioChatbot: React.FC = () => {
               {messages.length === 0 ? (
                 <div className="flex-1 h-full flex flex-col items-center justify-center text-center space-y-3 my-auto py-16">
                   <div className="p-4 rounded-full bg-neutral-100 dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800">
-                    <Scale size={36} className="text-[#e0a32e] opacity-90" />
+                    <Scale size={36} className="text-[#e3a536] opacity-90" />
                   </div>
                   <p className="text-sm px-6 max-w-xs font-medium text-neutral-600 dark:text-neutral-400">
                     Inizia descrivendo la fattispecie o ponendo un quesito giuridico.
@@ -213,7 +213,7 @@ const JurioChatbot: React.FC = () => {
                           {!isUser && uniqueLinks.length > 0 && (
                             <div className="flex flex-col gap-1 mt-0.5 max-w-full">
                               <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400 dark:text-neutral-500 flex items-center gap-1 px-0.5">
-                                <BookOpen size={11} className="text-[#e0a32e]" /> Fonti e Documenti Ufficiali:
+                                <BookOpen size={11} className="text-[#e3a536]" /> Fonti e Documenti Ufficiali:
                               </span>
                               <div className="flex flex-wrap gap-1.5">
                                 {uniqueLinks.map((link: string, linkIdx: number) => (
@@ -222,9 +222,9 @@ const JurioChatbot: React.FC = () => {
                                     href={link}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-xs font-medium px-2.5 py-1 rounded-lg transition-all border flex items-center gap-1.5 max-w-full cursor-pointer bg-neutral-50/80 border-neutral-200/80 text-neutral-600 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 hover:border-[#e0a32e]/50 dark:hover:border-[#e0a32e]/50 hover:text-neutral-900 dark:hover:text-neutral-200"
+                                    className="text-xs font-medium px-2.5 py-1 rounded-lg transition-all border flex items-center gap-1.5 max-w-full cursor-pointer bg-neutral-50/80 border-neutral-200/80 text-neutral-600 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 hover:border-[#e3a536]/50 dark:hover:border-[#e3a536]/50 hover:text-neutral-900 dark:hover:text-neutral-200"
                                   >
-                                    <span className="shrink-0 text-[#e0a32e]">
+                                    <span className="shrink-0 text-[#e3a536]">
                                       {link.includes('http') ? <Globe size={11} /> : <BookOpen size={11} />}
                                     </span>
                                     <span className="truncate">{formatSourceLabel(link)}</span>
@@ -248,9 +248,9 @@ const JurioChatbot: React.FC = () => {
                     >
                       <div className="px-4 py-3 rounded-2xl rounded-bl-xs border border-neutral-200/70 dark:border-neutral-800 bg-white dark:bg-neutral-900 flex items-center gap-3 shadow-xs">
                         <div className="flex gap-1.5">
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                         </div>
                         <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400 animate-pulse">
                           {currentStatus || "Consultazione archivi in corso..."}
@@ -271,7 +271,7 @@ const JurioChatbot: React.FC = () => {
 
             {/* Area di Input Textarea */}
             <div className="p-3.5 sm:p-4 border-t border-neutral-200/70 dark:border-neutral-800 z-10 bg-white dark:bg-neutral-900 pb-safe">
-              <div className="flex items-end gap-2 border border-neutral-200 dark:border-neutral-800 rounded-xl p-1.5 shadow-xs focus-within:border-[#e0a32e] dark:focus-within:border-[#e0a32e] transition-all bg-neutral-50/60 dark:bg-neutral-950/60">
+              <div className="flex items-end gap-2 border border-neutral-200 dark:border-neutral-800 rounded-xl p-1.5 shadow-xs focus-within:border-[#e3a536] dark:focus-within:border-[#e3a536] transition-all bg-neutral-50/60 dark:bg-neutral-950/60">
                 <textarea 
                   ref={textareaRef}
                   value={inputValue}
@@ -313,7 +313,7 @@ const JurioChatbot: React.FC = () => {
         `}
         aria-label="Apri chat di supporto"
       >
-        <MessageSquare size={24} className="text-[#e0a32e]" />
+        <MessageSquare size={24} className="text-[#e3a536]" />
       </motion.button>
     </>
   );

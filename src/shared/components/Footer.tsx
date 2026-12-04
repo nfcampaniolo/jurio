@@ -24,8 +24,7 @@ export const Footer: React.FC = () => {
         <div className="flex flex-col gap-6 max-w-sm">
           <button
             type="button"
-            className="text-2xl md:text-3xl lg:text-4xl font-serif font-bold cursor-pointer hover:opacity-80 transition-opacity text-left focus:outline-none w-fit"
-            style={{ fontFamily: 'var(--font-serif)' }}
+            className="text-2xl md:text-3xl lg:text-4xl font-brand font-bold cursor-pointer hover:opacity-80 transition-opacity text-left focus:outline-none w-fit"
             aria-label="Torna all'inizio della pagina"
           >
             Jurio

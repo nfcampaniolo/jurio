@@ -1,0 +1,369 @@
+/* =========================================================
+   JURIO — TEMA ISTITUZIONALE (tortora + ocra del logo)
+   Caricato per ultimo in ogni pagina del sito.
+   I token usano html:root per prevalere sulle copie inline di
+   styles.css presenti nelle singole pagine.
+   ========================================================= */
+
+html:root {
+    --ist-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+    /* wordmark "Jurio": stesso carattere del logo (Georgia Bold) */
+    --font-brand: Georgia, "Times New Roman", serif;
+    --ist-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+
+    /* tortora + ocra del logo (#e3a536) */
+    --ist-paper: #f4f1ec;
+    --ist-surface: #ffffff;
+    --ist-ink: #2a2521;
+    --ist-muted: #6a625a;
+    --ist-rule: #ddd5ca;
+    --ist-rule-strong: #bdb2a4;
+    --ist-taupe: #46403a;
+    --ist-taupe-deep: #38332e;
+    --ist-on-taupe: #f4efe8;
+    --ist-on-taupe-muted: #d6cdc2;
+    /* ocra pieno: superfici, filetti, pulsanti, testi su fondo tortora */
+    --ist-ochre: #e3a536;
+    --ist-ochre-hover: #cf9226;
+    --ist-on-ochre: #231f1b;
+    /* ocra scurito per i testi su fondo chiaro (contrasto AA) */
+    --ist-ochre-text: #8a6114;
+    --ist-ochre-display: #a87414;
+    --ist-focus: #8a6114;
+
+    /* allinea le variabili condivise, usate da header e footer */
+    --color-bg: var(--ist-paper);
+    --color-surface: var(--ist-surface);
+    --color-text: var(--ist-ink);
+    --color-muted: var(--ist-muted);
+    --color-border: var(--ist-rule);
+    --color-primary: var(--ist-ochre-text);
+    --color-primary-hover: var(--ist-ochre-hover);
+    --button-bg: var(--ist-ochre);
+    --button-text: var(--ist-on-ochre);
+    --button-bg-hover: var(--ist-ochre-hover);
+    --font-serif: var(--ist-serif);
+    --font-sans: var(--ist-sans);
+    --container: 1200px;
+    --radius: 3px;
+    --shadow-soft: 0 1px 0 var(--ist-rule), 0 14px 34px -22px rgba(42, 37, 33, 0.28);
+    --shadow-hover: 0 1px 0 var(--ist-rule), 0 20px 44px -22px rgba(42, 37, 33, 0.36);
+
+}
+
+@media (prefers-color-scheme: dark) {
+    html:root {
+        --ist-paper: #161412;
+        --ist-surface: #1e1b18;
+        --ist-ink: #ece6df;
+        --ist-muted: #a89e94;
+        --ist-rule: #2f2a26;
+        --ist-rule-strong: #463f39;
+        --ist-taupe: #2b2622;
+        --ist-taupe-deep: #0f0d0c;
+        --ist-on-taupe: #f4efe8;
+        --ist-on-taupe-muted: #cbc1b6;
+        --ist-ochre-text: #e3a536;
+        --ist-ochre-display: #e3a536;
+        --ist-focus: #e3a536;
+    }
+}
+
+
+body {
+    background: var(--ist-paper);
+    color: var(--ist-ink);
+}
+
+body :focus-visible {
+    outline: 2px solid var(--ist-focus);
+    outline-offset: 3px;
+}
+
+body ::selection {
+    background: color-mix(in srgb, var(--ist-ochre-text) 22%, transparent);
+}
+
+body h1,
+body h2,
+body h3 {
+    font-family: var(--ist-serif);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+}
+
+body .scroll-progress {
+    background: var(--ist-ochre-text);
+    height: 2px;
+}
+
+/* Reveal più sobrio */
+body .reveal,
+body .reveal.reveal-left,
+body .reveal.reveal-right,
+body .reveal.reveal-scale {
+    transform: translateY(10px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+}
+
+body .reveal.is-visible {
+    transform: none;
+}
+
+/* =========================================================
+   BARRA ISTITUZIONALE
+   ========================================================= */
+
+.ist-topbar {
+    background: var(--ist-taupe-deep);
+    color: var(--ist-on-taupe-muted);
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
+}
+
+.ist-topbar .container {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 34px;
+}
+
+.ist-topbar span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.ist-topbar-flag {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, #2f7d4f 0 33.3%, #f4f4f4 33.3% 66.6%, #c8343c 66.6%);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
+
+@media (max-width: 720px) {
+    .ist-topbar-courts {
+        display: none !important;
+    }
+}
+
+/* =========================================================
+   HEADER (override del componente condiviso, tutte le pagine)
+   ========================================================= */
+
+body .site-header {
+    background: color-mix(in srgb, var(--ist-paper) 94%, transparent);
+    border-bottom: 1px solid var(--ist-rule);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+body .site-header.is-scrolled {
+    box-shadow: 0 1px 0 var(--ist-rule), 0 8px 24px rgba(13, 28, 53, 0.06);
+}
+
+body .site-header .brand {
+    font-family: var(--font-brand);
+    font-weight: 700;
+    letter-spacing: 0;
+    font-size: clamp(1.6rem, 2.6vw, 1.95rem);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+body .site-header .brand::after {
+    content: "Ricerca giuridica";
+    padding-left: 0.7rem;
+    border-left: 1px solid var(--ist-rule-strong);
+    font-family: var(--ist-sans);
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ist-muted);
+}
+
+body .site-header .brand:hover {
+    transform: none;
+}
+
+body .site-header .nav a {
+    font-family: var(--ist-sans);
+    font-size: 0.84rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ist-muted);
+}
+
+body .site-header .nav a:hover,
+body .site-header .nav a[href="/chat"] {
+    color: var(--ist-ink);
+}
+
+body .site-header .nav a::after {
+    bottom: -0.45rem;
+    height: 2px;
+    background: var(--ist-ochre-text);
+}
+
+body .site-header .nav a[href="/chat"]::before {
+    border-radius: 0;
+    background: var(--ist-ochre-text);
+}
+
+body .site-header .header-cta {
+    min-height: 40px;
+    border-radius: 2px;
+    box-shadow: none;
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+body .site-header .header-cta:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+body .site-header .mobile-menu summary,
+body .site-header .mobile-nav,
+body .site-header .mobile-links a,
+body .site-header .mobile-login {
+    border-radius: 2px;
+}
+
+body .site-header .mobile-arrow {
+    border-radius: 0;
+}
+
+@media (max-width: 1100px) {
+    body .site-header .brand::after {
+        display: none;
+    }
+}
+
+/* =========================================================
+   FOOTER (override del componente condiviso, tutte le pagine)
+   ========================================================= */
+
+body .site-footer {
+    margin-top: clamp(3rem, 6vw, 5rem);
+    background: var(--ist-taupe-deep);
+    color: var(--ist-on-taupe);
+    border-top: 0;
+    --color-muted: var(--ist-on-taupe-muted);
+    --color-text: #ffffff;
+    --color-border: rgba(255, 255, 255, 0.14);
+}
+
+body .site-footer .footer-accent {
+    display: none;
+}
+
+body .site-footer .footer-brand {
+    color: #ffffff;
+    font-family: var(--font-brand);
+    font-weight: 700;
+}
+
+body .site-footer .footer-col h3 {
+    font-family: var(--ist-sans);
+    font-weight: 700;
+    color: var(--ist-ochre);
+}
+
+body .site-footer .footer-col a:hover {
+    color: #ffffff;
+}
+
+body .site-footer .footer-social-links a {
+    border-radius: 2px;
+}
+
+
+/* =========================================================
+   COMPONENTI CONDIVISI (styles.css e copie inline)
+   ========================================================= */
+
+body .eyebrow {
+    color: var(--ist-ochre-text);
+    letter-spacing: 0.16em;
+}
+
+body .button,
+body .header-cta {
+    border-radius: 2px;
+}
+
+body .button.button-primary,
+body .site-header .header-cta,
+body .site-header .mobile-login {
+    background: var(--ist-ochre);
+    color: var(--ist-on-ochre);
+    border-color: var(--ist-ochre);
+    box-shadow: none;
+}
+
+body .button.button-primary:hover,
+body .site-header .header-cta:hover,
+body .site-header .mobile-login:hover {
+    background: var(--ist-ochre-hover);
+    border-color: var(--ist-ochre-hover);
+    box-shadow: none;
+    transform: none;
+}
+
+body .button.button-secondary {
+    background: transparent;
+    color: var(--ist-ink);
+    border-color: var(--ist-rule-strong);
+    box-shadow: none;
+}
+
+body .button.button-secondary:hover {
+    border-color: var(--ist-ink);
+    transform: none;
+    box-shadow: none;
+}
+
+/* Fasce scure: tortora al posto del nero */
+body .pricing-banner {
+    background: var(--ist-taupe);
+    color: var(--ist-on-taupe);
+    border-radius: var(--radius);
+    box-shadow: none;
+}
+
+body .pricing-banner p,
+body .pricing-banner .pricing-points,
+body .pricing-cta small {
+    color: var(--ist-on-taupe-muted);
+}
+
+body .pricing-banner em,
+body .pricing-banner .eyebrow {
+    color: var(--ist-ochre) !important;
+}
+
+/* Riquadri: angoli istituzionali */
+body .cta-box,
+body .faq,
+body .card,
+body .demo-card,
+body .step {
+    border-radius: var(--radius);
+}
+
+body .cta-box h2 em,
+body .hero h1 em {
+    color: var(--ist-ochre-display);
+}
+
+body .scroll-progress {
+    background: var(--ist-ochre);
+}

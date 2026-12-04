@@ -56,7 +56,7 @@ export const MessageList = ({
       {messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center text-neutral-400 dark:text-neutral-500 space-y-3 my-auto">
           <div className="p-4 rounded-full bg-neutral-100 dark:bg-neutral-800/50 border border-neutral-200/60 dark:border-neutral-800">
-            <Scale size={40} className="text-[#e0a32e] opacity-80" />
+            <Scale size={40} className="text-[#e3a536] opacity-80" />
           </div>
           <p className="text-sm md:text-base px-4 max-w-sm mx-auto font-medium text-neutral-600 dark:text-neutral-400">
             Inizia descrivendo la fattispecie o ponendo un quesito giuridico.
@@ -96,9 +96,9 @@ export const MessageList = ({
                     {msg.role === 'model' && !msg.content && isStreaming ? (
                       <div className="flex items-center gap-3 py-1">
                         <div className="flex gap-1.5">
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                          <span className="w-2 h-2 bg-[#e0a32e] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                          <span className="w-2 h-2 bg-[#e3a536] rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                         </div>
                         <span className="text-sm font-medium text-neutral-500 dark:text-neutral-400 animate-pulse">
                           {agentStatusText || "Consultazione archivi in corso..."}
@@ -124,7 +124,7 @@ export const MessageList = ({
                       onClick={() => void copyMessage(msg)}
                       aria-label={copiedMessageId === msg.id ? "Messaggio copiato" : "Copia messaggio"}
                       title={copiedMessageId === msg.id ? "Messaggio copiato" : "Copia messaggio"}
-                      className="self-end inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-500 opacity-100 transition-opacity hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e0a32e] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
+                      className="self-end inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-neutral-500 opacity-100 transition-opacity hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e3a536] sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
                     >
                       {copiedMessageId === msg.id ? <Check size={14} /> : <Copy size={14} />}
                       <span>{copiedMessageId === msg.id ? "Copiato" : "Copia"}</span>
@@ -152,11 +152,11 @@ export const MessageList = ({
                             onMouseLeave={() => setActiveSourceId(null)} 
                             className={`text-xs font-medium px-2.5 py-1 rounded-lg transition-all border flex items-center gap-1.5 max-w-full cursor-pointer ${
                               isActive 
-                                ? 'bg-amber-50 border-[#e0a32e] text-amber-900 dark:bg-amber-950/40 dark:border-[#e0a32e]/80 dark:text-amber-200 shadow-xs scale-[1.02]' 
-                                : 'bg-neutral-50/80 border-neutral-200/80 text-neutral-600 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 hover:border-[#e0a32e]/50 dark:hover:border-[#e0a32e]/50 hover:text-neutral-900 dark:hover:text-neutral-200'
+                                ? 'bg-amber-50 border-[#e3a536] text-amber-900 dark:bg-amber-950/40 dark:border-[#e3a536]/80 dark:text-amber-200 shadow-xs scale-[1.02]' 
+                                : 'bg-neutral-50/80 border-neutral-200/80 text-neutral-600 dark:bg-neutral-900 dark:border-neutral-800 dark:text-neutral-400 hover:border-[#e3a536]/50 dark:hover:border-[#e3a536]/50 hover:text-neutral-900 dark:hover:text-neutral-200'
                             }`}
                           >
-                            <span className="shrink-0 text-[#e0a32e]">
+                            <span className="shrink-0 text-[#e3a536]">
                               {isWeb ? <Globe size={11} /> : <BookOpen size={11} />}
                             </span>
                             {sTitle && <span className="truncate flex-1 min-w-0 max-w-35 sm:max-w-45">{sTitle}</span>}

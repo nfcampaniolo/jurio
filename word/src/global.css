@@ -1,43 +1,43 @@
 /* =========================================================
    Jurio · Add-in Word
-   Token allineati alla web app (src/index.css): stessa palette
-   bronzo, Inter per l'interfaccia, Lora per i titoli.
+   Tema istituzionale del sito: carta avorio, tortora e ocra
+   del logo (#e3a536); serif classica per i titoli.
 ========================================================= */
 
 :root {
   --font-sans:
-    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
-  --font-serif: "Lora", "Merriweather", Georgia, "Times New Roman", serif;
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --color-bg: #f5f6f7;
+  --color-bg: #f4f1ec;
   --color-surface: #ffffff;
-  --color-surface-alt: #fafafa;
-  --color-text: #1a1d21;
-  --color-muted: #5f6672;
-  --color-border: #d6d9de;
-  --color-border-soft: #e7e9ec;
+  --color-surface-alt: #faf8f4;
+  --color-text: #2a2521;
+  --color-muted: #6a625a;
+  --color-border: #ddd5ca;
+  --color-border-soft: #e9e3da;
 
-  --color-primary: #8a5c16;
-  --color-primary-hover: #70470f;
-  --color-primary-soft: #f7efe2;
-  --color-primary-line: #e0a32e;
+  --color-primary: #8a6114;
+  --color-primary-hover: #6f4e10;
+  --color-primary-soft: #f6eedd;
+  --color-primary-line: #e3a536;
 
-  /* CTA come ButtonCTA della web app (stone-800) */
-  --color-cta: #292524;
-  --color-cta-hover: #1c1917;
-  --color-cta-text: #ffffff;
+  /* CTA: ocra del logo con testo scuro (tema istituzionale) */
+  --color-cta: #e3a536;
+  --color-cta-hover: #cf9226;
+  --color-cta-text: #231f1b;
 
   --color-danger: #b42318;
   --color-danger-bg: #fef3f2;
   --color-danger-border: #f5c2bd;
 
-  --shadow-soft: 0 6px 14px rgba(0, 0, 0, 0.08);
+  --shadow-soft: 0 1px 0 #ddd5ca, 0 12px 28px -18px rgba(42, 37, 33, 0.3);
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.05);
 
-  --radius-card: 10px;
-  --radius-input: 12px;
-  --radius-btn: 8px;
+  --radius-card: 3px;
+  --radius-input: 2px;
+  --radius-btn: 2px;
 
   --semaforo-verde: #15803d;
   --semaforo-verde-bg: #f0fdf4;
@@ -51,22 +51,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #111111;
-    --color-surface: #1a1a1a;
-    --color-surface-alt: #212121;
-    --color-text: #e6e7ea;
-    --color-muted: #a1a7b0;
-    --color-border: #2e2e2e;
-    --color-border-soft: #262626;
+    --color-bg: #161412;
+    --color-surface: #1e1b18;
+    --color-surface-alt: #24201c;
+    --color-text: #ece6df;
+    --color-muted: #a89e94;
+    --color-border: #2f2a26;
+    --color-border-soft: #28231f;
 
-    --color-primary: #e0a32e;
-    --color-primary-hover: #f0b541;
+    --color-primary: #e3a536;
+    --color-primary-hover: #efb44a;
     --color-primary-soft: #2a2215;
-    --color-primary-line: #e0a32e;
+    --color-primary-line: #e3a536;
 
-    --color-cta: #e6e7ea;
-    --color-cta-hover: #ffffff;
-    --color-cta-text: #111111;
+    --color-cta: #e3a536;
+    --color-cta-hover: #efb44a;
+    --color-cta-text: #161412;
 
     --color-danger: #fca5a5;
     --color-danger-bg: #2a1413;
@@ -212,7 +212,7 @@ a:hover {
 .app-logo img {
   width: 24px;
   height: 24px;
-  border-radius: 6px;
+  border-radius: 2px;
 }
 
 .user-info {
@@ -357,7 +357,7 @@ a:hover {
 .login-brand img {
   width: 44px;
   height: 44px;
-  border-radius: 10px;
+  border-radius: 3px;
   box-shadow: var(--shadow-xs);
 }
 
@@ -839,7 +839,7 @@ a:hover {
 .app-loading img {
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 3px;
 }
 
 .loading-text {
@@ -2190,7 +2190,7 @@ button.chip:hover {
   flex-direction: column;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
+  border-radius: 3px;
   box-shadow: var(--shadow-xs);
   transition:
     border-color 0.15s,
@@ -2267,8 +2267,8 @@ button.chip:hover {
 }
 
 .btn-send:hover:not(:disabled) {
-  background: var(--color-primary);
-  color: #ffffff;
+  background: var(--color-cta-hover);
+  color: var(--color-cta-text);
 }
 
 .btn-send:active:not(:disabled) {

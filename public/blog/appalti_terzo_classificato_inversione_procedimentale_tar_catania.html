@@ -11,19 +11,19 @@
             --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
             --font-serif: "Lora", "Merriweather", Georgia, "Times New Roman", serif;
             /* Background & testo */
-            --color-bg: #f5f6f7;
+            --color-bg: #f4f1ec;
             --color-surface: #ffffff;
-            --color-text: #1a1d21;
+            --color-text: #2a2521;
             /* Grigio istituzionale */
-            --color-primary: #e0a32e;
-            --color-primary-hover: #f0b541;
+            --color-primary: #e3a536;
+            --color-primary-hover: #efb44a;
             /* Neutri */
-            --color-border: #d6d9de;
-            --color-muted: #5f6672;
+            --color-border: #ddd5ca;
+            --color-muted: #6a625a;
             --shadow-soft: 0 14px 45px rgba(42, 34, 24, .07);
             --shadow-hover: 0 22px 60px rgba(42, 34, 24, .11);
             --container: 1180px;
-            --radius: 18px;
+            --radius: 3px;
             --button-bg: var(--color-text);
             --button-text: var(--color-bg);
             --button-bg-hover: var(--color-primary);
@@ -34,13 +34,13 @@
 
         @media (prefers-color-scheme: dark) {
             :root {
-            --color-bg: #111111;
-            --color-surface: #1a1a1a;
-            --color-text: #e6e7ea;
-            --color-primary: #e0a32e;
-            --color-primary-hover: #f0b541;
-            --color-border: #2e2e2e;
-            --color-muted: #a1a7b0;
+            --color-bg: #161412;
+            --color-surface: #1e1b18;
+            --color-text: #ece6df;
+            --color-primary: #e3a536;
+            --color-primary-hover: #efb44a;
+            --color-border: #2f2a26;
+            --color-muted: #a89e94;
             --shadow-soft: 0 8px 18px rgba(0, 0, 0, 0.45);
             }
 
@@ -72,7 +72,7 @@
         h1, h2, h3 { font-family: var(--font-serif); }
         a { color: inherit; }
         img, video { max-width: 100%; }
-        img { display: block; border-radius: 8px; }
+        img { display: block; border-radius: 2px; }
         button, a { -webkit-tap-highlight-color: transparent; }
         :focus-visible { outline: 3px solid rgba(154, 107, 37, .55); outline-offset: 4px; }
         ::selection { background: rgba(154, 107, 37, .18); }
@@ -118,11 +118,11 @@
             background: var(--color-surface); border: 4px solid var(--color-primary); border-radius: 50%;
         }
         .timeline-date { display: block; font-size: 0.85rem; font-weight: 700; color: var(--color-primary); margin-bottom: 0.3rem; letter-spacing: 0.05em; text-transform: uppercase; }
-        .timeline-content { background: color-mix(in srgb, var(--color-bg) 50%, transparent); padding: 1.2rem; border-radius: 12px; border: 1px solid var(--color-border); }
+        .timeline-content { background: color-mix(in srgb, var(--color-bg) 50%, transparent); padding: 1.2rem; border-radius: 3px; border: 1px solid var(--color-border); }
         .timeline-content p { margin: 0; font-size: 0.95rem; }
 
         /* TOC */
-        .toc { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; padding: 1.5rem; margin-bottom: 3rem; box-shadow: var(--shadow-soft); }
+        .toc { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 3px; padding: 1.5rem; margin-bottom: 3rem; box-shadow: var(--shadow-soft); }
         .toc-title { font-weight: 700; margin-bottom: 1rem; font-size: 1.1rem; }
         .toc ul { list-style: none; padding: 0; margin: 0; }
         .toc li { margin-bottom: 0.5rem; }
@@ -139,16 +139,16 @@
 
         blockquote { margin: 2rem 0; padding: 1.5rem 2rem; background: var(--color-surface); border-left: 4px solid var(--color-primary); border-radius: 0 12px 12px 0; box-shadow: var(--shadow-soft); font-style: italic; color: var(--color-muted); }
         
-        .notes-section, .sources-section { background: color-mix(in srgb, var(--color-bg) 30%, var(--color-surface)); padding: 2.5rem; border-radius: 16px; margin-top: 4rem; border: 1px solid var(--color-border); }
+        .notes-section, .sources-section { background: color-mix(in srgb, var(--color-bg) 30%, var(--color-surface)); padding: 2.5rem; border-radius: 3px; margin-top: 4rem; border: 1px solid var(--color-border); }
         .notes-section h3, .sources-section h3 { font-size: 1.2rem; margin-top: 0; border-bottom: 1px solid var(--color-border); padding-bottom: 0.8rem; }
         .note-item { font-size: 0.9rem; color: var(--color-muted); margin-bottom: 1rem; text-align: left; }
         .note-item:last-child { margin-bottom: 0; }
         .note-item a, .sources-list a { color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
 
-        .cta-box { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2rem; align-items: center; padding: 3rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 24px; box-shadow: var(--shadow-soft); margin: 4rem auto; max-width: 900px; }
+        .cta-box { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 2rem; align-items: center; padding: 3rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 3px; box-shadow: var(--shadow-soft); margin: 4rem auto; max-width: 900px; }
         .cta-box h2 { margin: 0; font-family: var(--font-serif); font-size: 2rem; line-height: 1.1; }
         .cta-box p { margin: 1rem 0 0; color: var(--color-muted); line-height: 1.6; text-align: left; }
-        .button-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 1.5rem; border-radius: 10px; text-decoration: none; font-weight: 700; color: var(--button-text); background: var(--button-bg); transition: transform 0.2s; white-space: nowrap; }
+        .button-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 1.5rem; border-radius: 3px; text-decoration: none; font-weight: 700; color: var(--button-text); background: var(--button-bg); transition: transform 0.2s; white-space: nowrap; }
         .button-primary:hover { transform: translateY(-2px); background: var(--button-bg-hover); color: var(--color-text); }
 
         @media (max-width: 720px) {
@@ -160,7 +160,8 @@
         }
     </style>
     <link rel="stylesheet" href="https://jurio.it/styles.css">
-    </head>
+        <link rel="stylesheet" href="/theme-istituzionale.css" />
+</head>
 <body><a class="skip-link" href="#main-content">Salta al contenuto principale</a><div class="scroll-progress" id="scrollProgress"></div><div id="header"></div><main class="legal-page" id="main-content"><article class="container"><header class="legal-header reveal">
 <span class="eyebrow">Diritto Amministrativo / Appalti</span>
 <h1 class="legal-title">Il terzo classificato e l'inversione procedimentale: l'onere di <em>impugnazione</em></h1>

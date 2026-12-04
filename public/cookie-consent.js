@@ -300,7 +300,7 @@
 
       ".jc-logo{display:block;height:28px;width:auto;max-width:160px;object-fit:contain}",
 
-      ".jc-wordmark{font-family:var(--jc-serif);font-size:20px;font-weight:600;letter-spacing:.02em;color:var(--jc-text)}",
+      ".jc-wordmark{font-family:var(--font-brand,Georgia,'Times New Roman',serif);font-size:20px;font-weight:700;letter-spacing:.02em;color:var(--jc-text)}",
 
       ".jc-close{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border:1px solid var(--jc-border);border-radius:10px;background:transparent;color:var(--jc-muted);font:inherit;font-size:20px;line-height:1;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease}",
 

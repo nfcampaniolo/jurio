@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6f7">
+  <meta name="theme-color" content="#f4f1ec">
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Collega Jurio a ChatGPT, Claude e Mistral Vibe tramite MCP. Cerca giurisprudenza, individua sentenze per numero o ECLI e consulta i documenti dalla tua AI.">
   <meta name="author" content="Jurio">
@@ -31,17 +31,17 @@
   :root {
     --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
     --font-serif: "Lora", "Merriweather", Georgia, "Times New Roman", serif;
-    --color-bg: #f5f6f7;
+    --color-bg: #f4f1ec;
     --color-surface: #ffffff;
-    --color-text: #1a1d21;
-    --color-primary: #8a5c16;
-    --color-primary-hover: #70470f;
-    --color-border: #d6d9de;
-    --color-muted: #5f6672;
+    --color-text: #2a2521;
+    --color-primary: #8a6114;
+    --color-primary-hover: #6f4e10;
+    --color-border: #ddd5ca;
+    --color-muted: #6a625a;
     --shadow-soft: 0 14px 45px rgba(42, 34, 24, .07);
     --shadow-hover: 0 22px 60px rgba(42, 34, 24, .11);
     --container: 1180px;
-    --radius: 18px;
+    --radius: 3px;
     --button-bg: var(--color-text);
     --button-text: var(--color-bg);
     --button-bg-hover: var(--color-primary);
@@ -169,7 +169,7 @@
     padding: .72rem 1.15rem;
     overflow: hidden;
     border: 1px solid var(--button-bg);
-    border-radius: 10px;
+    border-radius: 3px;
     background: var(--button-bg);
     color: var(--button-text) !important;
     font-family: var(--font-sans);
@@ -200,7 +200,7 @@
     margin-top: 2rem;
     padding: 1.25rem;
     border: 1px solid color-mix(in srgb, var(--color-primary) 35%, var(--color-border));
-    border-radius: 14px;
+    border-radius: 3px;
     background: var(--color-surface);
     box-shadow: var(--shadow-soft);
   }
@@ -223,7 +223,7 @@
     gap: .65rem;
     padding: .4rem .4rem .4rem .9rem;
     border: 1px solid var(--color-border);
-    border-radius: 9px;
+    border-radius: 2px;
     background: var(--color-bg);
   }
   .mcp-endpoint-url {
@@ -242,7 +242,7 @@
     min-height: 38px;
     padding: .55rem .8rem;
     border: 0;
-    border-radius: 7px;
+    border-radius: 2px;
     background: var(--color-text);
     color: var(--color-bg);
     font: 750 .75rem/1.2 var(--font-sans);
@@ -293,7 +293,7 @@
     min-height: 126px;
     padding: 1.1rem;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
+    border-radius: 3px;
     background: color-mix(in srgb, var(--color-surface) 94%, var(--color-bg));
     box-shadow: 0 12px 30px rgba(42,34,24,.06);
   }
@@ -356,12 +356,12 @@
   .mcp-steps li::before { content: counter(mcp-step); position: absolute; left: 0; top: .05rem; width: 1.6rem; height: 1.6rem; display: grid; place-items: center; border-radius: 999px; background: color-mix(in srgb, var(--color-surface) 82%, var(--color-primary) 18%); color: var(--color-primary); font-size: .75rem; font-weight: 800; line-height: 1; }
   .mcp-steps li strong { font-weight: 700; }
   .mcp-steps code { padding: .12rem .28rem; border-radius: 4px; background: color-mix(in srgb, var(--color-bg) 70%, var(--color-primary) 5%); color: var(--color-primary); font-size: .85em; overflow-wrap: anywhere; }
-  .mcp-note { margin: 1rem 0 0; padding: .95rem 1.05rem; border: 1px solid var(--color-border); border-left: 4px solid var(--color-primary); border-radius: 10px; background: color-mix(in srgb, var(--color-bg) 75%, var(--color-primary) 4%); color: var(--color-muted); font-size: .83rem; line-height: 1.65; }
+  .mcp-note { margin: 1rem 0 0; padding: .95rem 1.05rem; border: 1px solid var(--color-border); border-left: 4px solid var(--color-primary); border-radius: 3px; background: color-mix(in srgb, var(--color-bg) 75%, var(--color-primary) 4%); color: var(--color-muted); font-size: .83rem; line-height: 1.65; }
   .mcp-note strong { color: var(--color-text); }
   .mcp-steps + .mcp-note { margin-top: 1.5rem; }
   .mcp-platform-content > div > .mcp-note:first-child { margin-top: 0; }
   .mcp-figure { min-width: 0; margin: 0; }
-  .mcp-figure img { display: block; width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); box-shadow: 0 8px 22px rgba(42,34,24,.05); }
+  .mcp-figure img { display: block; width: 100%; height: auto; border: 1px solid var(--color-border); border-radius: 3px; background: var(--color-bg); box-shadow: 0 8px 22px rgba(42,34,24,.05); }
   .mcp-figure figcaption { margin-top: .5rem; color: var(--color-muted); font-size: .74rem; line-height: 1.5; }
   .mcp-figure-stack { display: grid; align-content: start; gap: 1.1rem; }
   .mcp-screenshot-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
@@ -377,7 +377,7 @@
     gap: 2rem;
     padding: clamp(2rem, 5vw, 4rem);
     overflow: hidden;
-    border-radius: 22px;
+    border-radius: 3px;
     background: #27231f;
     color: #f9f6ef;
     box-shadow: 0 20px 60px rgba(36,33,29,.16);
@@ -387,7 +387,7 @@
   .mcp-cta h2 { max-width: 760px; margin: 0; font-family: var(--font-serif); font-size: clamp(2.4rem, 5vw, 4.4rem); font-weight: 500; line-height: .98; letter-spacing: -.045em; }
   .mcp-cta p:not(.mcp-eyebrow) { max-width: 700px; margin: 1rem 0 0; color: #d1c8bc; font-size: .98rem; line-height: 1.75; }
   .mcp-cta .mcp-btn { justify-self: start; background: #f7f1e8; border-color: #f7f1e8; color: #27231f !important; }
-  .mcp-cta .mcp-btn:hover { background: #e2b96f; border-color: #e2b96f; color: #27231f !important; }
+  .mcp-cta .mcp-btn:hover { background: #e3a536; border-color: #e3a536; color: #27231f !important; }
 
   /* FAQ */
   .mcp-faq { max-width: 900px; margin: 0 auto; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); box-shadow: var(--shadow-soft); }
@@ -405,20 +405,20 @@
   /* Adattamento automatico al tema scuro del sistema */
   @media (prefers-color-scheme: dark) {
     :root {
-      --color-bg: #111111;
-      --color-surface: #1a1a1a;
-      --color-text: #e6e7ea;
-      --color-primary: #e0a32e;
-      --color-primary-hover: #f0b541;
-      --color-border: #2e2e2e;
-      --color-muted: #a1a7b0;
+      --color-bg: #161412;
+      --color-surface: #1e1b18;
+      --color-text: #ece6df;
+      --color-primary: #e3a536;
+      --color-primary-hover: #efb44a;
+      --color-border: #2f2a26;
+      --color-muted: #a89e94;
       --shadow-soft: 0 8px 18px rgba(0,0,0,.45);
       --shadow-hover: 0 22px 60px rgba(0,0,0,.5);
       --button-bg: var(--color-text);
       --button-text: var(--color-bg);
       --button-bg-hover: var(--color-primary);
     }
-    .mcp-diagram { background: radial-gradient(circle at 50% 52%, rgba(224,163,46,.11), transparent 48%), var(--color-surface); }
+    .mcp-diagram { background: radial-gradient(circle at 50% 52%, rgba(227,165,54,.11), transparent 48%), var(--color-surface); }
     .mcp-node { background: color-mix(in srgb, var(--color-surface) 90%, var(--color-bg)); box-shadow: 0 12px 30px rgba(0,0,0,.22); }
     .mcp-cta { background: #0f0e0d; box-shadow: 0 20px 60px rgba(0,0,0,.32); }
     .mcp-cta p:not(.mcp-eyebrow) { color: #d1c8bc; }
@@ -451,7 +451,7 @@
     .mcp-endpoint-row { align-items: stretch; flex-direction: column; padding: .75rem; }
     .mcp-endpoint-url { font-size: .88rem; }
     .mcp-copy-btn { width: 100%; min-height: 42px; }
-    .mcp-diagram { min-height: 0; padding: 1.4rem; border-radius: 15px; }
+    .mcp-diagram { min-height: 0; padding: 1.4rem; border-radius: 3px; }
     .mcp-flow { grid-template-columns: 1fr; gap: .5rem; }
     .mcp-node { min-height: 88px; padding: .9rem 1rem; }
     .mcp-bridge { display: flex; align-items: center; justify-content: center; gap: .6rem; }
@@ -461,13 +461,13 @@
     .mcp-heading h2 { font-size: clamp(2rem, 9vw, 2.8rem); line-height: 1.05; }
     .mcp-heading p:not(.mcp-eyebrow) { margin-left: 0; font-size: .94rem; line-height: 1.65; }
     .mcp-card-grid, .mcp-workflow { grid-template-columns: 1fr; gap: .75rem; }
-    .mcp-card { padding: 1.35rem; border-radius: 14px; }
+    .mcp-card { padding: 1.35rem; border-radius: 3px; }
     .mcp-card::after { display: none; }
     .mcp-card h3 { font-size: 1.35rem; }
     .mcp-card p, .mcp-workflow p { font-size: .9rem; }
     .mcp-workflow article { padding: 1.35rem 0 1.5rem; }
     .mcp-workflow article::after { left: 0; }
-    .mcp-platform { border-radius: 14px; }
+    .mcp-platform { border-radius: 3px; }
     .mcp-platform-header { grid-template-columns: 1fr; align-items: start; padding: 1.2rem; }
     .mcp-platform-header h3 { font-size: 1.55rem; }
     .mcp-platform-tag { justify-self: start; }
@@ -477,11 +477,11 @@
     .mcp-figure-stack { gap: .9rem; }
     .mcp-screenshot-grid { grid-template-columns: 1fr; }
     .mcp-screenshot-grid .mcp-figure:last-child:nth-child(odd) { grid-column: auto; max-width: none; }
-    .mcp-cta { gap: 1.3rem; padding: 1.7rem 1.35rem; border-radius: 17px; }
+    .mcp-cta { gap: 1.3rem; padding: 1.7rem 1.35rem; border-radius: 3px; }
     .mcp-cta h2 { font-size: clamp(2.2rem, 10vw, 3.2rem); }
     .mcp-cta p:not(.mcp-eyebrow) { font-size: .92rem; }
     .mcp-cta .mcp-btn { width: 100%; }
-    .mcp-faq { border-radius: 14px; }
+    .mcp-faq { border-radius: 3px; }
     .mcp-faq details { padding-inline: 1rem; }
     .mcp-faq summary { padding: 1.1rem 1.5rem 1.1rem 0; font-size: 1rem; }
     .mcp-faq details p { padding-right: 0; font-size: .88rem; }
@@ -542,7 +542,7 @@
     min-height: 164px;
     padding: clamp(1rem, 2vw, 1.45rem);
     border: 1px solid var(--color-border);
-    border-radius: 14px;
+    border-radius: 3px;
     background: var(--color-surface);
     box-shadow: 0 12px 30px rgba(42, 34, 24, .06);
     text-align: left;
@@ -769,6 +769,7 @@
       } catch (e) { /* senza animazioni il contenuto resta visibile */ }
     })();
   </script>
+    <link rel="stylesheet" href="/theme-istituzionale.css" />
 </head>
 <body class="mcp-body">
   <div id="header"></div>

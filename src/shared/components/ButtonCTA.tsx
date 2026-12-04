@@ -23,11 +23,11 @@ export const ButtonCTA: React.FC<ButtonCTAProps> = ({
       onClick={onClick}
       className="
         px-5 py-3 rounded-md
-        bg-stone-800 text-white
+        bg-ochre text-on-ochre
         font-semibold
-        hover:bg-stone-900
+        hover:bg-ochre-hover
         focus-visible:outline-none
-        focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-yellow-900
+        focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-ochre-text
         transition
         disabled:opacity-50 disabled:cursor-not-allowed
       "
@@ -52,18 +52,18 @@ export const ButtonSecondCTA: React.FC<ButtonCTAProps> = ({
       onClick={onClick}
       className="
         px-5 py-2 rounded-md
-        border yellow-600 
-        text-yellow-600 
+        border border-ochre-text
+        text-ochre-text
         bg-transparent
         font-semibold
 
-        dark:border-amber-400
-        dark:text-amber-400
+        dark:border-ochre
+        dark:text-ochre
 
         focus-visible:outline-none
         focus-visible:ring-2 focus-visible:ring-offset-2
-        focus-visible:ring-amber-900
-        dark:focus-visible:ring-amber-600
+        focus-visible:ring-ochre-text
+        dark:focus-visible:ring-ochre
         transition
         disabled:opacity-50 disabled:cursor-not-allowed
       "

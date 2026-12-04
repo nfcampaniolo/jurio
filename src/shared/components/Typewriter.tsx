@@ -69,10 +69,10 @@ const TypewriterBase: React.FC<TypewriterProps> = ({
       /* Elenchi Numerati / Liste generiche */
       prose-ol:pl-0 prose-ol:space-y-4 prose-ol:my-4
       prose-ul:list-disc prose-ul:pl-5 prose-ul:my-3
-      prose-li:marker:text-[#e0a32e] prose-li:my-1.5
+      prose-li:marker:text-[#e3a536] prose-li:my-1.5
       
       /* Citazioni / Blockquotes */
-      prose-blockquote:border-l-2 prose-blockquote:border-[#e0a32e] 
+      prose-blockquote:border-l-2 prose-blockquote:border-[#e3a536] 
       prose-blockquote:bg-amber-50/40 dark:prose-blockquote:bg-neutral-800/20
       prose-blockquote:py-2.5 prose-blockquote:px-4 prose-blockquote:rounded-r-lg
       prose-blockquote:not-italic prose-blockquote:text-sm

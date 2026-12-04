@@ -138,8 +138,8 @@ export const Header: React.FC = () => {
         <Link
           to="/"
           onClick={closeMenu}
-          className="text-2xl md:text-3xl lg:text-4xl font-serif font-bold outline-none cursor-pointer focus-visible:ring-1 focus-visible:ring-(--color-text) rounded-sm"
-          style={{ fontFamily: 'var(--font-serif)', textDecoration: 'none', color: 'inherit' }}
+          className="text-2xl md:text-3xl lg:text-4xl font-brand font-bold outline-none cursor-pointer focus-visible:ring-1 focus-visible:ring-(--color-text) rounded-sm"
+          style={{ textDecoration: 'none', color: 'inherit' }}
           aria-label="Vai alla home"
         >
           Jurio
