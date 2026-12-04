@@ -146,6 +146,14 @@ describe("MPC helpers", () => {
       expect(limited.text).toContain("limite massimo di ricerche");
     });
 
+    it.each(["word", "word_m", "personale", "business_m"])("ammette il piano %s (include le funzioni Essential)", async (planId) => {
+      const db = makeDb(
+        snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } }),
+        snapshot({ planId })
+      ).db;
+      expect(await verifyPlanAndLimits("Bearer token", db)).toMatchObject({ ok: true });
+    });
+
     it("propagates unexpected database errors", async () => {
       const { db } = makeDb();
       const error = new Error("Firestore unavailable");

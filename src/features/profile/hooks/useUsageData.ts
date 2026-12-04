@@ -40,6 +40,9 @@ export interface PlanLimits {
 const PLAN_LIMITS: Record<string, PlanLimits> = {
   personale: { research: 100, analysis: 0, synthesis: 0, deep_analysis: 30 },
   personale_m: { research: 100, analysis: 0, synthesis: 0, deep_analysis: 30 },
+  // Word: come Essential, più l'analisi dei documenti con il limite giornaliero del piano di prova.
+  word: { research: 100, analysis: 20, synthesis: 0, deep_analysis: 30 },
+  word_m: { research: 100, analysis: 20, synthesis: 0, deep_analysis: 30 },
   business: { research: 100, analysis: 200, synthesis: 200, deep_analysis: 30 },
   business_m: { research: 100, analysis: 200, synthesis: 200, deep_analysis: 30 },
   admin: { research: 100, analysis: 200, synthesis: 200, deep_analysis: 30 },

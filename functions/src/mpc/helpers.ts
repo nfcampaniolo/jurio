@@ -38,6 +38,7 @@ export interface AuthVerificationResult {
   text: string;
 }
 
+/** Piani con accesso al server MCP: tutti quelli che includono le funzioni Essential. */
 const ALLOWED_PLANS = new Set([
   "prova",
   "admin",
@@ -45,6 +46,8 @@ const ALLOWED_PLANS = new Set([
   "personale",
   "business_m",
   "personale_m",
+  "word",
+  "word_m",
 ]);
 
 /**

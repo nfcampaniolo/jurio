@@ -112,7 +112,7 @@ export const Plans: React.FC = () => {
   }, [plans, billing]);
 
   const orderedPlans = useMemo(() => {
-    const order = ["personale", "business"];
+    const order = ["personale", "word", "business"];
     return [...filteredPlans].sort((a, b) => {
       const aid = (a.id || a.name || "").toLowerCase();
       const bid = (b.id || b.name || "").toLowerCase();
@@ -307,6 +307,7 @@ export const Plans: React.FC = () => {
         open={payOpen} 
         onClose={() => setPayOpen(false)} 
         planName={selectedPlan} 
+        planId={selectedPlanData?.id}
         basePrice={selectedPlanData?.price}
         initialPrice={selectedPlanData?.initial_price}
         activeCoupon={activeCoupon}

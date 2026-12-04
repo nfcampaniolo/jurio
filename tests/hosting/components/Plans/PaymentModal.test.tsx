@@ -143,6 +143,10 @@ describe("PaymentModal Component Suite", () => {
       { planName: "Business Annuale", expectedId: "business" },
       { planName: "Essential Mensile", expectedId: "personale_m" },
       { planName: "Business Mensile", expectedId: "business_m" },
+      { planName: "Word Annuale", expectedId: "word" },
+      { planName: "Word Mensile", expectedId: "word_m" },
+      { planName: "Legal Integration", expectedId: "word" },
+      { planName: "Legal Integration Mensile", expectedId: "word_m" },
       { planName: "Team 3", expectedId: "team3" },
       { planName: "Team 5", expectedId: "team5" },
       { planName: "Team 7", expectedId: "team7" },
@@ -267,5 +271,15 @@ describe("PaymentModal Component Suite", () => {
     fireEvent.click(successBtn);
     expect(console.log).toHaveBeenCalledWith("Stripe session created", { id: "sess_test_123" });
     expect(mockOnClose).toHaveBeenCalledTimes(1);
+  });
+
+  test("l'id del piano ha la precedenza sul nome: un nome diverso non fa pagare Essential al posto di Word", () => {
+    render(<PaymentModal open={true} onClose={mockOnClose} planName="Piano Word per avvocati" planId="word_m" basePrice={10} />);
+    expect(screen.getByTestId("mock-stripe-checkout")).toHaveAttribute("data-plan-id", "word_m");
+  });
+
+  test("un id non acquistabile viene ignorato e si usa il nome (piani team)", () => {
+    render(<PaymentModal open={true} onClose={mockOnClose} planName="Team 5" planId="team" basePrice={10} />);
+    expect(screen.getByTestId("mock-stripe-checkout")).toHaveAttribute("data-plan-id", "team5");
   });
 });

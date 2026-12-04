@@ -79,7 +79,7 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
       <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={billing}
-          className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-250 mx-auto"
+          className={`grid grid-cols-1 gap-8 mx-auto ${orderedPlans.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3 max-w-300" : "md:grid-cols-2 max-w-250"}`}
           initial={shouldReduceMotion ? false : { opacity: 0, y: 15 }}
           animate={shouldReduceMotion ? {} : { opacity: 1, y: 0 }}
           exit={shouldReduceMotion ? {} : { opacity: 0, y: -15 }}
@@ -94,12 +94,19 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
             return (
               <motion.div
                 key={plan.id}
-                className={`relative flex flex-col p-10 rounded-[20px] bg-(--color-surface) border transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)] overflow-hidden ${
+                className={`relative flex flex-col p-8 sm:p-10 lg:p-8 rounded-[20px] bg-(--color-surface) border transition-all duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] shadow-[0_4px_20px_rgba(0,0,0,0.03)] hover:-translate-y-2 hover:shadow-[0_20px_40px_rgba(0,0,0,0.08)] overflow-hidden ${
                   isHighlighted ? "border-(--color-primary)" : "border-(--color-border)"
                 }`}
               >
                 {isHighlighted && (
                   <div className="absolute top-0 left-0 right-0 h-1.5 bg-(--color-primary)" />
+                )}
+
+                {/* Piano di punta: scelto dal campo `highlighted` del documento in `plans`. */}
+                {plan.highlighted && (
+                  <span className="absolute top-6 right-6 text-[0.65rem] font-extrabold px-2.5 py-1 rounded-md bg-(--color-primary) text-white uppercase tracking-[0.08em]">
+                    Consigliato
+                  </span>
                 )}
 
                 <h3 className="text-[2rem] text-(--color-text) mb-8" style={{ fontFamily: 'var(--font-serif)' }}>{plan.name}</h3>

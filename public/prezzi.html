@@ -16,7 +16,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
   <meta name="author" content="Jurio">
-  <meta name="description" content="Scopri i piani e le tariffe di Jurio. Ricerca giurisprudenziale avanzata, analisi automatica degli atti e soluzioni Workspace scalabili per studi legali.">
+  <meta name="description" content="Scopri i piani e le tariffe di Jurio. Ricerca giurisprudenziale avanzata, AI direttamente in Microsoft Word, analisi automatica degli atti e soluzioni Workspace scalabili per studi legali.">
   <meta name="theme-color" content="#ffffff">
 
   <title>Piani e Tariffe - Abbonamenti per Professionisti | Jurio</title>
@@ -89,11 +89,17 @@
     /* Layout Griglia Piani Base */
     .pricing-grid {
       display: grid; grid-template-columns: 1fr; gap: 2rem;
-      max-width: 1000px; margin: 0 auto;
+      max-width: 1200px; margin: 0 auto;
       transition: opacity 0.4s ease, transform 0.4s ease;
     }
     @media (min-width: 768px) {
       .pricing-grid { grid-template-columns: repeat(2, 1fr); align-items: stretch; }
+    }
+    @media (min-width: 1024px) {
+      .pricing-grid { grid-template-columns: repeat(3, 1fr); }
+      .pricing-grid .pricing-card { padding: 2.25rem 2rem; }
+      .pricing-grid .pricing-card.highlight { transform: scale(1.03); box-shadow: 0 24px 50px rgba(0,0,0,0.08); }
+      .pricing-grid .pricing-card.highlight:hover { transform: scale(1.03) translateY(-8px); }
     }
     
     /* Layout Griglia Piani Team */
@@ -122,6 +128,13 @@
     .pricing-card.highlight {
       border: 1px solid var(--color-primary);
     }
+    .plan-badge {
+      position: absolute; top: 1.5rem; right: 1.5rem;
+      font-size: 0.65rem; font-weight: 850; padding: 4px 10px;
+      background: var(--color-primary); color: #fff;
+      border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;
+    }
+    .plan-tagline { font-size: 0.9rem; font-weight: 300; color: var(--color-muted); line-height: 1.5; margin: -1.25rem 0 1.75rem 0; min-height: 2.7em; }
     .pricing-card.highlight::before {
       content: ''; position: absolute; top: 0; left: 0; right: 0; height: 6px;
       background: var(--color-primary);
@@ -257,12 +270,28 @@
     "priceCurrency": "EUR",
     "lowPrice": "6.10",
     "highPrice": "1300.00",
-    "offerCount": "7",
+    "offerCount": "9",
     "offers": [
       {
         "@type": "Offer",
         "name": "Essential (Mensile)",
         "price": "6.10",
+        "priceCurrency": "EUR",
+        "availability": "https://schema.org/InStock",
+        "url": "https://www.jurio.it/prezzi"
+      },
+      {
+        "@type": "Offer",
+        "name": "Legal Integration (Mensile)",
+        "price": "12.00",
+        "priceCurrency": "EUR",
+        "availability": "https://schema.org/InStock",
+        "url": "https://www.jurio.it/prezzi"
+      },
+      {
+        "@type": "Offer",
+        "name": "Legal Integration (Annuale)",
+        "price": "120.00",
         "priceCurrency": "EUR",
         "availability": "https://schema.org/InStock",
         "url": "https://www.jurio.it/prezzi"
@@ -329,7 +358,7 @@
           </h1>
           
           <p class="hero-lead" style="max-width: 680px; margin: 0 auto 1.5rem auto; color: var(--color-muted); font-size: 1.1rem; font-weight: 300; line-height: 1.6;">
-            Il piano <strong>Essential</strong> è dedicato alla ricerca avanzata; il piano <strong>Business</strong> sblocca l'elaborazione dei tuoi documenti e fascicoli e la redazione automatica degli atti del tuo studio.
+            Il piano <strong>Legal Integration</strong> porta Jurio dentro Microsoft Word: redazione con fonti, revisione con semaforo, riscrittura, chat con il documento e analisi dei tuoi atti, con tutta la ricerca del piano <strong>Essential</strong>. Il piano <strong>Business</strong> aggiunge l'archivio dello studio, l'agente legale e la redazione sui fascicoli.
           </p>
 
           <!-- Pill esplicativa MCP -->
@@ -440,8 +469,8 @@
     <!-- Griglia Schede Limiti -->
     <div style="display: grid; grid-template-columns: 1fr; gap: 1.5rem; max-width: 1100px; margin: 0 auto;">
       <style>
-        @media (min-width: 900px) {
-          .limits-grid { grid-template-columns: repeat(3, 1fr) !important; }
+        @media (min-width: 820px) {
+          .limits-grid { grid-template-columns: repeat(2, 1fr) !important; }
         }
         .usage-card {
           background: var(--color-bg);
@@ -670,6 +699,18 @@
               <span class="usage-badge">20 / giorno</span>
             </li>
           </ul>
+
+          <!-- SEZIONE ADD-IN WORD -->
+          <div class="usage-section-title">Add-in Microsoft Word</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Strumenti AI in Word
+                <span class="usage-sublabel">Redazione, revisione, riscrittura, chat</span>
+              </div>
+              <span class="usage-badge">10 / mese</span>
+            </li>
+          </ul>
         </div>
 
         <!-- ESSENTIAL -->
@@ -752,10 +793,133 @@
               <span class="usage-badge disabled">Non inclusa</span>
             </li>
           </ul>
+
+          <!-- SEZIONE ADD-IN WORD -->
+          <div class="usage-section-title">Add-in Microsoft Word</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Strumenti AI in Word
+                <span class="usage-sublabel">Redazione, revisione, riscrittura, chat</span>
+              </div>
+              <span class="usage-badge">10 / mese</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- WORD (PIANO DI PUNTA) -->
+        <div class="usage-card highlight">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
+            <h3 style="font-family: var(--font-serif); font-size: 1.5rem; color: var(--color-text); margin: 0;">Legal Integration</h3>
+            <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: #fff; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Consigliato</span>
+          </div>
+          <p style="font-size: 0.85rem; color: var(--color-muted); font-weight: 300; margin-bottom: 0.5rem;">
+            Tutto Essential, più l'add-in per Microsoft Word senza tetto mensile e l'analisi dei tuoi documenti.
+          </p>
+
+          <!-- SEZIONE SERVIZI DI RICERCA -->
+          <div class="usage-section-title">Servizi di Ricerca (Inclusi via MCP)</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Ricerca Giurisprudenziale
+                <span class="usage-sublabel">
+                  Cassazione, Merito, Costituzionale
+                  <span class="info-icon">i<span class="tooltip">Interrogazione semantica dalla piattaforma, da Word o via MCP su Claude Desktop, Cursor e client esterni.</span></span>
+                </span>
+              </div>
+              <span class="usage-badge">100 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Estrazione Testo Ufficiale
+                <span class="usage-sublabel">
+                  Download sentenze integrate
+                  <span class="info-icon">i<span class="tooltip">Estrazione completa del testo ufficiale delle sentenze, anche per analisi esterne tramite MCP.</span></span>
+                </span>
+              </div>
+              <span class="usage-badge">100 / giorno</span>
+            </li>
+          </ul>
+
+          <!-- SEZIONE ADD-IN WORD -->
+          <div class="usage-section-title">Add-in Microsoft Word (nessun tetto mensile)</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Redazione e Riscrittura
+                <span class="usage-sublabel">
+                  Con fonti, fascicoli e tuoi documenti
+                  <span class="info-icon">i<span class="tooltip">Redige o riscrive parti dell'atto citando giurisprudenza, fascicoli e documenti caricati.</span></span>
+                </span>
+              </div>
+              <span class="usage-badge">50 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Revisione con Semaforo
+                <span class="usage-sublabel">
+                  Playbook pubblici e personali
+                  <span class="info-icon">i<span class="tooltip">Esamina il documento secondo un playbook e segnala i punti critici con il semaforo.</span></span>
+                </span>
+              </div>
+              <span class="usage-badge">50 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Chat con il Documento
+                <span class="usage-sublabel">Domande sul testo aperto in Word</span>
+              </div>
+              <span class="usage-badge">50 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Ricerca in Word
+                <span class="usage-sublabel">Giurisprudenza senza uscire dal documento</span>
+              </div>
+              <span class="usage-badge">50 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Dettatura
+                <span class="usage-sublabel">Voce in testo nel documento</span>
+              </div>
+              <span class="usage-badge">120 / giorno</span>
+            </li>
+          </ul>
+
+          <!-- SEZIONE ELABORAZIONE E SINTESI AI -->
+          <div class="usage-section-title">Elaborazione e Sintesi AI</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Analisi Documentale
+                <span class="usage-sublabel">
+                  Documenti caricati dall'utente
+                  <span class="info-icon">i<span class="tooltip">Comprensione profonda ed elaborazione dei tuoi atti e documenti, utilizzabili anche come fonte in Word.</span></span>
+                </span>
+              </div>
+              <span class="usage-badge">20 / giorno</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Agente Legale AI
+                <span class="usage-sublabel">Interazione con fonti verificate</span>
+              </div>
+              <span class="usage-badge disabled">Non incluso</span>
+            </li>
+            <li class="usage-item">
+              <div class="usage-label">
+                Archivio &amp; Ricerca Web
+                <span class="usage-sublabel">Moduli del piano Business</span>
+              </div>
+              <span class="usage-badge disabled">Non inclusi</span>
+            </li>
+          </ul>
         </div>
 
         <!-- BUSINESS -->
-        <div class="usage-card highlight">
+        <div class="usage-card">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
             <h3 style="font-family: var(--font-serif); font-size: 1.5rem; color: var(--color-text); margin: 0;">Business</h3>
             <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: #fff; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Completo</span>
@@ -853,6 +1017,18 @@
               <span class="usage-badge">200 / giorno</span>
             </li>
           </ul>
+
+          <!-- SEZIONE ADD-IN WORD -->
+          <div class="usage-section-title">Add-in Microsoft Word</div>
+          <ul class="usage-list">
+            <li class="usage-item">
+              <div class="usage-label">
+                Strumenti AI in Word
+                <span class="usage-sublabel">Redazione, revisione, riscrittura, chat</span>
+              </div>
+              <span class="usage-badge">50 / giorno</span>
+            </li>
+          </ul>
         </div>
 
       </div>
@@ -861,7 +1037,7 @@
     <!-- Nota a piè di sezione -->
     <div style="margin-top: 2.5rem; text-align: center;">
       <p style="font-size: 0.8rem; color: var(--color-muted); font-weight: 300; max-width: 650px; margin: 0 auto; line-height: 1.5;">
-        * Tutti i servizi compresi nella sezione <strong>Servizi di Ricerca</strong> sono già pronti e integrabili tramite il protocollo <strong>MCP</strong> nel piano Essential e superiori. Le frequenze di invio al minuto garantiscono tempi di risposta immediati per la continuità operativa dello studio.
+        * Tutti i servizi compresi nella sezione <strong>Servizi di Ricerca</strong> sono già pronti e integrabili tramite il protocollo <strong>MCP</strong> nel piano Essential e superiori. I limiti degli strumenti AI in Word valgono per ciascuno strumento; nei piani <strong>Legal Integration</strong> e <strong>Business</strong> non c'è alcun tetto mensile. Le frequenze di invio al minuto garantiscono tempi di risposta immediati per la continuità operativa dello studio.
       </p>
     </div>
 
@@ -884,10 +1060,11 @@
         {
           id: "personale_m", name: "Essential", price: 6.1, initial_price: 12.2,
           cta: "Registrati", highlighted: false, durationDays: 30,
+          tagline: "La ricerca giurisprudenziale avanzata, anche nei tuoi client AI.",
           features: [
             { name: "Accesso Illimitato alla Giurisprudenza", description: "Tutte le principali decisioni delle Corti Supreme italiane.", included: true },
             { name: "Ricerca Giuridica Intelligente", description: "Cerca per concetto e significato, non solo per parole chiave.", included: true },
-            { name: "Add-in per Microsoft Word", description: "Usa ricerca e AI direttamente in Word mentre scrivi.", included: false },
+            { name: "Add-in per Microsoft Word (base)", description: "Gli strumenti AI in Word, con 10 richieste al mese.", included: true },
             { name: "Integrazione con Client AI tramite MCP", description: "Scambio dati bidirezionale e sicuro con i canvas.", included: true },
             { name: "Confronto tra Atti e Giurisprudenza", description: "Confronta memorie e atti del tuo studio con la giurisprudenza.", included: false },
             { name: "Ricerca Unificata su Tutte le Fonti", description: "Cerca contemporaneamente in giurisprudenza e archivio.", included: false },
@@ -896,10 +1073,24 @@
           ]
         },
         {
-          id: "business_m", name: "Business", price: 24.4, initial_price: 48.8,
-          cta: "Registrati", highlighted: true, durationDays: 30,
+          id: "word_m", name: "Legal Integration", price: 12, initial_price: 24,
+          cta: "Registrati", highlighted: true, badge: "Consigliato", durationDays: 30,
+          tagline: "L'AI giuridica dentro Microsoft Word, mentre scrivi.",
           features: [
-            { name: "Tutte le funzioni Essential", description: "Include tutto ciò che è presente nel piano base.", included: true },
+            { name: "Tutte le funzioni Essential", description: "Giurisprudenza, ricerca intelligente e integrazione MCP.", included: true },
+            { name: "Add-in per Microsoft Word completo", description: "Redazione con fonti, revisione con semaforo, riscrittura e chat con il documento, senza tetto mensile.", included: true },
+            { name: "Analisi dei Tuoi Documenti", description: "Carica atti e pareri: l'AI li analizza e li usa come fonte in Word.", included: true },
+            { name: "Dettatura in Word", description: "Detta il testo direttamente nel documento.", included: true },
+            { name: "Archivio Privato dello Studio", description: "Organizza documenti in un archivio cloud riservato.", included: false },
+            { name: "AI per Fascicoli e Redazione", description: "L'AI analizza i tuoi fascicoli e suggerisce contenuti.", included: false }
+          ]
+        },
+        {
+          id: "business_m", name: "Business", price: 24.4, initial_price: 48.8,
+          cta: "Registrati", highlighted: false, durationDays: 30,
+          tagline: "Tutto lo studio in un unico ambiente: archivio, fascicoli e agente legale.",
+          features: [
+            { name: "Tutte le funzioni Legal Integration", description: "Include tutto ciò che è presente nel piano Legal Integration.", included: true },
             { name: "Confronto tra Atti e Giurisprudenza", description: "Confronta memorie e atti del tuo studio con la giurisprudenza.", included: true },
             { name: "Ricerca Unificata su Tutte le Fonti", description: "Cerca contemporaneamente in giurisprudenza e archivio.", included: true },
             { name: "Archivio Privato dello Studio", description: "Organizza documenti in un archivio cloud riservato.", included: true },
@@ -912,10 +1103,11 @@
         {
           id: "personale", name: "Essential", price: 61, initial_price: 146.4,
           cta: "Registrati", highlighted: false, durationDays: 365,
+          tagline: "La ricerca giurisprudenziale avanzata, anche nei tuoi client AI.",
           features: [
             { name: "Accesso Illimitato alla Giurisprudenza", description: "Tutte le principali decisioni delle Corti Supreme italiane.", included: true },
             { name: "Ricerca Giuridica Intelligente", description: "Cerca per concetto e significato, non solo per parole chiave.", included: true },
-            { name: "Add-in per Microsoft Word", description: "Usa ricerca e AI direttamente in Word mentre scrivi.", included: false },
+            { name: "Add-in per Microsoft Word (base)", description: "Gli strumenti AI in Word, con 10 richieste al mese.", included: true },
             { name: "Integrazione con Client AI tramite MCP", description: "Scambio dati bidirezionale e sicuro con i canvas.", included: true },
             { name: "Confronto tra Atti e Giurisprudenza", description: "Confronta memorie e atti del tuo studio con la giurisprudenza.", included: false },
             { name: "Ricerca Unificata su Tutte le Fonti", description: "Cerca contemporaneamente in giurisprudenza e archivio.", included: false },
@@ -924,10 +1116,24 @@
           ]
         },
         {
-          id: "business", name: "Business", price: 244, initial_price: 585.6,
-          cta: "Registrati", highlighted: true, durationDays: 365,
+          id: "word", name: "Legal Integration", price: 120, initial_price: 240,
+          cta: "Registrati", highlighted: true, badge: "Consigliato", durationDays: 365,
+          tagline: "L'AI giuridica dentro Microsoft Word, mentre scrivi.",
           features: [
-            { name: "Tutte le funzioni Essential", description: "Include tutto ciò che è presente nel piano base.", included: true },
+            { name: "Tutte le funzioni Essential", description: "Giurisprudenza, ricerca intelligente e integrazione MCP.", included: true },
+            { name: "Add-in per Microsoft Word completo", description: "Redazione con fonti, revisione con semaforo, riscrittura e chat con il documento, senza tetto mensile.", included: true },
+            { name: "Analisi dei Tuoi Documenti", description: "Carica atti e pareri: l'AI li analizza e li usa come fonte in Word.", included: true },
+            { name: "Dettatura in Word", description: "Detta il testo direttamente nel documento.", included: true },
+            { name: "Archivio Privato dello Studio", description: "Organizza documenti in un archivio cloud riservato.", included: false },
+            { name: "AI per Fascicoli e Redazione", description: "L'AI analizza i tuoi fascicoli e suggerisce contenuti.", included: false }
+          ]
+        },
+        {
+          id: "business", name: "Business", price: 244, initial_price: 585.6,
+          cta: "Registrati", highlighted: false, durationDays: 365,
+          tagline: "Tutto lo studio in un unico ambiente: archivio, fascicoli e agente legale.",
+          features: [
+            { name: "Tutte le funzioni Legal Integration", description: "Include tutto ciò che è presente nel piano Legal Integration.", included: true },
             { name: "Confronto tra Atti e Giurisprudenza", description: "Confronta memorie e atti del tuo studio con la giurisprudenza.", included: true },
             { name: "Ricerca Unificata su Tutte le Fonti", description: "Cerca contemporaneamente in giurisprudenza e archivio.", included: true },
             { name: "Archivio Privato dello Studio", description: "Organizza documenti in un archivio cloud riservato.", included: true },
@@ -980,7 +1186,9 @@
 
       return `
         <div class="pricing-card ${highlightClass}">
+          ${plan.badge ? `<span class="plan-badge">${plan.badge}</span>` : ''}
           <h3 style="font-family: var(--font-serif); font-size: 2rem; margin-bottom: 2rem; color: var(--color-text);">${plan.name}</h3>
+          ${plan.tagline ? `<p class="plan-tagline">${plan.tagline}</p>` : ''}
           <div class="price-section">
             <div class="price-strike-group">
               ${hasDiscount ? `

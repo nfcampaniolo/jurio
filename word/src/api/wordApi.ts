@@ -15,7 +15,7 @@ export function startWordAgentStream(body: Record<string, unknown>): Promise<Res
   return fetchWithSecurity(WORD_AGENT_URL, body);
 }
 
-export type PianoWord = "essential" | "business" | "prova" | "admin" | "nessuno";
+export type PianoWord = "essential" | "word" | "business" | "prova" | "admin" | "nessuno";
 
 export interface UsageResponse {
   piano: PianoWord;

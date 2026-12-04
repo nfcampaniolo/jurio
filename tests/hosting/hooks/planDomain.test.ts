@@ -133,6 +133,8 @@ describe("Subscription Utilities Suite", () => {
       expect(normalizeStatus("personale_m")).toBe("personale_m");
       expect(normalizeStatus("business")).toBe("business");
       expect(normalizeStatus("business_m")).toBe("business_m");
+      expect(normalizeStatus(" Word ")).toBe("word");
+      expect(normalizeStatus("word_m")).toBe("word_m");
     });
 
     test("mappa alias di scadenza o assenza a 'nessuno'", () => {
@@ -163,12 +165,15 @@ describe("Subscription Utilities Suite", () => {
 
   describe("getUpgradeTarget", () => {
     test("determina il target di upgrade secondo la gerarchia definita", () => {
-      expect(getUpgradeTarget("prova")).toBe("personale");
-      expect(getUpgradeTarget("trial")).toBe("personale");
-      expect(getUpgradeTarget("personale")).toBe("business");
-      expect(getUpgradeTarget("personale_m")).toBe("business_m");
-      expect(getUpgradeTarget("nessuno")).toBe("personale");
-      expect(getUpgradeTarget(null)).toBe("personale");
+      expect(getUpgradeTarget("prova")).toBe("word");
+      expect(getUpgradeTarget("trial")).toBe("word");
+      expect(getUpgradeTarget("personale")).toBe("word");
+      expect(getUpgradeTarget("personale_m")).toBe("word_m");
+      expect(getUpgradeTarget("word")).toBe("business");
+      expect(getUpgradeTarget("word_m")).toBe("business_m");
+      expect(getUpgradeTarget("business_m")).toBeNull();
+      expect(getUpgradeTarget("nessuno")).toBe("word");
+      expect(getUpgradeTarget(null)).toBe("word");
     });
 
     test("restituisce null per account al livello massimo (admin o business annuale)", () => {

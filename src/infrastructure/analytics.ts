@@ -59,6 +59,8 @@ export type EventParamsMap = {
       | "business_m"
       | "personale"
       | "personale_m"
+      | "word"
+      | "word_m"
       | "team3"
       | "team5"
       | "team7";
@@ -74,6 +76,8 @@ export type EventParamsMap = {
       | "business_m"
       | "personale"
       | "personale_m"
+      | "word"
+      | "word_m"
       | "team3"
       | "team5"
       | "team7";
@@ -86,6 +90,8 @@ export type EventParamsMap = {
       | "business_m"
       | "personale"
       | "personale_m"
+      | "word"
+      | "word_m"
       | "team3"
       | "team5"
       | "team7";
@@ -101,6 +107,8 @@ export type EventParamsMap = {
       | "business_m"
       | "personale"
       | "personale_m"
+      | "word"
+      | "word_m"
       | "team3"
       | "team5"
       | "team7";

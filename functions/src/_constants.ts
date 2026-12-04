@@ -42,6 +42,11 @@ function planLimits(entries: Record<string, PlanLimit>): Record<string, FeatureL
   );
 }
 
+/**
+ * Piani "word" / "word_m": tutto ciò che ha Essential (stessi limiti di "personale"), più gli
+ * strumenti AI dell'add-in Word senza tetto mensile (limiti giornalieri di Business) e l'analisi
+ * dei documenti caricati ("reasoning") con i limiti del piano di prova. Nient'altro di Business.
+ */
 const standardResearchLimits = planLimits({
   prova: [20, 100],
   admin: [20, 200],
@@ -49,6 +54,8 @@ const standardResearchLimits = planLimits({
   business_m: [20, 200],
   personale: [20, 100],
   personale_m: [20, 100],
+  word: [20, 100],
+  word_m: [20, 100],
 });
 const standardBusinessLimits = planLimits({
   prova: [20, 100],
@@ -64,12 +71,23 @@ const wordAgentLimits = planLimits({
   business_m: [20, 50],
   personale: [5, 10],
   personale_m: [5, 10],
+  word: [20, 50],
+  word_m: [20, 50],
 });
 const legalAgentLimits = planLimits({
   prova: [5, 20],
   admin: [120, 50],
   business: [20, 50],
   business_m: [20, 50],
+});
+/** Analisi dei documenti caricati: come la chat, più i piani Word con i limiti del piano di prova. */
+const reasoningLimits = planLimits({
+  prova: [5, 20],
+  admin: [120, 50],
+  business: [20, 50],
+  business_m: [20, 50],
+  word: [5, 20],
+  word_m: [5, 20],
 });
 
 export const JURIO_USAGE_LIMITS = {
@@ -89,6 +107,8 @@ export const JURIO_USAGE_LIMITS = {
     business_m: [20, 300],
     personale: [20, 300],
     personale_m: [20, 300],
+    word: [20, 300],
+    word_m: [20, 300],
   }),
   deep_analysis: planLimits({
     prova: [5, 15],
@@ -102,7 +122,7 @@ export const JURIO_USAGE_LIMITS = {
     business: [20, 200],
     business_m: [20, 200],
   }),
-  reasoning: legalAgentLimits,
+  reasoning: reasoningLimits,
   legal_agent: legalAgentLimits,
   support_public: planLimits({ global: [5, 30] }),
   prompting: planLimits({
@@ -151,6 +171,8 @@ export const JURIO_USAGE_LIMITS = {
     business_m: [10, 120],
     personale: [6, 60],
     personale_m: [6, 60],
+    word: [10, 120],
+    word_m: [10, 120],
   }),
 } satisfies Record<
   JurioFeatureType,
@@ -159,7 +181,7 @@ export const JURIO_USAGE_LIMITS = {
 
 /**
  * Richieste AI mensili dall'add-in Word, condivise tra tutti gli strumenti AI.
- * Essential (personale) e prova hanno un tetto; Business e admin no (valgono solo i limiti giornalieri).
+ * Essential (personale) e prova hanno un tetto; Business, Word e admin no (valgono solo i limiti giornalieri).
  */
 export const WORD_AI_MONTHLY_FEATURE = "word_ai";
 export const WORD_AI_MONTHLY_LIMITS: Readonly<Record<string, number | null>> = {
@@ -168,12 +190,15 @@ export const WORD_AI_MONTHLY_LIMITS: Readonly<Record<string, number | null>> = {
   prova: 10,
   business: null,
   business_m: null,
+  word: null,
+  word_m: null,
   admin: null,
 };
 
 /** Piano commerciale mostrato nell'add-in. */
-export function wordPlanTier(planId: string): "essential" | "business" | "prova" | "admin" | "nessuno" {
+export function wordPlanTier(planId: string): "essential" | "word" | "business" | "prova" | "admin" | "nessuno" {
   if (planId === "personale" || planId === "personale_m") return "essential";
+  if (planId === "word" || planId === "word_m") return "word";
   if (planId === "business" || planId === "business_m") return "business";
   if (planId === "prova" || planId === "admin") return planId;
   return "nessuno";
@@ -187,6 +212,8 @@ export const ALLOWED_PLANS = new Set([
   "personale",
   "business_m",
   "personale_m",
+  "word",
+  "word_m",
 ]);
 
 export const ALLOWED_ORIGINS = [

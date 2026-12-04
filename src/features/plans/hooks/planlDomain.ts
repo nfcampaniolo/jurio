@@ -10,6 +10,8 @@ export type StatusNormalized =
   | "trial"
   | "personale"
   | "personale_m"
+  | "word"
+  | "word_m"
   | "business"
   | "business_m"
   | "nessuno"
@@ -58,6 +60,8 @@ export function normalizeStatus(raw: unknown): StatusNormalized {
   if (s === "trial") return "trial";
   if (s === "personale") return "personale";
   if (s === "personale_m") return "personale_m";
+  if (s === "word") return "word";
+  if (s === "word_m") return "word_m";
   if (s === "business") return "business";
   if (s === "business_m") return "business_m";
 
@@ -69,13 +73,17 @@ export function isTrialStatus(status: StatusNormalized): boolean {
   return status === "prova" || status === "trial";
 }
 
-// REGOLA: prova -> personale, personale -> business, business/admin -> null
-export function getUpgradeTarget(status: StatusNormalized): "personale" | "business" | "personale_m" | "business_m" | null {
-  if (status === "admin" || status === "business") return null;
-  if (isTrialStatus(status)) return "personale";
-  if (status === "personale") return "business";
-  if (status === "personale_m") return "business_m";
-  return "personale";
+// REGOLA: prova -> personale, personale/word -> business, business/admin -> null
+/**
+ * Piano proposto con "Esegui l'Upgrade". Word è il piano di punta: lo si propone a chi è in prova,
+ * senza piano o su Essential; da Word si sale a Business.
+ */
+export function getUpgradeTarget(status: StatusNormalized): "word" | "business" | "word_m" | "business_m" | null {
+  if (status === "admin" || status === "business" || status === "business_m") return null;
+  if (status === "word") return "business";
+  if (status === "word_m") return "business_m";
+  if (status === "personale_m") return "word_m";
+  return "word";
 }
 
 export function findPlanByStatus<T extends { id: unknown; name: string }>(

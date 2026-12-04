@@ -259,6 +259,19 @@ describe("Word-agent endpoint", () => {
       expect(res.end).toHaveBeenCalledOnce();
     });
 
+    it.each(["word", "word_m"])("piano %s: strumenti AI senza tetto mensile", async (plan) => {
+      withPlan(plan);
+      mocks.quoteStream.stream.mockReturnValue(okStream({ testoQuote: "q", fonti: [] }));
+      await executeWordAgent(req({ action: "research", contesto: "x" }) as never, makeRes() as never);
+      expect(mocks.validate).toHaveBeenCalledWith("u1", "research_agent", expect.any(Object));
+      expect(mocks.consumeMonthly).not.toHaveBeenCalled();
+      expect(mocks.quoteStream.stream).toHaveBeenCalledOnce();
+
+      const res = makeRes();
+      await executeWordAgent(req({ action: "usage" }) as never, res as never);
+      expect(res.json).toHaveBeenCalledWith({ piano: "word", ai: { limiteMensile: null, usateMese: 0 } });
+    });
+
     it("research: senza domande consuma il tetto mensile e redige", async () => {
       withPlan("personale");
       mocks.quoteStream.stream.mockReturnValue(okStream({ testoQuote: "q", fonti: [] }));

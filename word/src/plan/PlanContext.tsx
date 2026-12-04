@@ -29,6 +29,7 @@ const PlanContext = createContext<PlanState>({
 
 export const PIANO_LABEL: Record<PianoWord, string> = {
   essential: "Essential",
+  word: "Legal Integration",
   business: "Business",
   prova: "Prova gratuita",
   admin: "Admin",

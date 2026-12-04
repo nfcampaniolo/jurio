@@ -190,6 +190,15 @@ describe("PlansGrid Component Suite", () => {
     expect(mockOpenPaymentForPlan).toHaveBeenCalledWith("Piano Personale Essential");
   });
 
+  test("mostra 'Consigliato' solo sul piano di punta (highlighted nel DB), non sul piano attivo", () => {
+    renderPlansGrid({ activePlan: dummyPlans[0] });
+
+    const badges = screen.getAllByText("Consigliato");
+    expect(badges).toHaveLength(1);
+    const businessCard = screen.getByRole("heading", { name: "Piano Business Avanzato", level: 3 }).closest("div") as HTMLElement;
+    expect(within(businessCard).getByText("Consigliato")).toBeInTheDocument();
+  });
+
   test("supporta shouldReduceMotion abilitato senza errori di rendering", () => {
     renderPlansGrid({ shouldReduceMotion: true });
 

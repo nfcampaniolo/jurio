@@ -3,7 +3,7 @@ import { collection, getDocs, query } from "firebase/firestore";
 import { getDb } from "@/infrastructure/db";
 import { type PlanName } from "@/interfaces/interfaces";
 
-export type PlanDocId = "personale" | "team" | "business" ;
+export type PlanDocId = "personale" | "word" | "team" | "business";
 
 export type PlanFromDb = {
   name: PlanName;
@@ -132,7 +132,7 @@ const PRELOADED_PLANS: PlanUI[] = [
   },
 ];
 
-const ORDER: Record<PlanDocId, number> = { personale: 0, team: 1, business: 2 };
+const ORDER: Record<PlanDocId, number> = { personale: 0, word: 1, team: 2, business: 3 };
 
 export function formatPriceEUR(value: number): string {
   return new Intl.NumberFormat("it-IT", {

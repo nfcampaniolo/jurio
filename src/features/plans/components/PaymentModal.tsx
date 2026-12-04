@@ -2,12 +2,17 @@ import { useMemo, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import StripeCheckout from "@/features/plans/components/StripeCheckout";
 
-type PlanId = "personale" | "business" | "personale_m" | "business_m" | "team3" | "team5" | "team7";
+type PlanId = "personale" | "business" | "word" | "personale_m" | "business_m" | "word_m" | "team3" | "team5" | "team7";
+
+const PLAN_IDS: readonly PlanId[] = ["personale", "business", "word", "personale_m", "business_m", "word_m", "team3", "team5", "team7"];
+const isPlanId = (v: unknown): v is PlanId => typeof v === "string" && (PLAN_IDS as readonly string[]).includes(v);
 
 type Props = {
   open: boolean;
   onClose: () => void;
   planName: string;
+  /** Id del documento del piano: se valido ha la precedenza sul nome (che resta per i piani team). */
+  planId?: string;
   basePrice?: number | string;
   initialPrice?: number | string;
   activeCoupon?: { code: string; percentage: number } | null;
@@ -19,6 +24,11 @@ function toPlanId(planName: string): PlanId {
     case "business annuale": return "business";
     case "essential mensile": return "personale_m";
     case "business mensile": return "business_m";
+    case "word annuale": return "word";
+    case "word mensile": return "word_m";
+    case "legal integration":
+    case "legal integration annuale": return "word";
+    case "legal integration mensile": return "word_m";
     case "team 3": return "team3";
     case "team 5": return "team5";
     case "team 7": return "team7";
@@ -65,12 +75,16 @@ export default function PaymentModal({
   open, 
   onClose, 
   planName, 
+  planId: planIdProp,
   basePrice, 
   initialPrice, 
   activeCoupon 
 }: Props) {
   const title = useMemo(() => `Pagamento – Piano ${planName}`, [planName]);
-  const planId = useMemo(() => toPlanId(planName), [planName]);
+  const planId = useMemo(
+    () => (isPlanId(planIdProp) ? planIdProp : toPlanId(planName)),
+    [planIdProp, planName]
+  );
   const pricing = useMemo(() => getModalPricing(basePrice, initialPrice, activeCoupon), [basePrice, initialPrice, activeCoupon]);
 
   // Chiusura tramite ESC

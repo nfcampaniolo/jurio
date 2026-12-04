@@ -3,7 +3,7 @@ import { trackEvent } from "@/infrastructure/analytics";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { getStripe} from "@/config/env";
 export type StripeCurrency = "EUR" | "USD" | "GBP";
-export type PlanId = "personale" | "business" | "personale_m" | "business_m" | "team3" | "team5" | "team7";
+export type PlanId = "personale" | "business" | "word" | "personale_m" | "business_m" | "word_m" | "team3" | "team5" | "team7";
 
 export type StripeCheckoutProps = {
   planId: PlanId;

@@ -20,13 +20,13 @@ export function getWebhookSecret(): string {
   return whsec;
 }
 
-export function normalizePlanId(id: unknown):
-  | "personale" | "business" | "personale_m" | "business_m"
-  | null {
+const PURCHASABLE_PLANS = ["personale", "business", "word", "personale_m", "business_m", "word_m"] as const;
+export type PurchasablePlanId = (typeof PURCHASABLE_PLANS)[number];
+
+export function normalizePlanId(id: unknown): PurchasablePlanId | null {
   if (typeof id !== "string") return null;
   const v = id.toLowerCase().trim();
-  if (v === "personale" || v === "business" || v === "personale_m" || v === "business_m") return v;
-  return null;
+  return (PURCHASABLE_PLANS as readonly string[]).includes(v) ? (v as PurchasablePlanId) : null;
 }
 
 export async function processSubscriptionInTx(

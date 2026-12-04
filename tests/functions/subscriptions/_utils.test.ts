@@ -92,6 +92,9 @@ describe("subscription utility functions", () => {
     // Assert
     expect(normalized).toBe("business_m");
     expect(invalid).toBeNull();
+    expect(normalizePlanId(" Word ")).toBe("word");
+    expect(normalizePlanId("word_m")).toBe("word_m");
+    expect(normalizePlanId("word_y")).toBeNull();
   });
 
   it("writes coupon redemption details and reports when a coupon exists", async () => {

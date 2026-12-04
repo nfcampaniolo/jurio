@@ -170,6 +170,14 @@ describe("Workspace", () => {
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
 
+  it("Word: piano con il suo nome e richieste AI incluse, nessun contatore", async () => {
+    mocks.fetchWithSecurity.mockResolvedValue(usage("word", null, 25));
+    render(<Workspace user={user} />);
+    expect(await screen.findByText("Piano Legal Integration")).toBeInTheDocument();
+    expect(screen.getByText("Richieste AI incluse")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
   it("apre uno strumento con titolo, etichetta AI e descrizione, e torna alla home", async () => {
     mocks.fetchWithSecurity.mockResolvedValue(usage("essential", 10, 0));
     render(<Workspace user={user} />);
