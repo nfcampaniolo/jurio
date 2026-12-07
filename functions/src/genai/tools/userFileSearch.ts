@@ -68,6 +68,76 @@ async function readLeadingChunks(docIds: string[], userId: string) {
   return { results, notices };
 }
 
+const ORDERED_READ_BATCH = 10;
+const ORDERED_READ_MAX_DOCS = 5;
+const ORDERED_READ_MAX_CHUNKS = 100;
+
+export interface OrderedDocumentRead {
+  /** Testo dei documenti nell'ordine dei chunk, con intestazione per file. */
+  text: string;
+  /** Un risultato per chunk letto, nello stesso formato di userFileSearch (per le fonti). */
+  chunks: ReturnType<typeof toChunkResult>[];
+  /** Vero se il limite di caratteri o di chunk ha escluso una parte dei documenti. */
+  truncated: boolean;
+}
+
+/**
+ * Legge i documenti allegati per intero, nell'ordine dei chunk (`${parentId}_chunk_${i}`), fino a `maxChars`.
+ * Serve alla revisione di un atto: la ricerca semantica restituisce solo i passaggi più simili alla domanda
+ * ("dimmi se vi sono errori"), non l'atto completo da confrontare.
+ */
+export async function readAttachedDocumentsInOrder(
+  docIds: string[],
+  userId: string,
+  maxChars: number
+): Promise<OrderedDocumentRead> {
+  const sections: string[] = [];
+  const chunks: ReturnType<typeof toChunkResult>[] = [];
+  let used = 0;
+  let truncated = false;
+
+  for (const docId of docIds.slice(0, ORDERED_READ_MAX_DOCS)) {
+    if (used >= maxChars) {
+      truncated = true;
+      break;
+    }
+    const parts: string[] = [];
+    let fileName = "";
+    let ended = false;
+    for (let start = 0; start < ORDERED_READ_MAX_CHUNKS && !ended; start += ORDERED_READ_BATCH) {
+      const refs = Array.from({ length: ORDERED_READ_BATCH }, (_, i) =>
+        db.collection("document_chunks").doc(`${docId}_chunk_${start + i}`)
+      );
+      const snaps = await db.getAll(...refs);
+      for (const snap of snaps) {
+        const data = snap.data();
+        if (!snap.exists || !data || !canAccess(data, userId)) {
+          ended = true;
+          break;
+        }
+        const text = typeof data.text === "string" ? data.text : "";
+        const room = maxChars - used;
+        if (text.length > room) {
+          if (room > 0) parts.push(text.slice(0, room));
+          used = maxChars;
+          truncated = true;
+          ended = true;
+          break;
+        }
+        parts.push(text);
+        used += text.length;
+        fileName = fileName || data.nome_file || data.titolo || "Documento utente";
+        chunks.push(toChunkResult(snap.id, data, 0));
+      }
+    }
+    if (!ended) truncated = true; // raggiunto ORDERED_READ_MAX_CHUNKS con altri chunk possibili
+    if (parts.length > 0) sections.push(`=== DOCUMENTO: ${fileName || "Documento utente"} ===\n${parts.join("\n")}`);
+  }
+  if (docIds.length > ORDERED_READ_MAX_DOCS) truncated = true;
+
+  return { text: sections.join("\n\n"), chunks, truncated };
+}
+
 export const userFileSearch = ai.defineTool(
   {
     name: "userFileSearch",

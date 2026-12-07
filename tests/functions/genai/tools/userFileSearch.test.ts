@@ -14,7 +14,7 @@ vi.mock("@functions/genai/tools/_helper", () => ({
   createResearchEmbedding: mocks.embed, safeIncrementRagCounter: mocks.increment,
 }));
 
-import { userFileSearch } from "@functions/genai/tools/userFileSearch";
+import { readAttachedDocumentsInOrder, userFileSearch } from "@functions/genai/tools/userFileSearch";
 
 describe("userFileSearch tool", () => {
   beforeEach(() => {
@@ -159,5 +159,46 @@ describe("userFileSearch tool", () => {
     const result = (await handler({ query: "canone" }, { context: { userId: "u1" } })) as { id: string }[];
     expect(result.map((r) => r.id)).toEqual(["c1"]);
     expect(console.error).toHaveBeenCalledWith("USER_FILE_SEARCH_QUERY_FAILED", { errorType: "Error" });
+  });
+});
+
+describe("readAttachedDocumentsInOrder (document review)", () => {
+  const chunkSnap = (id: string, data: Record<string, unknown> | null) =>
+    ({ id, exists: data !== null, data: () => data ?? undefined });
+  const batch = (start: number, count: number, text: (i: number) => string, user = "u1") =>
+    Array.from({ length: 10 }, (_, k) => {
+      const i = start + k;
+      return chunkSnap(`file_chunk_${i}`, i < count ? { parentId: "file", text: text(i), index: i, user, nome_file: "atto.pdf" } : null);
+    });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.db.collection.mockReturnValue({ doc: vi.fn((id: string) => ({ id })) });
+  });
+
+  it("reads every chunk in order until the first missing one", async () => {
+    // Testi sintetici.
+    mocks.db.getAll
+      .mockResolvedValueOnce(batch(0, 12, (i) => `parte ${i}`))
+      .mockResolvedValueOnce(batch(10, 12, (i) => `parte ${i}`));
+    const read = await readAttachedDocumentsInOrder(["file"], "u1", 60000);
+    expect(read.truncated).toBe(false);
+    expect(read.chunks).toHaveLength(12);
+    expect(read.text.startsWith("=== DOCUMENTO: atto.pdf ===\nparte 0\nparte 1\n")).toBe(true);
+    expect(read.text.endsWith("parte 11")).toBe(true);
+  });
+
+  it("stops at the character limit and marks the text as truncated", async () => {
+    mocks.db.getAll.mockResolvedValueOnce(batch(0, 10, () => "x".repeat(40)));
+    const read = await readAttachedDocumentsInOrder(["file"], "u1", 100);
+    expect(read.truncated).toBe(true);
+    expect(read.text.replace(/^=== .* ===\n/, "").replace(/\n/g, "")).toHaveLength(100);
+  });
+
+  it("does not read chunks the user cannot access", async () => {
+    mocks.db.getAll.mockResolvedValueOnce(batch(0, 3, () => "riservato", "other"));
+    const read = await readAttachedDocumentsInOrder(["file"], "u1", 60000);
+    expect(read.text).toBe("");
+    expect(read.chunks).toHaveLength(0);
   });
 });

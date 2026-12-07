@@ -183,7 +183,18 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-const normalizeKey = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+/** Apostrofi tipografici e di battitura: "D’Ambrosio" e "D'Ambrosio" sono lo stesso nome. */
+const APOSTROPHES = /[’‘ʼ`´]/g;
+const normalizeKey = (value: string) =>
+  value.trim().replace(/\s+/g, " ").replace(APOSTROPHES, "'").toLowerCase();
+
+/**
+ * Identità di un nome di persona: stesse parole a prescindere da ordine, maiuscole e apostrofi.
+ * "Chiavazzo Sonia" e "Sonia Chiavazzo" ricevono così lo stesso segnaposto e il modello non le
+ * scambia per due persone. Due persone diverse con le stesse parole invertite (es. "Marco Paolo" e
+ * "Paolo Marco") verrebbero unificate: caso raro, accettato per evitare false discordanze.
+ */
+const nameIdentityKey = (value: string) => normalizeKey(value).split(" ").sort().join(" ");
 
 /** Vero se il valore di un campo "nome" sembra davvero un nome (e non "attore", "sì", una frase…). */
 function looksLikeName(value: string): boolean {
@@ -242,6 +253,8 @@ export class PseudonymizationVault {
   private readonly valueToToken = new Map<string, string>();
   private readonly tokenToValue = new Map<string, string>();
   private readonly categoryCounts = new Map<PiiCategory, number>();
+  /** Identità del nome (parole ordinate) → segnaposto {NOME_n}: varianti di ordine dello stesso nome. */
+  private readonly nameIdentityToToken = new Map<string, string>();
   /** Regex di sostituzione compilata, ricalcolata solo quando cambiano i valori registrati. */
   private pattern?: RegExp;
   private patternSize = 0;
@@ -331,6 +344,7 @@ export class PseudonymizationVault {
   clear(): void {
     this.valueToToken.clear();
     this.tokenToValue.clear();
+    this.nameIdentityToToken.clear();
     this.categoryCounts.clear();
     this.pattern = undefined;
     this.patternSize = 0;
@@ -341,11 +355,21 @@ export class PseudonymizationVault {
     const existing = this.valueToToken.get(key);
     if (existing) return existing;
 
+    // Stesso nome con le parole in altro ordine ("Senatore Matteo" / "Matteo Senatore"): stesso segnaposto.
+    // Al ripristino il segnaposto torna alla prima forma incontrata.
+    const identity = category === "NOME" && key.includes(" ") ? nameIdentityKey(value) : null;
+    const sameName = identity ? this.nameIdentityToToken.get(identity) : undefined;
+    if (sameName) {
+      this.valueToToken.set(key, sameName);
+      return sameName;
+    }
+
     const next = (this.categoryCounts.get(category) ?? 0) + 1;
     this.categoryCounts.set(category, next);
     const token = `{${category}_${next}}`;
     this.valueToToken.set(key, token);
     this.tokenToValue.set(token, value);
+    if (identity) this.nameIdentityToToken.set(identity, token);
 
     if (category === "NOME") {
       for (const alias of surnameAliases(value)) {
@@ -497,7 +521,7 @@ export class PseudonymizationVault {
 
     if (!this.pattern || this.patternSize !== this.valueToToken.size) {
       const keys = Array.from(this.valueToToken.keys()).sort((left, right) => right.length - left.length);
-      const alternatives = keys.map((key) => escapeRegExp(key).replace(/ /g, "\\s+"));
+      const alternatives = keys.map((key) => escapeRegExp(key).replace(/ /g, "\\s+").replace(/'/g, "['’‘ʼ`´]"));
       this.pattern = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
       this.patternSize = this.valueToToken.size;
     }

@@ -138,6 +138,8 @@ export function prepareContextAndMessages(input: {
   userId: string;
   fascicoloId?: string | null;
   metadatiFascicolo?: Record<string, unknown>;
+  /** Istante della richiesta: la stessa data del prompt serve ai controlli sulle date nel flow. */
+  now?: Date;
 }): any[] {
   const trimmedHistory = (input.history ?? []).slice(-CFG.limits.historyWindow);
   const uiFiltersString = input.filters && input.filters.length > 0
@@ -160,6 +162,7 @@ export function prepareContextAndMessages(input: {
     alreadySeenIds,
     fascicoloId: input.fascicoloId,
     metadatiFascicolo: input.metadatiFascicolo,
+    now: input.now,
   });
 
   const chatContext = trimmedHistory.map((msg) => ({

@@ -5,17 +5,19 @@ const mocks = vi.hoisted(() => ({
   file: vi.fn(),
   database: vi.fn(),
   web: vi.fn(),
+  readDocs: vi.fn(),
   tools: [] as Array<{ name: string }>,
 }));
 vi.mock("@functions/genai/_config", () => ({
   ai: { defineFlow: (_config: unknown, handler: unknown) => handler, generate: mocks.generate },
-  CFG: { limits: { historyWindow: 6 } },
+  CFG: { limits: { historyWindow: 6 }, maxChars: { fullText: 60000 } },
 }));
 vi.mock("@functions/genai/tools/index", () => ({
   userFileSearch: mocks.file,
   internalDatabaseSearch: mocks.database,
   webSearch: mocks.web,
   dynamicTools: mocks.tools,
+  readAttachedDocumentsInOrder: mocks.readDocs,
 }));
 
 import {
@@ -323,5 +325,84 @@ describe("legal-agent flow", () => {
     expect(sendChunk).toHaveBeenCalledWith({
       error: { message: "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione." },
     });
+  });
+});
+
+describe("legal-agent flow: document review (chats 42c7 / fc56)", () => {
+  // Passaggi dell'atto citati testualmente nelle risposte reali; il resto dell'atto non è nei report.
+  const documentText = [
+    "=== DOCUMENTO: Pignoramento Immobiliare d'ambrosio chiavazzo.pdf ===",
+    "Per il sig. Alfonso D’Ambrosio, rapp.to e difeso per procura in calce al presente atto, dall'avv. Senatore Matteo.",
+    "1. Il Sig. Alfonso D'Ambrosio è creditore nei confronti della Sig.ra Sonia Chiavazzo; cambiali scadute il 31.07.2026.",
+    "beni di proprietà della sig. ra Chiavazzo Sonia siti nel Comune di Cava de' Tirreni (SA):",
+    "1) immobile nel Comune di Angri (SA);",
+    "Avv. Matteo Senatore",
+  ].join("\n");
+  const chunk = { id: "doc-1_chunk_0", documentId: "doc-1", fileName: "Pignoramento Immobiliare d'ambrosio chiavazzo.pdf", paragraphText: "…", _type: "document_chunk", _distance: 0 };
+  const rilievi = [
+    { livello: "errore", titolo: "Difensore", descrizione: "Nome invertito.", citazioneA: "dall'avv. Senatore Matteo", citazioneB: "Avv. Matteo Senatore", conseguenza: "Difetto di ius postulandi." },
+    { livello: "errore", titolo: "Ubicazione", descrizione: "Comuni diversi.", citazioneA: "siti nel Comune di Cava de' Tirreni (SA)", citazioneB: "Comune di Angri (SA)" },
+    { livello: "errore", titolo: "Date", descrizione: "Cambiali scadute il 31.07.2026: date future." },
+  ];
+  const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<{ risposta: string; fonti: unknown[]; incompleta: boolean }>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.generate.mockReset();
+    mocks.tools.length = 0;
+    mocks.tools.push({ name: "userFileSearch" }, { name: "internalDatabaseSearch" });
+  });
+
+  it("reads the whole document, asks for structured findings and renders only verified errors", async () => {
+    mocks.readDocs.mockResolvedValueOnce({ text: documentText, chunks: [chunk], truncated: false });
+    mocks.generate.mockResolvedValueOnce({ output: { rilievi }, text: "", finishReason: "stop", messages: [] });
+
+    const result = await handler({
+      prompt: "analizza il documento e dimmi se vi sono errori", userId: "u1", docs: ["doc-1"],
+    }, { sendChunk: vi.fn() });
+
+    expect(mocks.readDocs).toHaveBeenCalledWith(["doc-1"], "u1", 60000);
+    expect(mocks.file).not.toHaveBeenCalled();
+    expect(mocks.generate).toHaveBeenCalledOnce();
+    const call = mocks.generate.mock.calls[0][0];
+    expect(call.tools).toBeUndefined();
+    expect(call.output.schema).toBeDefined();
+    expect(call.config.thinkingConfig).toEqual({ thinkingLevel: "MEDIUM" });
+    const allText = JSON.stringify(call.messages);
+    expect(allText).toContain("Data odierna:");
+    expect(allText).toContain("[REVISIONE DELL'ATTO]");
+    expect(allText).not.toContain("internalDatabaseSearch' passandogli");
+
+    expect(result.risposta).toContain("### Errori certi\n1. **Ubicazione**");
+    expect(result.risposta).toContain("«Comune di Angri (SA)»");
+    expect(result.risposta).not.toMatch(/ius postulandi|date future/i);
+    expect(result.incompleta).toBe(false);
+    expect(result.fonti).toHaveLength(1);
+  });
+
+  it("retries once with LOW thinking when the findings cannot be parsed, then reports the explicit error", async () => {
+    mocks.readDocs.mockResolvedValueOnce({ text: documentText, chunks: [chunk], truncated: false });
+    mocks.generate
+      .mockResolvedValueOnce({ text: "{\"rilievi\": [", finishReason: "length", messages: [] })
+      .mockResolvedValueOnce({ text: "", finishReason: "stop", messages: [] });
+
+    await expect(handler({
+      prompt: "analizza l'atto allegato e dimmi se vi sono errori", userId: "u1", docs: ["doc-1"],
+    }, { sendChunk: vi.fn() })).rejects.toThrow(EMPTY_GENERATION_MESSAGE);
+    expect(mocks.generate.mock.calls[1][0].config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+  });
+
+  it("falls back to the ordinary path when the document has no readable chunks yet", async () => {
+    mocks.readDocs.mockResolvedValueOnce({ text: "", chunks: [], truncated: false });
+    mocks.file.mockResolvedValueOnce([{ message: "Il documento allegato: il documento è ancora in fase di elaborazione. Riprova tra qualche istante." }]);
+    mocks.generate.mockResolvedValueOnce({ text: "Il documento è ancora in elaborazione.", finishReason: "stop", messages: [] });
+
+    const result = await handler({
+      prompt: "analizza il documento e dimmi se vi sono errori", userId: "u1", docs: ["doc-1"],
+    }, { sendChunk: vi.fn() });
+
+    expect(mocks.file).toHaveBeenCalledOnce();
+    expect(mocks.generate.mock.calls[0][0].output).toBeUndefined();
+    expect(result.risposta).toBe("Il documento è ancora in elaborazione.");
   });
 });

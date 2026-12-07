@@ -354,3 +354,38 @@ describe("PseudonymizationVault — regressione su testi realistici", () => {
     });
   });
 });
+
+describe("name variants of the same person (chats 42c7 / fc56)", () => {
+  // Nomi reali dell'atto delle chat 42c7 e fc56; frasi di contorno sintetiche.
+  const text =
+    "Creditore: Alfonso D’Ambrosio. Il Sig. Alfonso D'Ambrosio è creditore. " +
+    "Debitrice: Sonia Chiavazzo. Beni di proprietà della sig.ra Chiavazzo Sonia. " +
+    "Rapp.to e difeso dall'avv. Senatore Matteo. Firmato: Avv. Matteo Senatore.";
+
+  it("gives one placeholder per person regardless of apostrophe style and word order", () => {
+    const vault = new PseudonymizationVault();
+    const masked = vault.pseudonymize(text);
+    const tokens = masked.match(/\{NOME_\d+\}/g) ?? [];
+
+    // Fallimento: sei segnaposto distinti per tre persone (comportamento precedente).
+    expect(tokens).toHaveLength(6);
+    expect(new Set(tokens).size).toBe(3);
+    expect(masked).not.toMatch(/Ambrosio|Chiavazzo|Senatore/);
+  });
+
+  it("restores each placeholder to one of the forms present in the document", () => {
+    const vault = new PseudonymizationVault();
+    const restored = vault.restore(vault.pseudonymize(text));
+    expect(restored).not.toMatch(/\{NOME_\d+\}/);
+    expect(restored).toMatch(/Alfonso D[’']Ambrosio/);
+    expect(restored).toMatch(/Sonia Chiavazzo|Chiavazzo Sonia/);
+    expect(restored).toMatch(/Senatore Matteo|Matteo Senatore/);
+  });
+
+  it("keeps different people apart", () => {
+    // Nomi sintetici.
+    const vault = new PseudonymizationVault();
+    const masked = vault.pseudonymize("Creditore: Mario Rossi. Debitore: Luigi Verdi.");
+    expect(new Set(masked.match(/\{NOME_\d+\}/g)).size).toBe(2);
+  });
+});

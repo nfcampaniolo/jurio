@@ -1,10 +1,18 @@
 import { z } from 'genkit';
-import { ai } from "../_config";
+import { ai, CFG } from "../_config";
 import { buildWebSearchQuery, classifyWebSearchOutput, detectWebSearchRequest, type WebSearchOutcome } from "./_helper";
-import { getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
+import { DRAFTING_MAX_OUTPUT_TOKENS, getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
 import { FlowChunkPayload, ToolContext } from "./_schema";
-import { userFileSearch, internalDatabaseSearch, webSearch, dynamicTools } from "../tools/index";
+import { userFileSearch, internalDatabaseSearch, webSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
 import { logSafeError } from "../../_logging";
+import { getActivePseudonymizationVault } from "../../privacy/pseudonymization";
+import {
+  buildReviewInstruction, checkReviewFindings, detectDocumentReviewRequest, parseReviewOutput, renderReview,
+  ReviewOutputSchema, type ReviewOutput,
+} from "./_review";
+
+/** Revisione di un atto: modello pieno, ragionamento MEDIUM (con HIGH il ragionamento esauriva il limite, task 1). */
+const REVIEW_MODEL = "vertexai/gemini-3.5-flash";
 
 interface ToolResponseContext {
   toolResponse?: {
@@ -215,6 +223,7 @@ export const legalAgentFlow = ai.defineFlow(
     safeSend({ status: "Analisi della richiesta..." });
 
     const flowStart = Date.now();
+    const requestTime = new Date();
     const stageTimes: Record<string, number> = {};
     const markStage = (name: string, since: number) => { stageTimes[name] = Date.now() - since; };
 
@@ -229,7 +238,9 @@ export const legalAgentFlow = ai.defineFlow(
       ? generateChatTitle(prompt, true)
       : Promise.resolve(undefined);
 
-    const messages = prepareContextAndMessages({ ...input, prompt: isContinuation ? CONTINUATION_INSTRUCTION : prompt });
+    const messages = prepareContextAndMessages({
+      ...input, prompt: isContinuation ? CONTINUATION_INSTRUCTION : prompt, now: requestTime,
+    });
     appendOrchestrationRule(messages);
 
     const toolContext: ToolContext = {
@@ -249,8 +260,29 @@ export const legalAgentFlow = ai.defineFlow(
 
     let rawOutputs: any[] = []; 
 
+    // Revisione di un atto allegato: il modello legge l'atto intero, non i soli passaggi simili alla domanda.
+    const reviewRequested = !isContinuation && toolContext.docs.length > 0 && detectDocumentReviewRequest(prompt);
+    const reviewMaxChars = CFG.maxChars.fullText;
+    let reviewDocument: { text: string; truncated: boolean } | null = null;
+    if (reviewRequested) {
+      safeSend({ status: "Lettura integrale dei documenti allegati..." });
+      const readStart = Date.now();
+      try {
+        const read = await readAttachedDocumentsInOrder(toolContext.docs, input.userId, reviewMaxChars);
+        if (read.text.trim()) {
+          reviewDocument = { text: read.text, truncated: read.truncated };
+          rawOutputs = read.chunks;
+          appendRetrievalContext(messages, read.text, "Documentazione Allegata (testo integrale)");
+        }
+      } catch (e) {
+        logSafeError("LEGAL_AGENT_REVIEW_DOCUMENT_READ_FAILED", e);
+      } finally {
+        markStage("reviewReadMs", readStart);
+      }
+    }
+
     // Pre-caricamento intelligente dei documenti allegati
-    if (toolContext.docs.length > 0) {
+    if (toolContext.docs.length > 0 && !reviewDocument) {
       safeSend({ status: "Lettura dei documenti allegati..." });
       const preRetrievalStart = Date.now();
       try {
@@ -295,7 +327,7 @@ export const legalAgentFlow = ai.defineFlow(
     const orchestrationReminder = `\n\n[SISTEMA - ISTRUZIONE IMPERATIVA]: Se la richiesta prevede di cercare provvedimenti, sentenze o casi analoghi, DEVI OBBLIGATORIAMENTE USARE ORA il tool 'internalDatabaseSearch' passandogli gli argomenti chiave. È SEVERAMENTE VIETATO inventare giurisprudenza o rispondere affidandoti solo alla memoria. Usa sempre i tool.`;
     
     const lastUserMessage = messages[messages.length - 1];
-    if (!isContinuation && lastUserMessage && lastUserMessage.role === "user") {
+    if (!isContinuation && !reviewDocument && lastUserMessage && lastUserMessage.role === "user") {
       lastUserMessage.content.push({ text: orchestrationReminder });
     }
 
@@ -356,6 +388,58 @@ export const legalAgentFlow = ai.defineFlow(
           throw new EmptyGenerationError();
         }
         completion = await continueIfCut(messages, finalResponse, profile.synthesisModel, profile.synthesisMaxOutputTokens);
+      } else if (reviewDocument) {
+        currentStage = "review";
+        safeSend({ status: "Revisione dell'atto..." });
+        const reviewStart = Date.now();
+        const reviewMessages = [...messages, { role: "user" as const, content: [{ text: buildReviewInstruction(reviewDocument.truncated) }] }];
+        const runReview = (thinkingLevel: "LOW" | "MEDIUM") => generateWithQuotaRetry(() => ai.generate({
+          model: REVIEW_MODEL,
+          messages: reviewMessages,
+          output: { schema: ReviewOutputSchema },
+          config: { maxOutputTokens: DRAFTING_MAX_OUTPUT_TOKENS, thinkingConfig: { thinkingLevel } },
+        }));
+
+        finalResponse = await runReview("MEDIUM");
+        let review: ReviewOutput | null = parseReviewOutput(finalResponse);
+        if (!review) {
+          logEmptyGeneration({
+            stage: "review", attempt: 1, response: finalResponse,
+            durationMs: Date.now() - reviewStart, sourcesCount: countSources([], rawOutputs),
+          });
+          safeSend({ status: "Revisione dell'atto (nuovo tentativo)..." });
+          finalResponse = await runReview("LOW");
+          review = parseReviewOutput(finalResponse);
+          if (!review) {
+            logEmptyGeneration({
+              stage: "review", attempt: 2, response: finalResponse,
+              durationMs: Date.now() - reviewStart, sourcesCount: countSources([], rawOutputs),
+            });
+            throw new EmptyGenerationError();
+          }
+        }
+
+        // Il confronto avviene nello spazio pseudonimizzato: le varianti dello stesso nome hanno lo stesso segnaposto.
+        const vault = getActivePseudonymizationVault();
+        const check = checkReviewFindings(review.rilievi, {
+          sourceText: reviewDocument.text,
+          now: requestTime,
+          canonical: vault ? (text: string) => vault.pseudonymize(text) : undefined,
+        });
+        console.log("[legalAgentFlow] Document review", JSON.stringify({
+          proposed: review.rilievi.length,
+          errori: check.errori.length,
+          sospetti: check.sospetti.length,
+          formali: check.formali.length,
+          declassati: check.declassati,
+          scartati: check.scartati.map((item) => `${item.livello}:${item.motivo}`),
+          truncated: reviewDocument.truncated,
+          chars: reviewDocument.text.length,
+          durationMs: Date.now() - reviewStart,
+        }));
+        // Testo impaginato dal codice: arriva nel risultato finale, non in streaming.
+        completion = { text: renderReview(check, { truncated: reviewDocument.truncated, maxChars: reviewMaxChars }), reason: "stop" };
+        markStage("reviewMs", reviewStart);
       } else {
         safeSend({ status: "Districando..." });
         const turn1Start = Date.now();

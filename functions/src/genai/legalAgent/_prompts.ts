@@ -19,10 +19,27 @@ export interface LegalAgentSystemPromptParams {
   alreadySeenIds: string[];
   fascicoloId?: string | null;
   metadatiFascicolo?: Record<string, unknown>;
+  /** Istante della richiesta (per i test); di default l'ora corrente. */
+  now?: Date;
+}
+
+/** Fuso usato per la data odierna: le funzioni girano in UTC, i termini e le date degli atti sono italiani. */
+export const LEGAL_AGENT_TIME_ZONE = "Europe/Rome";
+
+/** Data odierna nel fuso italiano: "giovedì 26 novembre 2026" e "26/11/2026". */
+export function formatTodayForPrompt(now: Date = new Date()): { long: string; short: string } {
+  const long = new Intl.DateTimeFormat("it-IT", {
+    timeZone: LEGAL_AGENT_TIME_ZONE, weekday: "long", day: "numeric", month: "long", year: "numeric",
+  }).format(now);
+  const short = new Intl.DateTimeFormat("it-IT", {
+    timeZone: LEGAL_AGENT_TIME_ZONE, day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(now);
+  return { long, short };
 }
 
 export function buildLegalAgentSystemPrompt(params: LegalAgentSystemPromptParams): string {
   const { uiFiltersString, docs, alreadySeenIds, fascicoloId, metadatiFascicolo } = params;
+  const today = formatTodayForPrompt(params.now);
 
   const staticPrompt = `# IDENTITÀ E SCOPO
 Sei Jurio, assistente legale AI specializzato esclusivamente nel diritto italiano.
@@ -52,6 +69,9 @@ I filtri richiesti dall'utente vengono APPLICATI AUTOMATICAMENTE DAL SISTEMA a l
 - Quando utilizzi risultati di ricerca, cita in modo riconoscibile provvedimento, norma o documento e non attribuire ai risultati contenuti che non riportano.`;
 
   let dynamicContext = `\n\n--- \n# CONTESTO DINAMICO CORRENTE\n`;
+  dynamicContext += `- Data odierna: ${today.long} (${today.short}, fuso orario ${LEGAL_AGENT_TIME_ZONE}). ` +
+    `Una data è "futura" solo se è successiva a questa; le date fino a oggi compreso sono passate o presenti ` +
+    `e non vanno segnalate come anomalie temporali o errori di battitura.\n`;
   dynamicContext += `- Filtri UI attivi: ${uiFiltersString}\n`;
   dynamicContext += `- Documenti allegati: ${docs.length > 0 ? docs.join(", ") : "Nessuno"}\n`;
   dynamicContext += `- Pronunce già utilizzate in chat: ${alreadySeenIds.length > 0 ? alreadySeenIds.join(", ") : "Nessuna"}\n`;
