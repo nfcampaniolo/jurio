@@ -110,7 +110,8 @@ describe("legal-agent flow", () => {
       title: "Pagina di prova", link: "https://example.org/pagina", url: "https://example.org/pagina",
       content: "Contenuto sintetico", source: "example.org", _type: "web_search", sourceType: "web",
     };
-    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<any>;
+    type FlowResult = { risposta: string; fonti: Array<{ _type: string }> };
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<FlowResult>;
 
     it("runs the web search in the same turn of a follow-up, with the topic of the previous request", async () => {
       mocks.tools.push({ name: "internalDatabaseSearch" }, { name: "webSearch" });
@@ -185,7 +186,7 @@ describe("legal-agent flow", () => {
 
       expect(mocks.database).toHaveBeenCalledOnce();
       expect(mocks.web).toHaveBeenCalledOnce();
-      expect(result.fonti.map((f: { _type: string }) => f._type).sort()).toEqual(["giurisprudenza_semantica", "web_search"]);
+      expect(result.fonti.map((f) => f._type).sort()).toEqual(["giurisprudenza_semantica", "web_search"]);
     });
 
     it("does not call the web tool for an ordinary legal question", async () => {
