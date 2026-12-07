@@ -435,3 +435,53 @@ export function extractAndFormatSources(
     .sort((a: any, b: any) => b.match_percentage - a.match_percentage)
     .slice(0, CFG.limits.maxDbLimit);
 }
+
+// ─────────────────────────────────────────────
+// RICHIESTA ESPLICITA DI RICERCA WEB
+// ─────────────────────────────────────────────
+
+const WEB_TERM = String.raw`(?:web|internet|in\s+rete|on[\s-]?line|sul\s+sito|siti\s+(?:web|istituzionali|giuridici)|google)`;
+const SEARCH_CUE = String.raw`(?:cerc|ricerc|verific|trov|consult|controll|reperi|fonti|banch[ae]\s+(?:dati|giuridiche))`;
+/** Un verbo o un oggetto di ricerca seguito, nella stessa frase, da un riferimento al web. */
+const WEB_SEARCH_REQUEST = new RegExp(String.raw`\b${SEARCH_CUE}[^.?!\n]{0,80}?\b${WEB_TERM}\b`, "i");
+const WEB_FOLLOW_UP = /\b(?:sul|nel)\s+web\b|\bsu\s+internet\b|\bin\s+rete\b|\bon[\s-]?line\b/i;
+const SHORT_FOLLOW_UP_CHARS = 150;
+
+/**
+ * L'utente chiede di cercare sul web. Serve un'indicazione di ricerca ("cerca", "verifica", "fonti"...) nella
+ * stessa frase del riferimento al web, così che un tema come "diffamazione su internet" non basti;
+ * nei messaggi brevi ("ti ho detto sul web") basta il riferimento al web.
+ */
+export function detectWebSearchRequest(text: string): boolean {
+  if (/\bfonti\s+esterne\b/i.test(text)) return true;
+  if (WEB_SEARCH_REQUEST.test(text)) return true;
+  return text.trim().length <= SHORT_FOLLOW_UP_CHARS && WEB_FOLLOW_UP.test(text);
+}
+
+/** Lunghezza massima della query web (precauzione verso il servizio esterno). */
+export const WEB_QUERY_MAX_CHARS = 400;
+
+/**
+ * Query per una ricerca web chiesta dall'utente. Un follow-up breve ("cerca le fonti sul web") non dice
+ * cosa cercare: si antepone l'ultima richiesta sostanziale della cronologia.
+ */
+export function buildWebSearchQuery(prompt: string, history: Array<Record<string, unknown>> = []): string {
+  const current = prompt.trim();
+  if (current.length > SHORT_FOLLOW_UP_CHARS) return current.slice(0, WEB_QUERY_MAX_CHARS);
+  const topic = [...history].reverse().find((msg) => {
+    if (msg.role !== "user" || typeof msg.content !== "string") return false;
+    const content = msg.content.trim();
+    return content.length > SHORT_FOLLOW_UP_CHARS || !detectWebSearchRequest(content);
+  });
+  const topicText = typeof topic?.content === "string" ? topic.content.trim() : "";
+  return (topicText ? `${topicText} ${current}` : current).slice(0, WEB_QUERY_MAX_CHARS);
+}
+
+export type WebSearchOutcome = "results" | "empty" | "error";
+
+/** webSearch restituisce risultati con URL, oppure un solo elemento {message} (nessun risultato) o {error}. */
+export function classifyWebSearchOutput(output: unknown): WebSearchOutcome {
+  const items = Array.isArray(output) ? output : [];
+  if (items.some((item) => typeof item?.url === "string" || typeof item?.link === "string")) return "results";
+  return items.some((item) => typeof item?.error === "string") ? "error" : "empty";
+}

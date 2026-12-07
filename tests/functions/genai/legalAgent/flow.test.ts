@@ -18,7 +18,9 @@ vi.mock("@functions/genai/tools/index", () => ({
   dynamicTools: mocks.tools,
 }));
 
-import { CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, legalAgentFlow } from "@functions/genai/legalAgent/flow";
+import {
+  CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, legalAgentFlow, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE,
+} from "@functions/genai/legalAgent/flow";
 
 describe("legal-agent flow", () => {
   beforeEach(() => {
@@ -95,6 +97,107 @@ describe("legal-agent flow", () => {
     expect(mocks.database).not.toHaveBeenCalled();
     expect(mocks.web).not.toHaveBeenCalled();
     expect(result).toMatchObject({ risposta: "...seguito dell'atto. Con osservanza.", incompleta: false });
+  });
+
+  describe("explicit web search requests", () => {
+    // Messaggio reale (chat e294); argomento della domanda precedente sintetico.
+    const history = [
+      { role: "user", content: "Domanda sintetica di prova su un appalto privato con raggruppamento temporaneo di imprese" },
+      { role: "model", content: "Risposta precedente basata sugli archivi." },
+    ];
+    // Stessa forma dell'output reale di webSearch (link e url), con dati sintetici.
+    const webResult = {
+      title: "Pagina di prova", link: "https://example.org/pagina", url: "https://example.org/pagina",
+      content: "Contenuto sintetico", source: "example.org", _type: "web_search", sourceType: "web",
+    };
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<any>;
+
+    it("runs the web search in the same turn of a follow-up, with the topic of the previous request", async () => {
+      mocks.tools.push({ name: "internalDatabaseSearch" }, { name: "webSearch" });
+      mocks.web.mockResolvedValueOnce([webResult]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "Risposta senza strumenti", messages: [] })
+        .mockResolvedValueOnce({ text: "Sul web risulta la pagina di prova.", finishReason: "stop", messages: [] });
+
+      const result = await handler({ prompt: "Cerca le fonti sul web", userId: "u1", history }, { sendChunk: vi.fn() });
+
+      expect(mocks.generate.mock.calls[0][0].tools).toEqual([{ name: "internalDatabaseSearch" }]);
+      expect(mocks.web).toHaveBeenCalledWith(
+        { query: `${history[0].content} Cerca le fonti sul web`, focus: "all" },
+        { context: expect.objectContaining({ userId: "u1" }) },
+      );
+      expect(mocks.database).not.toHaveBeenCalled();
+      const synthesis: string = mocks.generate.mock.calls[1][0].messages.at(-1).content[0].text;
+      expect(synthesis).toContain("--- DATI REPERITI DA [webSearch] ---");
+      expect(synthesis).toContain("[RICERCA WEB RICHIESTA DALL'UTENTE]");
+      expect(synthesis).toContain("nei sistemi interni");
+      expect(result.fonti).toHaveLength(1);
+      expect(result.fonti[0]).toMatchObject({ _type: "web_search" });
+      expect(JSON.stringify(result.fonti[0])).toContain("https://example.org/pagina");
+      expect(result.risposta).toBe("Sul web risulta la pagina di prova.");
+    });
+
+    it("states explicitly that the web search returned nothing, even if the model omits it", async () => {
+      mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato trovato nelle fonti web configurate." }]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "", messages: [] })
+        .mockResolvedValueOnce({ text: "Testo che ripete la risposta precedente.", finishReason: "stop", messages: [] });
+
+      const result = await handler({ prompt: "ti ho detto sul web", userId: "u1", history }, { sendChunk: vi.fn() });
+
+      expect(mocks.generate.mock.calls[1][0].messages.at(-1).content[0].text).toContain(WEB_NO_RESULTS_NOTICE);
+      expect(result.risposta.startsWith(WEB_NO_RESULTS_NOTICE)).toBe(true);
+      expect(result.fonti).toEqual([]);
+    });
+
+    it("does not duplicate the notice when the model already wrote it", async () => {
+      mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato trovato nelle fonti web configurate." }]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "", messages: [] })
+        .mockResolvedValueOnce({ text: `${WEB_NO_RESULTS_NOTICE} Nessun'altra fonte.`, finishReason: "stop", messages: [] });
+
+      const result = await handler({ prompt: "Cerca le fonti sul web", userId: "u1", history }, { sendChunk: vi.fn() });
+
+      expect(result.risposta).toBe(`${WEB_NO_RESULTS_NOTICE} Nessun'altra fonte.`);
+    });
+
+    it("reports a failed web search with its own notice", async () => {
+      mocks.web.mockResolvedValueOnce([{ error: "Servizio di ricerca web non raggiungibile." }]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "", messages: [] })
+        .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+      const result = await handler({ prompt: "Cerca le fonti sul web", userId: "u1", history }, { sendChunk: vi.fn() });
+
+      expect(result.risposta.startsWith(WEB_ERROR_NOTICE)).toBe(true);
+    });
+
+    it("searches both the internal database and the web when the user names both", async () => {
+      mocks.database.mockResolvedValueOnce([{ id: "case-1", caseNumber: "1/2099", court: "Organo di prova", summary: "Sintesi", _type: "giurisprudenza_semantica" }]);
+      mocks.web.mockResolvedValueOnce([webResult]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "", messages: [] })
+        .mockResolvedValueOnce({ text: "Risposta con entrambe le fonti.", finishReason: "stop", messages: [] });
+
+      // Frase finale reale della chat 84ec, con una domanda sintetica.
+      const prompt = "Domanda sintetica sulla responsabilità solidale nei raggruppamenti di imprese. Cerca sia nelle banche dati a tua disposizione sia sul web.";
+      const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
+
+      expect(mocks.database).toHaveBeenCalledOnce();
+      expect(mocks.web).toHaveBeenCalledOnce();
+      expect(result.fonti.map((f: { _type: string }) => f._type).sort()).toEqual(["giurisprudenza_semantica", "web_search"]);
+    });
+
+    it("does not call the web tool for an ordinary legal question", async () => {
+      mocks.database.mockResolvedValueOnce([]);
+      mocks.generate
+        .mockResolvedValueOnce({ text: "", messages: [] })
+        .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+      await handler({ prompt: "Quali precedenti sulla diffamazione a mezzo internet?", userId: "u1" }, { sendChunk: vi.fn() });
+
+      expect(mocks.web).not.toHaveBeenCalled();
+    });
   });
 
   it("turns a blank direct response into an explicit error instead of a placeholder answer", async () => {

@@ -1,5 +1,6 @@
 import { z } from 'genkit';
 import { ai } from "../_config";
+import { buildWebSearchQuery, classifyWebSearchOutput, detectWebSearchRequest, type WebSearchOutcome } from "./_helper";
 import { getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
 import { FlowChunkPayload, ToolContext } from "./_schema";
 import { userFileSearch, internalDatabaseSearch, webSearch, dynamicTools } from "../tools/index";
@@ -115,14 +116,28 @@ function compactToolOutput(output: unknown): unknown {
   return output;
 }
 
-function buildSynthesisInstruction(toolResponses: ToolResponseContext[]): string {
+/** Frasi fisse per una ricerca web chiesta dall'utente e rimasta senza risultati. */
+export const WEB_NO_RESULTS_NOTICE = "La ricerca web non ha restituito fonti pertinenti.";
+export const WEB_ERROR_NOTICE = "Non è stato possibile completare la ricerca web in questo momento.";
+
+function webSearchInstruction(outcome: WebSearchOutcome | null): string {
+  if (outcome === null) return "";
+  const common = " Non scrivere che la ricerca è stata svolta \"nei sistemi interni\" o \"nel database interno\": l'utente ha chiesto il web. Non ripetere la risposta precedente.";
+  if (outcome === "results") {
+    return `\n\n[RICERCA WEB RICHIESTA DALL'UTENTE]: I dati reperiti da [webSearch] provengono dal web. Usali e citali indicando il sito; tieni distinte le fonti web da quelle degli archivi.${common}`;
+  }
+  const notice = outcome === "empty" ? WEB_NO_RESULTS_NOTICE : WEB_ERROR_NOTICE;
+  return `\n\n[RICERCA WEB RICHIESTA DALL'UTENTE]: La ricerca web non ha prodotto risultati utilizzabili. Inizia la risposta con la frase esatta: "${notice}" Poi, se ci sono altri dati reperiti, usali dichiarandone la provenienza.${common}`;
+}
+
+function buildSynthesisInstruction(toolResponses: ToolResponseContext[], webOutcome: WebSearchOutcome | null = null): string {
   const toolResultsContext = toolResponses.map((tr) => {
     const name = tr.toolResponse?.name || "archivio";
     const output = tr.toolResponse?.output;
     const content = typeof output === "string" ? output : JSON.stringify(output, null, 2);
     return `--- DATI REPERITI DA [${name}] ---\n${content}`;
   }).join("\n\n");
-  return `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.`;
+  return `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.${webSearchInstruction(webOutcome)}`;
 }
 
 /** Solo metadati (nessun contenuto utente): motivo di chiusura, durata, token e numero di fonti. */
@@ -225,9 +240,12 @@ export const legalAgentFlow = ai.defineFlow(
       dbLimit: profile.dbLimit,
       webLimit: profile.webLimit,
     };
-    const availableTools = toolContext.docs.length > 0
-      ? dynamicTools.filter((tool) => !isToolNamed(tool, "userFileSearch"))
-      : dynamicTools;
+    // Richiesta esplicita di ricerca web: la esegue il sistema in questo turno, non la decide il modello.
+    const webRequested = !isContinuation && detectWebSearchRequest(prompt);
+    const availableTools = dynamicTools.filter((tool) =>
+      !(toolContext.docs.length > 0 && isToolNamed(tool, "userFileSearch")) &&
+      !(webRequested && isToolNamed(tool, "webSearch"))
+    );
 
     let rawOutputs: any[] = []; 
 
@@ -286,6 +304,7 @@ export const legalAgentFlow = ai.defineFlow(
     const initialTextChunks: string[] = [];
 
     let currentStage = "turn1";
+    let webOutcome: WebSearchOutcome | null = null;
     let completion: { text: string; reason: string | undefined } = { text: "", reason: undefined };
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
@@ -383,13 +402,16 @@ export const legalAgentFlow = ai.defineFlow(
         }
 
         const isConversational = /^(grazie|ok|chiaro|perfetto|ciao|va bene|ottimo|esatto)[.!?]*$/i.test(promptLower);
-        if (!isConversational && activeToolResponses.length === 0 && rawOutputs.length === 0) {
+        // Con una richiesta web, la banca dati interna si interroga in automatico solo se l'utente la nomina:
+        // un follow-up come "cerca sul web" non è una query utile per la ricerca semantica.
+        const asksInternalArchives = /\b(?:banch[ae]\s+dati|database|archivi\w*)\b/i.test(prompt);
+        if (!isConversational && activeToolResponses.length === 0 && rawOutputs.length === 0 && (!webRequested || asksInternalArchives)) {
           safeSend({ status: "Ricerca delle fonti giuridiche..." });
           currentStage = "fallbackSearch";
           const fallbackStart = Date.now();
-          const legalReferenceQuery = /\b(art(?:icolo)?\.?|legge|d\.?\s*lgs\.?|codice|normativa|vigente|aggiornament\w*)\b/i.test(prompt);
+          const legalReferenceQuery = !webRequested && /\b(art(?:icolo)?\.?|legge|d\.?\s*lgs\.?|codice|normativa|vigente|aggiornament\w*)\b/i.test(prompt);
           const fallbackToolName = legalReferenceQuery ? "ricerca web" : "ricerca in banca dati interna";
-          const sourceQuery = prompt.slice(0, 3000);
+          const sourceQuery = webRequested ? buildWebSearchQuery(prompt, input.history) : prompt.slice(0, 3000);
           const fallbackOutput = legalReferenceQuery
             ? await webSearch({ query: sourceQuery, focus: "institutional" }, { context: toolContext })
             : await internalDatabaseSearch({ searchType: "semantic", query: sourceQuery }, { context: toolContext });
@@ -397,6 +419,19 @@ export const legalAgentFlow = ai.defineFlow(
             toolResponse: { name: fallbackToolName, output: fallbackOutput },
           }];
           markStage("fallbackSearchMs", fallbackStart);
+        }
+
+        if (webRequested) {
+          safeSend({ status: "Ricerca sul web..." });
+          currentStage = "requestedWebSearch";
+          const webStart = Date.now();
+          const webOutput = await webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "all" }, { context: toolContext });
+          webOutcome = classifyWebSearchOutput(webOutput);
+          activeToolResponses = [{ toolResponse: { name: "webSearch", output: webOutput } }, ...activeToolResponses];
+          console.log("[legalAgentFlow] Requested web search", JSON.stringify({
+            outcome: webOutcome, results: countOutputItems(webOutput), durationMs: Date.now() - webStart,
+          }));
+          markStage("requestedWebSearchMs", webStart);
         }
 
         if (activeToolResponses.length === 0 && initialTextChunks.length > 0) {
@@ -409,7 +444,7 @@ export const legalAgentFlow = ai.defineFlow(
           const synthesisStart = Date.now();
           let synthesisMessages: any[] = messages;
           const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) => {
-            synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses) }] }];
+            synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses, webOutcome) }] }];
             return generateWithQuotaRetry(() => ai.generate({
               model: profile.synthesisModel,
               messages: synthesisMessages,
@@ -481,6 +516,14 @@ export const legalAgentFlow = ai.defineFlow(
           : "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione.";
       safeSend({ error: { message: msg } }); 
       throw new Error(msg);
+    }
+
+    // Garanzia deterministica: una ricerca web richiesta e rimasta senza risultati è sempre dichiarata.
+    if (webOutcome === "empty" || webOutcome === "error") {
+      const notice = webOutcome === "empty" ? WEB_NO_RESULTS_NOTICE : WEB_ERROR_NOTICE;
+      if (!completion.text.toLowerCase().includes(notice.toLowerCase().replace(/\.$/, ""))) {
+        completion = { ...completion, text: `${notice}\n\n${completion.text}` };
+      }
     }
 
     const titoloGenerato = await titlePromise;
