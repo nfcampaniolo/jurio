@@ -194,6 +194,29 @@ describe("monthly activity reports", () => {
     ]);
   });
 
+  it("F6id as recorded in November: attachment cited but missing, no doctrine, stuck in review", () => {
+    const now = new Date("2026-12-01T01:00:00.000Z").getTime();
+    const session = mapDeepAnalysisSession("Lgv7yJVun16uVQBcGwMy", {
+      status: "review",
+      // Quesito reale F6id (estratto); configurazione e statistiche come nel report di novembre.
+      promptOriginale: "dammi un parere sull'allegato comparsa di costituzione e risposta finale indicando punti positivi e negativi.",
+      documentiAllegati: [],
+      configurazione: { confidenceLevel: 80, sourceWeb: true, sourceInternalDB: true, webLimit: 5, sourceDoctrine: true },
+      job: { action: "start_research", status: "completed", attemptCount: 1 },
+      inquadramento: { tema: "x" },
+      mappaDialettica: { orientamentoFavorevole: { fonti: [{ id: "a" }] }, orientamentoContrario: { fonti: [{ id: "b" }] } },
+      mappaConcettuale: { stats: { provvedimenti: 10, tesi: 2, documenti: 0, web: 5, dottrina: 0, norme: 0, relazioni: 19 } },
+      reviewAt: ts("2026-11-22T08:18:45.714Z"),
+    }, now);
+    expect(session.segnali.anomalie).toEqual(["in_revisione_senza_sintesi", "allegato_citato_mancante", "dottrina_assente"]);
+    expect(session.giorni_in_revisione).toBe(8);
+  });
+
+  it("reads attachments saved as string IDs by the backend", () => {
+    const session = mapDeepAnalysisSession("s2", { status: "draft", documentiAllegati: ["doc-1"] }, Date.now());
+    expect(session.documenti_allegati).toEqual([{ id: "doc-1", nome: null }]);
+  });
+
   it("builds and saves both reports grouped by user with messages in chronological order", async () => {
     // Arrange
     mocks.getDb.mockReturnValue(fakeDb({
@@ -254,12 +277,12 @@ describe("monthly activity reports", () => {
     });
 
     const deep = savedReport("reports/deep_analysis/monthly/2026_10.json");
-    expect(deep.riepilogo).toEqual({ utenti: 1, sessioni: 1, per_stato: { review: 1 }, per_anomalia: {} });
+    expect(deep.riepilogo).toEqual({ utenti: 1, sessioni: 1, per_stato: { review: 1 }, per_anomalia: { in_revisione_senza_sintesi: 1 } });
     expect(deep.utenti[0].sessioni[0]).toMatchObject({
       id: "d1",
       quesito: "Quesito A",
       ultimo_job: { azione: "start_research", stato: "completed", attesa_in_coda_secondi: 10, durata_secondi: 300 },
-      segnali: { anomalie: [], fonti: { favorevoli: 1, contrarie: 0, escluse: 1 } },
+      segnali: { anomalie: ["in_revisione_senza_sintesi"], fonti: { favorevoli: 1, contrarie: 0, escluse: 1 } },
     });
   });
 

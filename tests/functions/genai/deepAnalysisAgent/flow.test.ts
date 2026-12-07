@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   doctrineSearch: vi.fn(),
   webSearch: vi.fn(),
   userFileSearch: vi.fn(),
+  readDocs: vi.fn(),
 }));
 vi.mock("@functions/_deps", () => ({
   getDb: () => ({
@@ -22,11 +23,11 @@ vi.mock("@functions/genai/_config", () => ({
 }));
 vi.mock("@functions/genai/tools/index", () => ({
   internalDatabaseSearch: mocks.internalSearch, doctrineSearch: mocks.doctrineSearch,
-  webSearch: mocks.webSearch, userFileSearch: mocks.userFileSearch,
+  webSearch: mocks.webSearch, userFileSearch: mocks.userFileSearch, readAttachedDocumentsInOrder: mocks.readDocs,
 }));
 
 import {
-  generateSynthesisReportFlow, refineResearchFlow, researchAnalysisFlow,
+  describeCoverage, generateSynthesisReportFlow, refineResearchFlow, researchAnalysisFlow,
 } from "@functions/genai/deepAnalysisAgent/flow";
 
 describe("deep-analysis flows", () => {
@@ -37,6 +38,8 @@ describe("deep-analysis flows", () => {
     mocks.doctrineSearch.mockReset();
     mocks.webSearch.mockReset();
     mocks.userFileSearch.mockReset();
+    mocks.readDocs.mockReset();
+    mocks.readDocs.mockResolvedValue({ text: "", chunks: [], truncated: false });
   });
 
   it("builds a concept map from search results and validated mapping output", async () => {
@@ -119,7 +122,7 @@ describe("deep-analysis flows", () => {
     expect(result.mappaDialettica.orientamentoFavorevole?.fonti.map((f) => f.id)).toEqual(["sent-1"]);
   });
 
-  it("limits external searches to two without starving enabled web search", async () => {
+  it("queries every enabled source, doctrine included (task 8: doctrine was always dropped by the two-search limit)", async () => {
     mocks.generate
       .mockResolvedValueOnce({ output: {
         internalDatabaseSearch: { searchType: "semantic", query: "precedenti giuridici" },
@@ -143,7 +146,7 @@ describe("deep-analysis flows", () => {
     });
 
     expect(mocks.internalSearch).toHaveBeenCalledTimes(1);
-    expect(mocks.doctrineSearch).not.toHaveBeenCalled();
+    expect(mocks.doctrineSearch).toHaveBeenCalledWith({ query: "dottrina giuridica" }, expect.anything());
     expect(mocks.webSearch).toHaveBeenCalledTimes(1);
   });
 
@@ -175,7 +178,7 @@ describe("deep-analysis flows", () => {
     expect(mocks.webSearch.mock.calls[0][1].context.minWebScore).toBe(0.5);
   });
 
-  it("runs web search when enabled even if the planner omits it", async () => {
+  it("runs every enabled source with the request as query when the planner omits it", async () => {
     mocks.generate
       .mockResolvedValueOnce({ output: {
         internalDatabaseSearch: { searchType: "semantic", query: "articolo 1384 codice civile" },
@@ -200,7 +203,7 @@ describe("deep-analysis flows", () => {
       expect.anything()
     );
     expect(mocks.internalSearch).toHaveBeenCalledTimes(1);
-    expect(mocks.doctrineSearch).not.toHaveBeenCalled();
+    expect(mocks.doctrineSearch).toHaveBeenCalledWith({ query: "Riduzione della penale ex art. 1384 c.c." }, expect.anything());
   });
 
   it("rejects report generation when the model provides no structured output", async () => {
@@ -246,7 +249,10 @@ describe("deep-analysis flows", () => {
     }) as { inquadramento: { qualificazioneGiuridica: string }; mappaDialettica: { orientamentoFavorevole: { fonti: Array<{ id: string; nuova?: boolean }> }; puntiAperti: string[] } };
     expect(result.inquadramento.qualificazioneGiuridica).toBe("già");
     expect(result.mappaDialettica.orientamentoFavorevole.fonti).toEqual([
-      { id: "new-source", fonte: "interna", gradoPertinenza: 90, nuova: true, tipoFonte: "provvedimento", titolo: "Sentenza 12/2024" },
+      {
+        id: "new-source", fonte: "interna", tipoFonte: "provvedimento", titolo: "Sentenza 12/2024", url: null,
+        gradoPertinenza: 90, punteggioRicerca: null, escluso: false, nuova: true,
+      },
     ]);
     expect(result.mappaDialettica.puntiAperti).toEqual(["aperto", "nuovo"]);
   });
@@ -258,5 +264,102 @@ describe("deep-analysis flows", () => {
       prompt: "Q", docs: [], userId: "u1",
       config: { confidenceLevel: 80, sourceWeb: false, sourceInternalDB: false, sourceDoctrine: false, webLimit: 5 },
     })).rejects.toThrow("Errore durante la generazione della mappa dialettica: provider down");
+  });
+});
+
+describe("deep-analysis F6id: attachment, doctrine and coverage (task 8)", () => {
+  // Quesito reale F6id (estratto). Il testo dell'atto non è nei report: quello qui sotto è SINTETICO, composto con
+  // i passaggi con cui le risposte reali della chat 653c descrivono la stessa comparsa.
+  const PROMPT = "dammi un parere sull'allegato comparsa di costituzione e risposta finale indicando punti positivi e negativi.";
+  const ATTO = [
+    "Comparsa di costituzione e risposta nel giudizio di rinvio dinanzi alla Corte d'Appello di Salerno.",
+    "Si esclude l'assunzione della signoria di fatto o della custodia ex art. 2051 c.c.",
+    "Si eccepisce l'inesistenza della notificazione dell'atto di riassunzione e l'estinzione ex art. 305 c.p.c.; in subordine non vi è spazio per la rinnovazione ai sensi dell'articolo 291 del codice di procedura civile.",
+  ].join("\n");
+  const MAPPING = {
+    inquadramento: { qualificazioneGiuridica: "Q", fattispecieEstratta: "F", normeRiferimento: ["art. 2051 c.c.", "art. 1227 c.c."] },
+    mappaDialettica: {
+      orientamentoFavorevole: { titoloTesi: "T", argomentazioneLogica: "A", fonti: [{ id: "sent-1", fonte: "interna", gradoPertinenza: 80 }] },
+      orientamentoContrario: null, puntiAperti: [],
+    },
+  };
+  const handler = researchAnalysisFlow as unknown as (input: unknown) => Promise<{
+    mappaDialettica: { puntiAperti: string[]; orientamentoFavorevole: { fonti: Array<Record<string, unknown>> } };
+    mappaConcettuale: { nodes: Array<{ kind: string; label: string; resolved: boolean }>; edges: Array<{ type: string }>; stats: { norme: number; dottrina: number } };
+    copertura: { dottrina: string; orientamentoContrario: string; allegati: number };
+  }>;
+  const config = { confidenceLevel: 80, sourceWeb: false, sourceInternalDB: true, sourceDoctrine: true, webLimit: 5 };
+
+  beforeEach(() => {
+    for (const mock of [mocks.generate, mocks.internalSearch, mocks.doctrineSearch, mocks.webSearch, mocks.userFileSearch, mocks.readDocs]) {
+      mock.mockReset();
+    }
+    mocks.readDocs.mockResolvedValue({ text: "", chunks: [], truncated: false });
+    mocks.userFileSearch.mockResolvedValue([]);
+  });
+
+  it("with the attachment: the act text reaches the mapping and its norms become map nodes", async () => {
+    mocks.readDocs.mockResolvedValue({ text: ATTO, chunks: [], truncated: false });
+    mocks.generate
+      .mockResolvedValueOnce({ output: { internalDatabaseSearch: { searchType: "semantic", query: "custodia 2051" }, doctrineSearch: null, webSearch: null } })
+      .mockResolvedValueOnce({ output: MAPPING });
+    mocks.internalSearch.mockResolvedValue([{
+      _type: "giurisprudenza_semantica", id: "sent-1", caseNumber: "17543/2024", court: "CORTE DI CASSAZIONE",
+      summary: "massima", _score: 0.66, riferimenti_normativi: ["art. 2051 c.c."],
+    }]);
+    mocks.doctrineSearch.mockResolvedValue([{ message: "Nessun documento dottrinale semanticamente rilevante trovato." }]);
+    mocks.userFileSearch.mockResolvedValue([]);
+
+    const result = await handler({ prompt: PROMPT, docs: ["doc-1"], userId: "u1", config });
+
+    expect(mocks.readDocs).toHaveBeenCalledWith(["doc-1"], "u1", 30_000);
+    const mappingPrompt = mocks.generate.mock.calls[1][0].messages[0].content[0].text as string;
+    // Fallimento: l'inquadramento è costruito senza il testo dell'atto.
+    expect(mappingPrompt).toContain("TESTO DEGLI ALLEGATI DELL'UTENTE");
+    expect(mappingPrompt).toContain("giudizio di rinvio");
+    const norme = result.mappaConcettuale.nodes.filter((node) => node.kind === "norma");
+    expect(norme.map((node) => node.label)).toEqual(expect.arrayContaining(["art. 2051 c.c.", "art. 305 c.p.c.", "art. 291 c.p.c."]));
+    // Norma citata solo dall'inquadramento: nodo non verificato su una fonte.
+    expect(norme.find((node) => node.label === "art. 1227 c.c.")?.resolved).toBe(false);
+    expect(result.mappaConcettuale.stats.norme).toBe(4);
+    expect(result.copertura).toEqual({ dottrina: "nessun_risultato", orientamentoContrario: "non_trovato", allegati: 1 });
+    expect(result.mappaDialettica.puntiAperti).toEqual(expect.arrayContaining([
+      expect.stringContaining("Dottrina: nella banca dati di dottrina non risultano contributi"),
+      expect.stringContaining("Orientamento contrario: nessuno risulta dalle"),
+    ]));
+    expect(result.mappaDialettica.orientamentoFavorevole.fonti[0]).toMatchObject({
+      titolo: "Sentenza 17543/2024", punteggioRicerca: 66, escluso: false, nuova: false,
+    });
+  });
+
+  it("puts doctrine sources in the map when the doctrine search finds them", async () => {
+    mocks.generate
+      .mockResolvedValueOnce({ output: { internalDatabaseSearch: null, doctrineSearch: { query: "custodia" }, webSearch: null } })
+      .mockResolvedValueOnce({ output: MAPPING });
+    mocks.internalSearch.mockResolvedValue([{ _type: "giurisprudenza_semantica", id: "sent-1", caseNumber: "1/2024", summary: "m" }]);
+    mocks.doctrineSearch.mockResolvedValue([{ _type: "web_search", sourceType: "doctrine", id: "d1", title: "Tema sintetico", content: "c", _score: 0.4 }]);
+
+    const result = await handler({ prompt: "Responsabilità del custode", docs: [], userId: "u1", config });
+
+    expect(result.mappaConcettuale.stats.dottrina).toBe(1);
+    expect(result.copertura.dottrina).toBe("trovata");
+  });
+});
+
+describe("describeCoverage", () => {
+  const source = { nodeId: "n", sourceId: "s", source: "internal" as const, kind: "provvedimento" as const, label: "l", url: null, metadata: {}, normeCitate: [], precedentiCitati: [] };
+  it("tells 'not found among the sources' apart from 'no sources' and 'discarded'", () => {
+    const base = { doctrine: "disattivata" as const, contrario: null, allegati: 0 };
+    expect(describeCoverage({ ...base, sources: [source], contrarioProposto: false }).stato.orientamentoContrario).toBe("non_trovato");
+    expect(describeCoverage({ ...base, sources: [], contrarioProposto: false }).stato.orientamentoContrario).toBe("nessuna_fonte");
+    expect(describeCoverage({ ...base, sources: [source], contrarioProposto: true }).stato.orientamentoContrario).toBe("scartato_senza_fonti");
+    expect(describeCoverage({ ...base, sources: [source], contrarioProposto: true, contrario: { fonti: [] } }).avvisi).toEqual([]);
+  });
+
+  it("states a doctrine search error differently from no results", () => {
+    const base = { sources: [source], contrarioProposto: false, contrario: { fonti: [] }, allegati: 0 };
+    expect(describeCoverage({ ...base, doctrine: "errore" }).avvisi[0]).toContain("non è riuscita");
+    expect(describeCoverage({ ...base, doctrine: "nessun_risultato" }).avvisi[0]).toContain("non risultano contributi");
+    expect(describeCoverage({ ...base, doctrine: "disattivata" }).avvisi).toEqual([]);
   });
 });

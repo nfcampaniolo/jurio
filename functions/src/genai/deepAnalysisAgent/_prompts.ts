@@ -22,8 +22,8 @@ ${hasUserDocs ? "(Gli ID vengono passati dal backend allo strumento documentale.
 ${attachedContext ? `\nCONTENUTO SINTETICO DEGLI ALLEGATI:\n${attachedContext}\n` : ""}
 Regole:
 ${attachedContext ? "0. Se il quesito è generico o rimanda al documento allegato, ricava le query dalle questioni giuridiche, dagli istituti e dalle norme del contenuto degli allegati.\n" : ""}${hasUserDocs ? "userFileSearch verrà eseguito obbligatoriamente dal backend sugli allegati indicati." : ""}
-1. Seleziona al massimo due fonti esterne tra quelle abilitate, privilegiando quelle pertinenti al quesito.
-2. Per ogni fonte selezionata, restituisci una query italiana specifica e utilizzabile dal relativo strumento.
+1. Restituisci una query per CIASCUNA fonte abilitata (tutte vengono interrogate in parallelo); usa null solo per le fonti non abilitate.
+2. Per ogni fonte, restituisci una query italiana specifica e utilizzabile dal relativo strumento: per la dottrina usa istituti e questioni di diritto, non i fatti.
 3. Per il database interno scegli "semantic", salvo che il quesito contenga un identificativo univoco o un riferimento normativo preciso.
 4. Non selezionare fonti non abilitate e non restituire query per strumenti non necessari.
 5. Gli allegati vengono cercati separatamente dal backend usando i loro ID: non includerli nella selezione delle fonti esterne.
@@ -36,8 +36,10 @@ ${knownIds.length ? `8. Evita query che ripropongano fonti già acquisite: ${kno
 export function buildResearchMappingSystemPrompt(params: {
   prompt: string;
   allSources: unknown[];
+  /** Testo degli allegati letto per intero: l'inquadramento riguarda l'atto, non solo gli estratti. */
+  attachedText?: string;
 }): string {
-  const { prompt, allSources } = params;
+  const { prompt, allSources, attachedText = "" } = params;
 
   return `
 SEI JURIO.
@@ -49,7 +51,12 @@ QUESITO:
 
 FONTI TROVATE E REALI:
 ${JSON.stringify(allSources)}
+${attachedText ? `
+TESTO DEGLI ALLEGATI DELL'UTENTE (fonte di tipo "documento"):
+${attachedText}
 
+L'INQUADRAMENTO RIGUARDA L'ATTO ALLEGATO: fattispecie, qualificazione e norme vanno tratte da questo testo (giudizio, domande, eccezioni, norme richiamate), non da temi delle fonti estranei all'atto. Le norme citate nell'atto vanno in normeRiferimento.
+` : ""}
 REGOLE TASSATIVE:
 1. Utilizza ESCLUSIVAMENTE gli ID fonti presenti nell'elenco fornito. NON inventare ID né citazioni.
 2. Identifica chiaramente orientamento favorevole e contrario (se presenti).

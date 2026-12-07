@@ -9,6 +9,7 @@ import { toast } from "react-hot-toast";
 import type { DeepAnalysisSession, DeepAnalysisConfig, MappaDialettica, PrecedenteReperito } from "./types";
 import type { AttachedDocument } from "@/interfaces/interfacesDocument";
 import { Timestamp } from "firebase/firestore";
+import { ATTACHMENT_REQUIRED_ERROR, mentionsAttachment } from "../utils/attachmentMention";
 
 const EP_URL = import.meta.env.VITE_DEEP_ANALYSIS_URL;
 
@@ -204,9 +205,14 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
     prompt: string, 
     config: DeepAnalysisConfig, 
     docs: AttachedDocument[],
-    onSessionCreated: (id: string) => void
+    onSessionCreated: (id: string) => void,
+    confirmNoAttachment = false
   ) => {
     if (!user) return;
+    // Il quesito cita un allegato ma non ce ne sono: si chiede prima di creare la sessione.
+    if (!confirmNoAttachment && docs.length === 0 && mentionsAttachment(prompt)) {
+      throw new Error(ATTACHMENT_REQUIRED_ERROR);
+    }
     setIsProcessing(true);
     try {
       let sessionId = activeSessionId;
@@ -234,12 +240,16 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
         sessionId, 
         prompt, 
         config, 
-        docs
+        docs,
+        ...(confirmNoAttachment ? { confirmNoAttachment: true } : {})
       });
 
       if (!res.ok) {
         const errorData = await res.json().catch(() => ({}));
         const errorDetail = errorData?.details || errorData?.error || "";
+        if (errorData?.code === ATTACHMENT_REQUIRED_ERROR) {
+          throw new Error(ATTACHMENT_REQUIRED_ERROR);
+        }
         
         if (checkUnauthorized(res, errorDetail)) {
           throw new Error("ACCESS_DENIED");
@@ -255,8 +265,8 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
       const error = err as Error;
       if (error.name === 'AbortError' || error.message?.includes('aborted')) {
         console.log("Ricerca iniziale interrotta dall'utente.");
-      } else if (error.message === "ACCESS_DENIED") {
-        // Già gestito da isAccessDenied
+      } else if (error.message === "ACCESS_DENIED" || error.message === ATTACHMENT_REQUIRED_ERROR) {
+        // Gestiti dal chiamante (accesso negato, richiesta dell'allegato)
       } else if (error.message === "QUOTA_EXCEEDED" || error.message.includes("quota_exceeded")) {
         toast.error("Hai raggiunto il limite giornaliero per questa funzione. Riprova domani o aggiorna il tuo piano.", { duration: 5000 });
       } else {

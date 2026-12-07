@@ -87,8 +87,16 @@ export const ResearchOutputSchema = z.object({
   mappaConcettuale: ConceptMapSchema,
 });
 
+export const CoperturaSchema = z.object({
+  dottrina: z.enum(["disattivata", "trovata", "nessun_risultato", "errore"]),
+  orientamentoContrario: z.enum(["trovato", "non_trovato", "scartato_senza_fonti", "nessuna_fonte"]),
+  allegati: z.number().int().min(0),
+});
+
 export const ResearchOutputWithConceptMapSchema = ResearchOutputSchema.extend({
   mappaConcettuale: ConceptMapSchema,
+  /** Cosa la ricerca ha coperto: distingue "nessun orientamento contrario trovato" da "nessuna fonte". */
+  copertura: CoperturaSchema.optional(),
 });
 
 export const ResearchMappingSchema = ResearchOutputSchema.pick({
@@ -119,6 +127,10 @@ const FonteDialetticaSchema = z
     gradoPertinenza: z.number(),
     escluso: z.boolean().optional(),
     nuova: z.boolean().optional(),
+    tipoFonte: z.string().optional(),
+    titolo: z.string().optional(),
+    url: z.string().nullable().optional(),
+    punteggioRicerca: z.number().nullable().optional(),
   })
   .passthrough();
 

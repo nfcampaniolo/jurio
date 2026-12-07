@@ -9,8 +9,10 @@ export function buildConceptMap(args: {
   prompt: string;
   sources: ResearchSource[];
   mappaDialettica: any;
+  /** Norme dell'inquadramento: nodi "norma" collegati al quesito; resolved=false se nessuna fonte reperita le cita. */
+  normeRiferimento?: string[];
 }): z.infer<typeof ConceptMapSchema> {
-  const { prompt, sources, mappaDialettica } = args;
+  const { prompt, sources, mappaDialettica, normeRiferimento = [] } = args;
 
   const nodes = new Map<string, z.infer<typeof ConceptMapNodeSchema>>();
   const edges = new Map<string, z.infer<typeof ConceptMapEdgeSchema>>();
@@ -107,6 +109,26 @@ export function buildConceptMap(args: {
 
       addConceptEdge(edges, source.nodeId, normaId, "richiama_norma");
     }
+  }
+
+  for (const norma of normeRiferimento) {
+    const normalized = normalizeText(norma).toLowerCase();
+    if (!normalized) continue;
+    const normaId = stableId("norma", normalized);
+    if (!nodes.has(normaId)) {
+      nodes.set(normaId, {
+        id: normaId,
+        kind: "norma",
+        source: "reference",
+        sourceId: null,
+        label: normalizeText(norma),
+        // Citata solo dall'inquadramento generato: nessuna fonte reperita la richiama.
+        resolved: false,
+        used: true,
+        metadata: { origine: "inquadramento" },
+      });
+    }
+    addConceptEdge(edges, rootId, normaId, "richiama_norma");
   }
 
   addThesisToMap(

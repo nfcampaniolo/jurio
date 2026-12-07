@@ -1,5 +1,6 @@
 import { getDb, getAdminStorage } from "../_deps";
 import { logSafeError } from "../_logging";
+import { mentionsAttachment } from "../genai/deepAnalysisAgent/_attachments";
 
 /**
  * Report mensili di attività per il controllo qualità dell'applicativo.
@@ -389,6 +390,18 @@ export function mapDeepAnalysisSession(id: string, data: FirebaseFirestore.Docum
   if (status === "draft" && !jobStatus) anomalie.push("sessione_mai_avviata");
 
   const documenti = Array.isArray(data.documentiAllegati) ? data.documentiAllegati : [];
+  const jobRunning = jobStatus === "queued" || jobStatus === "processing";
+  // Task 8: indagini ferme alla mappa (nessuna sintesi chiesta), allegato citato ma assente, dottrina attiva ma vuota.
+  if (status === "review" && !data.sintesiStrategica && !data.synthesisRequestedAt && !jobRunning) {
+    anomalie.push("in_revisione_senza_sintesi");
+  }
+  if (typeof data.promptOriginale === "string" && mentionsAttachment(data.promptOriginale) && documenti.length === 0) {
+    anomalie.push("allegato_citato_mancante");
+  }
+  const config = (data.configurazione ?? {}) as Record<string, unknown>;
+  const stats = ((data.mappaConcettuale ?? {}) as { stats?: Record<string, unknown> }).stats;
+  if (hasResult && config.sourceDoctrine !== false && stats && stats.dottrina === 0) anomalie.push("dottrina_assente");
+  const reviewMs = toMillis(data.reviewAt);
 
   return {
     id,
@@ -398,10 +411,14 @@ export function mapDeepAnalysisSession(id: string, data: FirebaseFirestore.Docum
     aggiornata_il: toIso(data.updatedAt),
     quesito: truncateText(data.promptOriginale).testo,
     configurazione: toPlain(data.configurazione ?? null),
+    // Il backend salva gli id come stringhe, il frontend (bozza) come oggetti.
     documenti_allegati: documenti.map((d: unknown) => {
+      if (typeof d === "string") return toPlain({ id: d, nome: null });
       const doc = (d ?? {}) as Record<string, unknown>;
       return toPlain({ id: doc.id ?? null, nome: doc.nome_file ?? doc.name ?? doc.fileName ?? null });
     }),
+    copertura: toPlain(data.copertura ?? null),
+    giorni_in_revisione: status === "review" && reviewMs !== null ? Math.floor((nowMs - reviewMs) / 86_400_000) : null,
     ultimo_job: jobStatus
       ? toPlain({
           azione: job.action ?? null,
@@ -473,6 +490,8 @@ export async function buildDeepAnalysisReport(range: MonthRange) {
       "Flusso: 'draft' → start_research → 'review' (inquadramento + mappaDialettica + mappaConcettuale) → eventuali refine_research → generate_synthesis → 'completed' (sintesiStrategica).",
       "'ultimo_job' descrive solo l'ultima elaborazione (non lo storico): tempi di coda, durata e tentativi.",
       "'segnali.anomalie' elenca problemi rilevati automaticamente; 'segnali.fonti' conta i precedenti favorevoli/contrari e quelli esclusi a mano dall'utente.",
+      "'in_revisione_senza_sintesi': mappa pronta ma sintesi mai richiesta ('giorni_in_revisione' dal completamento della mappa); 'allegato_citato_mancante': il quesito cita un allegato ma la sessione non ne ha; 'dottrina_assente': dottrina attiva senza fonti di dottrina.",
+      "'copertura' (sessioni recenti): esito della dottrina (trovata, nessun_risultato, errore, disattivata) e dell'orientamento contrario (trovato, non_trovato tra le fonti reperite, scartato_senza_fonti, nessuna_fonte).",
       "Lo stato riflette il momento di generazione del report, che può essere successivo alla fine del mese.",
       "Obiettivo dell'analisi: valutare coerenza tra quesito e risultato, qualità e pertinenza delle fonti, errori e lentezze dei job, possibili miglioramenti.",
     ],

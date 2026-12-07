@@ -4,7 +4,8 @@ import { extractRequestFilters, type RequestFilters } from "../tools/_retrieval"
 import { buildConceptMap, sanitizeConceptMapForSynthesis, mergeConceptMaps } from "./_helper";
 import { validaFonti, extractResearchSources, extractKnownSourceIds } from "./_utils";
 import { DeepAnalysisConfigSchema, ResearchSource, ConceptMapSchema, ResearchOutputWithConceptMapSchema, InquadramentoSchema, MappaDialetticaSchema, ResearchMappingSchema, ReportSintesiSchema} from "./_schema";
-import { userFileSearch, internalDatabaseSearch, doctrineSearch, webSearch } from "../tools/index";
+import { userFileSearch, internalDatabaseSearch, doctrineSearch, webSearch, readAttachedDocumentsInOrder } from "../tools/index";
+import { extractNormReferences } from "./_attachments";
 import { reportDeepAnalysisProgress } from "./_progress";
 import { logSafeError } from "../../_logging";
 import {
@@ -156,7 +157,7 @@ async function collectResearchSources(params: {
   sessionId?: string;
   correlationId: string;
   config: z.infer<typeof DeepAnalysisConfigSchema>;
-}): Promise<ResearchSource[]> {
+}): Promise<CollectedResearch> {
   const { prompt, directive, docs, knownIds, userId, action, sessionId, correlationId, config } = params;
   const { confidenceLevel, sourceWeb, sourceInternalDB, sourceDoctrine, webLimit } = config;
   const hasUserDocs = docs.length > 0;
@@ -166,7 +167,10 @@ async function collectResearchSources(params: {
     sourceWeb ? "webSearch" : null,
   ].filter((name): name is ExternalSearchName => name !== null);
 
-  const attachedSummaries = await loadAttachedDocumentSummaries(docs, userId);
+  const [attachedSummaries, attachedText] = await Promise.all([
+    loadAttachedDocumentSummaries(docs, userId),
+    loadAttachedDocumentText(docs, userId),
+  ]);
   const attachedContext = attachedSummaries
     .map((item) =>
       [item.fileName, item.summary, item.legalIssues]
@@ -259,73 +263,24 @@ async function collectResearchSources(params: {
     }
   }
 
-  const externalCandidates: ExternalSearchRequest[] = [
-    sourceInternalDB && plan.internalDatabaseSearch
+  // Ogni fonte abilitata viene interrogata (in parallelo): con la query del pianificatore o, se l'ha omessa,
+  // con il quesito. Il vecchio limite di due ricerche esterne escludeva sempre la dottrina con le tre fonti
+  // attive (task 8: dottrina a zero in 5 sessioni su 5).
+  const fallbackQuery = (maxLength: number) => makeBoundedSearchQuery(searchBase, maxLength);
+  const selectedExternal: ExternalSearchRequest[] = [
+    sourceInternalDB
       ? {
-        name: "internalDatabaseSearch" as const,
-          input: plan.internalDatabaseSearch,
+          name: "internalDatabaseSearch" as const,
+          input: plan.internalDatabaseSearch ?? { searchType: "semantic" as const, query: fallbackQuery(3000) },
         }
       : null,
-    sourceDoctrine && plan.doctrineSearch
-      ? {
-          name: "doctrineSearch" as const,
-          input: plan.doctrineSearch,
-        }
+    sourceDoctrine
+      ? { name: "doctrineSearch" as const, input: plan.doctrineSearch ?? { query: fallbackQuery(4000) } }
       : null,
-    // La Web è una fonte esplicitamente attivata dall'utente: non dipendere
-    // dalla scelta facoltativa del pianificatore per eseguirla.
     sourceWeb
-      ? {
-          name: "webSearch" as const,
-          input: plan.webSearch ?? {
-            query: makeBoundedSearchQuery(searchBase, 3000),
-            focus: "all" as const,
-          },
-        }
+      ? { name: "webSearch" as const, input: plan.webSearch ?? { query: fallbackQuery(3000), focus: "all" as const } }
       : null,
   ].filter((candidate): candidate is ExternalSearchRequest => candidate !== null);
-
-  // Manteniamo il limite di due ricerche esterne, ma riserviamo uno slot alla
-  // Web quando è abilitata: con l'ordine precedente internal + doctrine
-  // occupavano entrambi gli slot e la ricerca web non partiva mai.
-  const selectedExternal = externalCandidates.length <= 2
-    ? [...externalCandidates]
-    : [
-        ...externalCandidates.filter(({ name }) => name === "webSearch"),
-        ...externalCandidates.filter(({ name }) => name !== "webSearch").slice(0, 1),
-      ];
-  if (externalCandidates.length > 2) {
-    console.warn("[DeepAnalysisResearch] Limitate a due le ricerche esterne pianificate.");
-  }
-
-  if (enabledNames.length > 0 && selectedExternal.length === 0) {
-    const fallbackName = enabledNames[0];
-    console.warn(
-      `[DeepAnalysisResearch] Nessuna fonte selezionata dal pianificatore; uso ${fallbackName} come fallback.`
-    );
-    if (fallbackName === "internalDatabaseSearch") {
-      selectedExternal.push({
-        name: fallbackName,
-        input: {
-          searchType: "semantic",
-          query: makeBoundedSearchQuery(searchBase, 3000),
-        },
-      });
-    } else if (fallbackName === "doctrineSearch") {
-      selectedExternal.push({
-        name: fallbackName,
-        input: { query: makeBoundedSearchQuery(searchBase, 4000) },
-      });
-    } else {
-      selectedExternal.push({
-        name: fallbackName,
-        input: {
-          query: makeBoundedSearchQuery(searchBase, 3000),
-          focus: "all",
-        },
-      });
-    }
-  }
 
   const searches: ResearchSearchRequest[] = [
     ...selectedExternal,
@@ -428,16 +383,25 @@ async function collectResearchSources(params: {
     `Ricerca completata: ${results.length} strumenti consultati.`
   );
 
+  // Norme citate nell'atto: dal testo letto e dalle questioni giuridiche estratte al caricamento.
+  const attachedNorms = extractNormReferences(
+    [attachedText, ...attachedSummaries.map((item) => item.legalIssues)].join("\n")
+  );
+  const summariesWithNorms = attachedSummaries.map((item, index) => ({
+    ...item,
+    norme: Array.from(new Set([...item.norme, ...(index === 0 ? attachedNorms : [])])),
+  }));
   const sources = extractResearchSources([
     {
       content: [
         ...results.map((result) => ({ toolResponse: result.toolResponse })),
-        ...(attachedSummaries.length
-          ? [{ toolResponse: { name: "attachedDocuments", output: attachedSummaries } }]
+        ...(summariesWithNorms.length
+          ? [{ toolResponse: { name: "attachedDocuments", output: summariesWithNorms } }]
           : []),
       ],
     },
   ]);
+  const doctrineResult = results.find((result) => result.toolResponse.name === "doctrineSearch");
   logDeepAnalysisEvent("phase_finished", {
     correlationId,
     action,
@@ -445,7 +409,44 @@ async function collectResearchSources(params: {
     status: "completed",
     sourceCount: sources.length,
   });
-  return sources;
+  return {
+    sources,
+    attachedText,
+    doctrine: !sourceDoctrine
+      ? "disattivata"
+      : sources.some((source) => source.kind === "dottrina")
+        ? "trovata"
+        : hasToolError(doctrineResult?.toolResponse.output)
+          ? "errore"
+          : "nessun_risultato",
+  };
+}
+
+type DoctrineOutcome = "disattivata" | "trovata" | "nessun_risultato" | "errore";
+interface CollectedResearch {
+  sources: ResearchSource[];
+  /** Testo degli allegati letto per intero (fino a ATTACHED_TEXT_MAX_CHARS), vuoto senza allegati. */
+  attachedText: string;
+  doctrine: DoctrineOutcome;
+}
+
+const ATTACHED_TEXT_MAX_CHARS = 30_000;
+
+function hasToolError(output: unknown): boolean {
+  const items = Array.isArray(output) ? output : [output];
+  return items.some((item) => typeof (item as { error?: unknown } | null)?.error === "string");
+}
+
+// Testo integrale degli allegati, nell'ordine dell'atto: l'inquadramento si basa sull'atto, non solo sugli estratti simili al quesito.
+async function loadAttachedDocumentText(docs: string[], userId: string): Promise<string> {
+  if (docs.length === 0) return "";
+  try {
+    const read = await readAttachedDocumentsInOrder(docs, userId, ATTACHED_TEXT_MAX_CHARS);
+    return read.text;
+  } catch (error) {
+    logSafeError("DEEP_ANALYSIS_ATTACHED_TEXT_FAILED", error);
+    return "";
+  }
 }
 
 // Riassunto e questioni giuridiche dell'allegato, sempre disponibili anche se la ricerca per paragrafi non trova nulla
@@ -467,6 +468,9 @@ async function loadAttachedDocumentSummaries(docs: string[], userId: string) {
         fileName: data.nome_file ?? "",
         summary: data.summary ?? "",
         legalIssues: data.extract_legal_issues ?? "",
+        norme: Array.isArray(data.riferimenti_normativi)
+          ? data.riferimenti_normativi.filter((item: unknown): item is string => typeof item === "string").slice(0, 20)
+          : [] as string[],
       }];
     });
   } catch (error) {
@@ -546,6 +550,41 @@ function groundMapping(rawMapping: RawMapping, allSources: ResearchSource[]) {
   };
 }
 
+export type ContrarioStatus = "trovato" | "non_trovato" | "scartato_senza_fonti" | "nessuna_fonte";
+
+/**
+ * Cosa la mappa copre e cosa no, in forma leggibile (punti aperti) e per i report (stato).
+ * "non_trovato": il modello non ha individuato una tesi contraria tra le fonti reperite; la ricerca è una sola
+ * per fonte e non cerca specificamente tesi contrarie, quindi non è la prova che non esistano.
+ */
+export function describeCoverage(params: {
+  sources: ResearchSource[];
+  doctrine: DoctrineOutcome;
+  contrarioProposto: boolean;
+  contrario: unknown;
+  allegati: number;
+}): { stato: { dottrina: DoctrineOutcome; orientamentoContrario: ContrarioStatus; allegati: number }; avvisi: string[] } {
+  const avvisi: string[] = [];
+  const orientamentoContrario: ContrarioStatus = params.contrario
+    ? "trovato"
+    : params.sources.length === 0
+      ? "nessuna_fonte"
+      : params.contrarioProposto
+        ? "scartato_senza_fonti"
+        : "non_trovato";
+  if (orientamentoContrario === "non_trovato") {
+    avvisi.push(
+      `Orientamento contrario: nessuno risulta dalle ${params.sources.length} fonti reperite. La ricerca non ha cercato specificamente tesi contrarie: per verificarle esegui un approfondimento con una direttiva sulle tesi contrarie.`
+    );
+  }
+  if (params.doctrine === "nessun_risultato") {
+    avvisi.push("Dottrina: nella banca dati di dottrina non risultano contributi pertinenti al quesito.");
+  } else if (params.doctrine === "errore") {
+    avvisi.push("Dottrina: la ricerca nella banca dati di dottrina non è riuscita; la mappa non contiene dottrina.");
+  }
+  return { stato: { dottrina: params.doctrine, orientamentoContrario, allegati: params.allegati }, avvisi };
+}
+
 function makeBoundedSearchQuery(value: string, maxLength: number): string {
   const query = value.trim().slice(0, maxLength);
   return query.length >= 3 ? query : `${query} ricerca`;
@@ -567,7 +606,7 @@ export const researchAnalysisFlow = ai.defineFlow(
   async ({ prompt, docs, userId, config, sessionId, correlationId: inputCorrelationId }) => {
     const correlationId = createDeepAnalysisCorrelationId(inputCorrelationId);
     try {
-      const allSources = await collectResearchSources({
+      const collected = await collectResearchSources({
         prompt,
         docs,
         userId,
@@ -576,6 +615,7 @@ export const researchAnalysisFlow = ai.defineFlow(
         correlationId,
         config,
       });
+      const allSources = collected.sources;
       await reportDeepAnalysisProgress(
         sessionId,
         "mapping",
@@ -585,6 +625,7 @@ export const researchAnalysisFlow = ai.defineFlow(
     const mappingSystemPrompt = buildResearchMappingSystemPrompt({
       prompt,
       allSources,
+      attachedText: collected.attachedText,
     });
 
     const mappingUserPrompt =
@@ -629,17 +670,36 @@ export const researchAnalysisFlow = ai.defineFlow(
     }
 
     const mappedMappaDialettica = grounded.mappaDialettica;
+    const copertura = describeCoverage({
+      sources: allSources,
+      doctrine: collected.doctrine,
+      contrarioProposto: Boolean(rawMapping.mappaDialettica.orientamentoContrario),
+      contrario: mappedMappaDialettica.orientamentoContrario,
+      allegati: docs.length,
+    });
+    mappedMappaDialettica.puntiAperti.push(...copertura.avvisi);
 
     const mappaConcettuale = buildConceptMap({
       prompt,
       sources: allSources,
       mappaDialettica: mappedMappaDialettica,
+      normeRiferimento: rawMapping.inquadramento.normeRiferimento,
+    });
+
+    logDeepAnalysisEvent("phase_finished", {
+      correlationId,
+      action: "start_research",
+      phase: "coverage",
+      status: "completed",
+      sourceCount: allSources.length,
+      coverage: copertura.stato,
     });
 
     return {
       inquadramento: rawMapping.inquadramento,
       mappaDialettica: mappedMappaDialettica,
       mappaConcettuale,
+      copertura: copertura.stato,
     };
     } catch (error) {
       await reportDeepAnalysisProgress(
@@ -688,7 +748,7 @@ export const refineResearchFlow = ai.defineFlow(
       currentMappaDialettica
     );
 
-    const allSources = await collectResearchSources({
+    const { sources: allSources, attachedText } = await collectResearchSources({
       prompt: originalPrompt,
       directive: direttivaHitl,
       docs,
@@ -722,6 +782,7 @@ export const refineResearchFlow = ai.defineFlow(
         currentInquadramento,
         currentMappaDialettica,
         nuoveFonti: newSources,
+        ...(attachedText ? { testoAllegati: attachedText } : {}),
       }),
       "refine_mapping",
       "Errore durante l'aggiornamento della mappa dialettica",
@@ -822,6 +883,7 @@ export const refineResearchFlow = ai.defineFlow(
       prompt: originalPrompt,
       sources: newSources,
       mappaDialettica: mergedMappaDialettica,
+      normeRiferimento: mergedInquadramento.normeRiferimento,
     });
 
     const finalConceptMap = mergeConceptMaps(

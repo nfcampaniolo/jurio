@@ -140,9 +140,10 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
             organo_giudicante: item.court ?? item.organo_giudicante ?? "",
             massima: truncate(item.summary ?? item.legalPrinciple, 1200),
             type: item._type,
+            punteggio: roundScore(item._score),
           },
           normeCitate: normalizeArray(
-            item.norme_citate ?? item.riferimenti_normativi_key
+            item.norme_citate ?? item.riferimenti_normativi ?? item.riferimenti_normativi_key
           ),
           precedentiCitati: normalizePrecedenti(item.precedenti_citati),
         });
@@ -179,6 +180,7 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
             data_documento: item.documentDate ?? item.data_documento ?? "",
             pagine: item.pages ?? item.pagine ?? "",
             contenuto: truncate(item.content ?? item.summary, 1500),
+            punteggio: roundScore(item._score),
           },
           normeCitate: normalizeArray(item.citedNorms ?? item.norme_citate),
           precedentiCitati: normalizePrecedenti(
@@ -210,6 +212,7 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
           metadata: {
             fonte: item.source ?? item.fonte ?? "",
             contenuto: truncate(item.content ?? item.summary, 1800),
+            punteggio: roundScore(item.score),
           },
           normeCitate: [],
           precedentiCitati: [],
@@ -222,9 +225,11 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
         const existing = registry.get(registryKey);
         const riassunto = truncate(item.summary, 2000);
         const questioni = truncate(item.legalIssues, 1500);
+        const norme = normalizeArray(item.norme);
         if (existing) {
           existing.metadata.riassunto = riassunto;
           existing.metadata.questioniGiuridiche = questioni;
+          existing.normeCitate = Array.from(new Set([...existing.normeCitate, ...norme]));
           if (item.fileName) existing.label = normalizeText(item.fileName);
         } else {
           registry.set(registryKey, {
@@ -235,7 +240,7 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
             label: normalizeText(item.fileName) || "Documento utente",
             url: null,
             metadata: { riassunto, questioniGiuridiche: questioni, estratti: [] },
-            normeCitate: [],
+            normeCitate: norme,
             precedentiCitati: [],
           });
         }
@@ -343,22 +348,51 @@ export const isUrl = (val: string) => {
   }
 };
 
+/** Punteggio di pertinenza misurato dalla ricerca (0-100), null se lo strumento non lo fornisce. */
+function roundScore(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? Math.round(Math.min(Math.max(value, 0), 1) * 100) : null;
+}
+
+/** Forma unica di una fonte della mappa dialettica: stessi campi per ogni fonte, sempre con titolo. */
+export interface FonteDialettica {
+  id: string;
+  fonte: "interna" | "web";
+  tipoFonte: string;
+  titolo: string;
+  url: string | null;
+  /** Valutazione del modello (0-100). */
+  gradoPertinenza: number;
+  /** Pertinenza misurata dalla ricerca (0-100), null se non disponibile. */
+  punteggioRicerca: number | null;
+  /** Esclusione decisa dall'utente: il modello non la imposta. */
+  escluso: boolean;
+  nuova: boolean;
+}
+
+const hostnameOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
 export const validaFonti = (
   fonti: any[],
-  knownSources: { nodeId: string; sourceId: string; kind?: string; label?: string; url?: string | null }[] = []
-) => {
+  knownSources: { nodeId: string; sourceId: string; kind?: string; label?: string; url?: string | null; metadata?: Record<string, any> }[] = []
+): FonteDialettica[] => {
   if (!Array.isArray(fonti)) return [];
   const nodeToSource = new Map(
     knownSources.map((source) => [source.nodeId, source.sourceId])
   );
-  const fontiValide = [];
+  const fontiValide: FonteDialettica[] = [];
   for (const item of fonti) {
     if (!item || !item.id || !item.fonte) continue;
     const rawId = String(item.id).trim();
     // Il modello può restituire l'id del nodo della mappa (prov_xxx) invece dell'id reale del provvedimento
     const id = nodeToSource.get(rawId) ?? rawId;
     const validUrl = isUrl(id);
-    
+
     if (item.fonte === "web" && !validUrl) {
       console.warn(`[Validazione] Scartata fonte web non valida: ${id}`);
       continue;
@@ -367,17 +401,20 @@ export const validaFonti = (
       console.warn("[Validazione] Scartata fonte interna non valida (era URL)");
       continue;
     }
-    // Preserva escluso, nuova e qualsiasi altro campo passato nel payload
-    const known = knownSources.find((source) => source.sourceId === id) as
-      | { kind?: string; label?: string; url?: string | null }
-      | undefined;
-    const tipo = item.fonte === "web" ? "web" : known?.kind;
+    const known = knownSources.find((source) => source.sourceId === id);
+    const isWeb = item.fonte === "web";
+    const grado = Number(item.gradoPertinenza);
+    const punteggio = known?.metadata?.punteggio;
     fontiValide.push({
-      ...item,
       id,
-      ...(tipo ? { tipoFonte: tipo } : {}),
-      ...(known?.label && item.fonte !== "web" ? { titolo: known.label } : {}),
-      ...(known?.url && item.fonte !== "web" ? { url: known.url } : {}),
+      fonte: isWeb ? "web" : "interna",
+      tipoFonte: isWeb ? "web" : known?.kind ?? "provvedimento",
+      titolo: normalizeText(known?.label) || (isWeb ? hostnameOf(id) : "Fonte"),
+      url: isWeb ? id : known?.url ?? null,
+      gradoPertinenza: Number.isFinite(grado) ? Math.round(Math.min(Math.max(grado, 0), 100)) : 0,
+      punteggioRicerca: typeof punteggio === "number" ? punteggio : null,
+      escluso: false,
+      nuova: false,
     });
   }
   return fontiValide;

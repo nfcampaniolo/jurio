@@ -88,6 +88,33 @@ describe("deep-analysis request helpers", () => {
     expect(res.status).toHaveBeenCalledWith(202);
   });
 
+  it("F6id without attachment: does not start, asks for the file and consumes no quota", async () => {
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    // Quesito reale F6id (estratto), nessun allegato.
+    await executeDeepAnalysis({ body: {
+      action: "start_research", sessionId: "s1", docs: [],
+      prompt: "dammi un parere sull'allegato comparsa di costituzione e risposta finale indicando punti positivi e negativi.",
+    } } as never, res as never);
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ code: "ATTACHMENT_REQUIRED" }));
+    expect(mocks.validate).not.toHaveBeenCalled();
+    expect(mocks.db.collection).not.toHaveBeenCalled();
+  });
+
+  it("starts when the user confirms that the attachment does not exist", async () => {
+    const tx = { get: vi.fn().mockResolvedValue({ exists: false, data: () => undefined }), set: vi.fn() };
+    mocks.db.runTransaction = vi.fn(async (fn: (t: typeof tx) => Promise<void>) => fn(tx));
+    mocks.db.collection.mockImplementation((name: string) => name === "register"
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }
+      : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }) }) });
+    const res = { status: vi.fn().mockReturnThis(), json: vi.fn() };
+    await executeDeepAnalysis({ body: {
+      action: "start_research", sessionId: "s1", docs: [], confirmNoAttachment: true,
+      prompt: "dammi un parere sull'allegato comparsa di costituzione e risposta finale",
+    } } as never, res as never);
+    expect(res.status).toHaveBeenCalledWith(202);
+  });
+
   it("returns a not-found response when refinement targets an absent session", async () => {
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }

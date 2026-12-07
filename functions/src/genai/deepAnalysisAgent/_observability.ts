@@ -13,6 +13,8 @@ export type DeepAnalysisPhase =
   | "research_mapping"
   | "research_mapping_retry"
   | "refine_mapping"
+  | "coverage"
+  | "review"
   | "synthesis";
 
 type DeepAnalysisLogEvent =
@@ -22,7 +24,8 @@ type DeepAnalysisLogEvent =
   | "phase_finished"
   | "phase_failed"
   | "tool_search_finished"
-  | "tool_search_failed";
+  | "tool_search_failed"
+  | "session_review";
 
 type DeepAnalysisLogFields = {
   correlationId: string;
@@ -36,6 +39,10 @@ type DeepAnalysisLogFields = {
   resultCount?: number;
   sourceCount?: number;
   errorType?: string;
+  /** Copertura della mappa: esito di dottrina e orientamento contrario, numero di allegati (nessun contenuto). */
+  coverage?: { dottrina: string; orientamentoContrario: string; allegati: number };
+  /** Sessioni dell'utente ancora in revisione, senza sintesi richiesta (task 8). */
+  sessionsInReview?: number;
 };
 
 const safeErrorTypes = new Set([

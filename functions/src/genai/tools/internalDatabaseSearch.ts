@@ -267,6 +267,10 @@ export const internalDatabaseSearch = ai.defineTool(
             summary: data.summary || data.massima || "",
             tipoMassima: data.tipo_massima ?? null,
             sourceUrl: isSafeHttpUrl(data.sourceUrl) ? data.sourceUrl : null,
+            // Norme richiamate dal provvedimento (estratte al caricamento): nodi "norma" della mappa del Deep Analysis.
+            riferimenti_normativi: Array.isArray(data.riferimenti_normativi)
+              ? data.riferimenti_normativi.filter((ref: unknown) => typeof ref === "string").slice(0, 10)
+              : [],
             _distance: rawDistance,
             _score: Math.max(0, 1 - rawDistance),
             ecli: data.ecli ?? "",

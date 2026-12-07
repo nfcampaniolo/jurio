@@ -7,6 +7,8 @@ import { WorkspaceHeader } from "./WorkspaceHeader";
 import { DraftPhase } from "./DraftPhase";
 import { ReviewPhase } from "./ReviewPhase";
 import { AccessDenied } from "@/shared/components/AccessDenied";
+import { ConfirmModal } from "@/shared/components/ConfirmModal";
+import { ATTACHMENT_REQUIRED_ERROR } from "../utils/attachmentMention";
 import type { AttachedDocument } from "@/interfaces/interfaces";
 import type { DeepAnalysisConfig, PrecedenteReperito } from "../hooks/types";
 
@@ -127,11 +129,15 @@ export const WorkspaceIndagine: React.FC<Props> = ({
     setMessaggioEsito(null);
   };
 
-  const handleEseguiRicercaConLog = async () => {
+  const handleEseguiRicercaConLog = async (confirmNoAttachment = false) => {
     if (!quesito.trim()) return;
     try {
-      await avviaRicercaPrecedenti(quesito, configurazione, attachedDocs, onSessionCreated);
+      await avviaRicercaPrecedenti(quesito, configurazione, attachedDocs, onSessionCreated, confirmNoAttachment);
     } catch (err: unknown) {
+      if (err instanceof Error && err.message === ATTACHMENT_REQUIRED_ERROR) {
+        setAllegatoMancante(true);
+        return;
+      }
       const errorMsg = err instanceof Error ? err.message : "Errore imprevisto durante l'indagine.";
       console.error("Dettaglio errore:", err);
       toast.error(errorMsg);
@@ -159,6 +165,8 @@ export const WorkspaceIndagine: React.FC<Props> = ({
     await avviaGenerazioneSintesi();
   };
 
+  const [allegatoMancante, setAllegatoMancante] = useState(false);
+
   const fontiFav = activeSession?.mappaDialettica?.orientamentoFavorevole?.fonti || [];
   const fontiCont = activeSession?.mappaDialettica?.orientamentoContrario?.fonti || [];
   const tutteLeFonti: PrecedenteReperito[] = [...fontiFav, ...fontiCont];
@@ -176,6 +184,19 @@ export const WorkspaceIndagine: React.FC<Props> = ({
       >
         <div className="absolute -top-20 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full bg-(--color-primary)/10 blur-3xl" />
       </motion.div>
+
+      <ConfirmModal
+        isOpen={allegatoMancante}
+        title="Allegato mancante"
+        message="Il quesito fa riferimento a un allegato, ma non hai allegato alcun documento. Allega il file con il pulsante «Allegati» oppure conferma che non esiste e avvia l'indagine sul solo testo del quesito."
+        confirmText="Avvia senza allegato"
+        cancelText="Allego il file"
+        onConfirm={() => {
+          setAllegatoMancante(false);
+          void handleEseguiRicercaConLog(true);
+        }}
+        onCancel={() => setAllegatoMancante(false)}
+      />
 
       {/* 🛡️ Access Gate attivabile in caso di 401/403 o permessi negati */}
       {isAccessDenied && <AccessDenied />}
@@ -207,7 +228,7 @@ export const WorkspaceIndagine: React.FC<Props> = ({
               quesito={quesito}
               setQuesito={setQuesitoLocale}
               isProcessing={isProcessing}
-              onEseguiRicerca={handleEseguiRicercaConLog}
+              onEseguiRicerca={() => void handleEseguiRicercaConLog()}
               onDropFiles={onDropFiles}
               onOpenDocsModal={onOpenDocsModal}
               configurazione={configurazione}

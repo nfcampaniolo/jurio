@@ -104,7 +104,7 @@ export const PrecedenteCard: React.FC<Props> = ({
                 ].join(" ")}
                 style={{ fontFamily: "var(--font-serif)" }}
               >
-                {isWeb ? "Fonte web" : isProvvedimento ? organo : precedente.titolo || tipoLabel}
+                {isWeb ? precedente.titolo || "Fonte web" : isProvvedimento ? organo : precedente.titolo || tipoLabel}
               </h3>
 
               {precedente.nuova && (

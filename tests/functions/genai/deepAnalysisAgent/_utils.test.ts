@@ -36,8 +36,11 @@ describe("deep-analysis source utilities", () => {
     })).toEqual(["s1", "s2"]);
     expect(isUrl("https://example.org")).toBe(true);
     expect(isUrl("javascript:alert(1)")).toBe(false);
-    expect(validaFonti([{ id: "https://example.org", fonte: "web" }, { id: "url", fonte: "interna" }]))
-      .toEqual([{ id: "https://example.org", fonte: "web", tipoFonte: "web" }, { id: "url", fonte: "interna" }]);
+    // Forma unica: stessi campi per ogni fonte, sempre con titolo; escluso lo decide l'utente, non il modello.
+    expect(validaFonti([{ id: "https://example.org", fonte: "web", escluso: true }, { id: "url", fonte: "interna" }])).toEqual([
+      { id: "https://example.org", fonte: "web", tipoFonte: "web", titolo: "example.org", url: "https://example.org", gradoPertinenza: 0, punteggioRicerca: null, escluso: false, nuova: false },
+      { id: "url", fonte: "interna", tipoFonte: "provvedimento", titolo: "Fonte", url: null, gradoPertinenza: 0, punteggioRicerca: null, escluso: false, nuova: false },
+    ]);
     expect(validaFonti([{ id: "https://bad", fonte: "interna" }, { id: "not-url", fonte: "web" }])).toEqual([]);
   });
 

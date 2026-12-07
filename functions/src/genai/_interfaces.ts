@@ -22,6 +22,8 @@ export interface DeepAnalysisRequestBody {
   direttivaHitl?: string;
   docs?: string[];
   config?: Partial<DeepAnalysisConfig>;
+  /** L'utente conferma che l'allegato citato nel quesito non esiste (task 8). */
+  confirmNoAttachment?: boolean;
 }
 
 export interface DeepAnalysisJob {

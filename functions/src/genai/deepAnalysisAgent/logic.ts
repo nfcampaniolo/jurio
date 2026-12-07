@@ -8,6 +8,7 @@ import { DeepAnalysisRequestBody, DeepAnalysisConfig, DeepAnalysisJob, DEFAULT_C
 import { InquadramentoSchema, MappaDialetticaSchema } from "./_schema";
 import { researchAnalysisFlow, refineResearchFlow, generateSynthesisReportFlow } from "./flow";
 import { reportDeepAnalysisProgress } from "./_progress";
+import { ATTACHMENT_REQUIRED_MESSAGE, mentionsAttachment } from "./_attachments";
 import { logSafeError } from "../../_logging";
 import {
   createDeepAnalysisCorrelationId,
@@ -15,6 +16,9 @@ import {
   logDeepAnalysisEvent,
 } from "./_observability";
 const db = getDb();
+
+export const REVIEW_READY_MESSAGE =
+  "Mappa pronta per la revisione: verifica le fonti e, quando sei pronto, genera la sintesi strategica.";
 
 /**
  * Normalizza e pulisce la lista dei documenti allegati.
@@ -108,7 +112,7 @@ export function createDeepAnalysisTitle(prompt: string): string {
 export async function executeDeepAnalysis(req: Request, res: Response): Promise<void> {
   return withSecureApiEndpoint(req, res, async (uid): Promise<void> => {
     const body = req.body as DeepAnalysisRequestBody;
-    const { action, sessionId, prompt, direttivaHitl, docs, config } = body;
+    const { action, sessionId, prompt, direttivaHitl, docs, config, confirmNoAttachment } = body;
 
     const validActions = new Set<DeepAnalysisRequestBody["action"]>([
       "start_research",
@@ -123,6 +127,19 @@ export async function executeDeepAnalysis(req: Request, res: Response): Promise<
 
     if (typeof sessionId !== "string" || !sessionId.trim()) {
       res.status(400).json({ error: "Bad Request", details: "SessionId mancante o non valido." });
+      return;
+    }
+
+    // Quesito che rimanda a un allegato, senza allegati: l'indagine non parte (né consuma la quota)
+    // finché l'utente non allega il file o conferma che non esiste.
+    if (
+      action === "start_research" &&
+      typeof prompt === "string" &&
+      mentionsAttachment(prompt) &&
+      normalizeDeepAnalysisDocs(docs).length === 0 &&
+      confirmNoAttachment !== true
+    ) {
+      res.status(422).json({ error: "Attachment required", code: "ATTACHMENT_REQUIRED", details: ATTACHMENT_REQUIRED_MESSAGE });
       return;
     }
 
@@ -188,6 +205,8 @@ export async function executeDeepAnalysis(req: Request, res: Response): Promise<
         const queuedSession: Record<string, unknown> = {
           user: uid,
           job,
+          // Quando è stata chiesta la sintesi: con reviewAt misura quanto le indagini restano in revisione.
+          ...(action === "generate_synthesis" ? { synthesisRequestedAt: now } : {}),
           progress: {
             phase: action,
             message: "Analisi in coda. Puoi chiudere questa pagina: ti avviseremo quando sarà pronta.",
@@ -285,7 +304,7 @@ export async function processDeepAnalysisJob(sessionId: string): Promise<void> {
     return;
   }
   if (job.resultReady) {
-    await finishDeepAnalysisJob(sessionRef, uid, sessionId, job.id, "completed");
+    await finishDeepAnalysisJob(sessionRef, uid, sessionId, job.id, "completed", job.action);
     logDeepAnalysisEvent("job_finished", {
       correlationId,
       action: job.action,
@@ -325,6 +344,8 @@ export async function processDeepAnalysisJob(sessionId: string): Promise<void> {
         mappaDialettica: output.mappaDialettica,
         mappaConcettuale: output.mappaConcettuale,
         fontiUsate: output.mappaConcettuale?.sourceIds ?? [],
+        copertura: output.copertura ?? null,
+        reviewAt: now,
         "job.resultReady": true,
         updatedAt: now,
       }), { merge: true });
@@ -397,7 +418,7 @@ export async function processDeepAnalysisJob(sessionId: string): Promise<void> {
       "error"
     );
   }
-  await finishDeepAnalysisJob(sessionRef, uid, sessionId, job.id, status);
+  await finishDeepAnalysisJob(sessionRef, uid, sessionId, job.id, status, job.action);
   logDeepAnalysisEvent("job_finished", {
     correlationId,
     action: job.action,
@@ -413,23 +434,28 @@ async function finishDeepAnalysisJob(
   uid: string,
   sessionId: string,
   jobId: string,
-  status: "completed" | "failed"
+  status: "completed" | "failed",
+  action?: DeepAnalysisJob["action"]
 ): Promise<void> {
   const batch = db.batch();
   const completed = status === "completed";
+  // Dopo ricerca o approfondimento la sessione resta in revisione: il messaggio indica il passo successivo.
+  const reviewReady = completed && action !== "generate_synthesis";
 
   batch.update(sessionRef, {
     "job.status": status,
     "job.completedAt": admin.firestore.FieldValue.serverTimestamp(),
     "progress.phase": completed ? "completed" : "error",
-    "progress.message": completed
-      ? "Risultato pronto. Apri l'indagine per consultare l'analisi."
-      : "Elaborazione non riuscita. Apri l'indagine per riprovare.",
+    "progress.message": reviewReady
+      ? REVIEW_READY_MESSAGE
+      : completed
+        ? "Risultato pronto. Apri l'indagine per consultare l'analisi."
+        : "Elaborazione non riuscita. Apri l'indagine per riprovare.",
     "progress.status": completed ? "completed" : "error",
     "progress.updatedAt": admin.firestore.FieldValue.serverTimestamp(),
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
-  void writeDeepAnalysisNotification(uid, sessionId, jobId, status, batch);
+  void writeDeepAnalysisNotification(uid, sessionId, jobId, status, batch, reviewReady);
   await batch.commit();
 }
 
@@ -438,7 +464,8 @@ async function writeDeepAnalysisNotification(
   sessionId: string,
   jobId: string,
   status: "completed" | "failed",
-  batch?: FirebaseFirestore.WriteBatch
+  batch?: FirebaseFirestore.WriteBatch,
+  reviewReady = false
 ): Promise<void> {
   const completed = status === "completed";
   const targetBatch = batch ?? db.batch();
@@ -446,8 +473,10 @@ async function writeDeepAnalysisNotification(
   targetBatch.set(notificationRef, {
     user: uid,
     title: completed ? "Analisi giurisprudenziale pronta" : "Analisi giurisprudenziale non completata",
-    message: completed
-      ? "Il risultato della tua indagine è pronto per la revisione."
+    message: reviewReady
+      ? REVIEW_READY_MESSAGE
+      : completed
+      ? "Il risultato della tua indagine è pronto."
       : "Non è stato possibile completare l'indagine. Puoi riavviarla dalla sessione.",
     type: "report",
     link: `/analisi/${sessionId}`,
