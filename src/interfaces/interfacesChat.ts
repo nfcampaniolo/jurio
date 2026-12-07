@@ -36,6 +36,8 @@ export interface Message {
   timestamp: Date;
   sources?: Source[];
   isHistorical?: boolean;
+  /** Il modello si è fermato prima della fine (es. limite di token): mostra il pulsante "Continua". */
+  incomplete?: boolean;
 }
 
 export interface ThreadItem {

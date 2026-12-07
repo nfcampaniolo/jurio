@@ -15,6 +15,8 @@ interface MessageListProps {
   activeSourceId: string | null;
   setActiveSourceId: (id: string | null) => void;
   handleSourceClick: (e: React.MouseEvent, source: Source) => void;
+  /** Chiede al modello il seguito di una risposta interrotta. */
+  onContinue?: () => void;
 }
 
 export const MessageList = ({
@@ -24,7 +26,8 @@ export const MessageList = ({
   messagesEndRef,
   activeSourceId,
   setActiveSourceId,
-  handleSourceClick
+  handleSourceClick,
+  onContinue
 }: MessageListProps) => {
   const [completedMessages, setCompletedMessages] = useState<Record<string, boolean>>({});
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -117,6 +120,22 @@ export const MessageList = ({
                       <p className="whitespace-pre-wrap leading-relaxed wrap-break-word">{msg.content}</p>
                     )}
                   </div>
+
+                  {msg.role === "model" && msg.incomplete && isFullyDisplayed && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-amber-700 dark:text-amber-300" role="note">
+                      <span>La risposta si è interrotta prima della fine.</span>
+                      {isLastMessage && onContinue && (
+                        <button
+                          type="button"
+                          onClick={onContinue}
+                          disabled={isStreaming}
+                          className="inline-flex items-center rounded-md border border-[#e3a536] px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-50 disabled:opacity-50 dark:text-amber-200 dark:hover:bg-amber-950/40"
+                        >
+                          Continua
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   {msg.content && (
                     <button

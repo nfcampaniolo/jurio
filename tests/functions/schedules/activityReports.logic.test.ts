@@ -15,6 +15,7 @@ vi.mock("@functions/_deps", () => ({
 const {
   computeAndSaveMonthlyActivityReports,
   computeConversationSignals,
+  looksInterrupted,
   getPreviousMonthRange,
   mapDeepAnalysisSession,
   toPlain,
@@ -125,10 +126,34 @@ describe("monthly activity reports", () => {
       messaggi_utente: 3,
       messaggi_modello: 2,
       risposte_vuote: 1,
+      risposte_interrotte: 0,
       risposte_senza_fonti: 1,
       domande_senza_risposta: 1,
       lunghezza_media_risposta: 4,
     });
+  });
+
+  it("detects answers cut mid-sentence or on a heading without body", () => {
+    // Finali reali delle risposte interrotte di novembre 2026 (report conversazioni)
+    expect(looksInterrupted("Il fulcro del giudizio è rappresentato dal principio.\n\n### Analisi")).toBe(true);
+    expect(looksInterrupted("ove insistevano i due gradini irregolari e")).toBe(true);
+    expect(looksInterrupted("rappresentato e difeso dall’Avv. M. S")).toBe(true);
+    expect(looksInterrupted("*   Tuttavia, nella formula di introduzione dei beni")).toBe(true);
+    expect(looksInterrupted("Non trova applicazione la deroga del \"nucleo ristretto\" (composto")).toBe(true);
+    // Testi sintetici conclusi normalmente
+    expect(looksInterrupted("Conclusione della risposta.")).toBe(false);
+    expect(looksInterrupted("* **Punto finale** dell'elenco con enfasi**")).toBe(false);
+    expect(looksInterrupted("| colonna | valore |")).toBe(false);
+    expect(looksInterrupted("")).toBe(false);
+    expect(looksInterrupted("Nessuna risposta generata.")).toBe(false);
+  });
+
+  it("counts interrupted answers in the conversation signals", () => {
+    const signals = computeConversationSignals([
+      { id: "1", ora: null, ruolo: "utente", testo: "domanda" },
+      { id: "2", ora: null, ruolo: "assistente", testo: "testo", fonti: [], interrotta: true },
+    ] as never);
+    expect(signals.risposte_interrotte).toBe(1);
   });
 
   it("counts the legacy placeholder as an empty answer", () => {
@@ -252,6 +277,27 @@ describe("monthly activity reports", () => {
     const message = savedReport("reports/conversations/monthly/2026_10.json").utenti[0].chat[0].messaggi[0];
     expect(message).toMatchObject({ troncato: true, lunghezza_originale: 7000 });
     expect(message.testo).toHaveLength(6001);
+  });
+
+  it("marks interrupted answers on the full text and keeps the saved finish reason", async () => {
+    // Arrange: testi sintetici; il primo supera 6000 caratteri ma finisce con un punto
+    mocks.getDb.mockReturnValue(fakeDb({
+      "chats/c1": { user: "u", updatedAt: ts("2026-10-20T10:00:00.000Z") },
+      "chats/c1/messages/m1": { role: "user", content: "domanda", timestamp: ts("2026-10-20T10:00:00.000Z") },
+      "chats/c1/messages/m2": { role: "model", content: `${"a".repeat(7000)}.`, sources: [], timestamp: ts("2026-10-20T10:00:01.000Z") },
+      "chats/c1/messages/m3": { role: "user", content: "domanda", timestamp: ts("2026-10-20T10:00:02.000Z") },
+      "chats/c1/messages/m4": { role: "model", content: "Testo concluso.", finishReason: "length", incomplete: true, sources: [], timestamp: ts("2026-10-20T10:00:03.000Z") },
+    }));
+
+    // Act
+    await computeAndSaveMonthlyActivityReports(new Date(2026, 10, 1, 2));
+
+    // Assert
+    const report = savedReport("reports/conversations/monthly/2026_10.json");
+    const [, longAnswer, , flagged] = report.utenti[0].chat[0].messaggi;
+    expect(longAnswer.interrotta).toBeUndefined();
+    expect(flagged).toMatchObject({ interrotta: true, motivo_fine: "length" });
+    expect(report.riepilogo.risposte_interrotte).toBe(1);
   });
 
   it("saves the other report and rethrows when one of the two fails", async () => {

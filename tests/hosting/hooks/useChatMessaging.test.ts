@@ -81,7 +81,7 @@ function createSseStream(chunks: string[]) {
 }
 
 /* ---------- subject under test ---------- */
-import { useChatMessaging } from "@/features/chat/hooks/useChatMessaging";
+import { CONTINUE_PROMPT, useChatMessaging } from "@/features/chat/hooks/useChatMessaging";
 
 describe("useChatMessaging Hook Suite", () => {
   let messagesState: Message[] = [];
@@ -266,6 +266,56 @@ describe("useChatMessaging Hook Suite", () => {
       expect(fetchCallBody.docs).toEqual([]);
       expect(fetchCallBody.prompt).toContain("[Testo selezionato in riferimento]:");
       expect(fetchCallBody.prompt).toContain("Art. 360 c.p.c. comma 1");
+    });
+
+    test("Continua: invia la richiesta di continuazione con gli allegati, senza toccare l'input né la citazione", async () => {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: createSseStream([
+          `data: ${JSON.stringify({ result: { risposta: "Seguito.", fonti: [], incompleta: false } })}\n\n`,
+          "data: [DONE]\n\n",
+        ]),
+      });
+
+      const { result } = renderHook(() =>
+        useChatMessaging({
+          ...defaultProps,
+          inputValue: "",
+          attachedDocs: [{ id: "doc-9", name: "atto.docx", size: "2048" }],
+          activeQuote: ["citazione"],
+        })
+      );
+
+      await act(async () => {
+        await result.current.handleContinue();
+      });
+
+      const body = JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body);
+      expect(body).toMatchObject({ prompt: CONTINUE_PROMPT, continuation: true, docs: ["doc-9"] });
+      expect(defaultProps.setInputValue).not.toHaveBeenCalled();
+      expect(messagesState[0]).toMatchObject({ role: "user", content: CONTINUE_PROMPT });
+      expect(messagesState[1]).toMatchObject({ role: "model", content: "Seguito.", incomplete: false });
+    });
+
+    test("segna come incompleta la risposta quando il backend lo indica", async () => {
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: createSseStream([
+          `data: ${JSON.stringify({ result: { risposta: "Testo interrotto", fonti: [], incompleta: true } })}\n\n`,
+          "data: [DONE]\n\n",
+        ]),
+      });
+
+      const { result } = renderHook(() => useChatMessaging(defaultProps));
+
+      await act(async () => {
+        await result.current.handleSendMessage();
+      });
+
+      expect(JSON.parse((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls[0][1].body).continuation).toBe(false);
+      expect(messagesState[1]).toMatchObject({ content: "Testo interrotto", incomplete: true });
     });
 
     test("recupera i metadati del fascicolo da Firestore se fascicoloId è presente", async () => {

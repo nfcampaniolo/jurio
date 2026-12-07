@@ -48,6 +48,7 @@ const fetchThreadMessages = async (
       content: data.content || '',
       timestamp: data.timestamp,
       sources: data.sources || undefined,
+      incomplete: data.incomplete === true,
       isHistorical: true
     } as Message;
   });

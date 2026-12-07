@@ -39,6 +39,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       old_chat_uuid,
       new_fascicolo_uuid,
       title,
+      continuation,
     } = body;
 
     // --- Azione: Migrazione Chat a Fascicolo ---
@@ -153,6 +154,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
         fascicoloId,
         metadatiFascicolo: normalizedMetadata,
         fascicoloTitolo: isFascicolo && typeof context?.title === "string" ? context.title : null,
+        continuation: continuation === true,
       });
 
       for await (const chunk of flowStream.stream) {

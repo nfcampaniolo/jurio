@@ -87,7 +87,7 @@ describe("legal-agent endpoint", () => {
     expect(mocks.validate).toHaveBeenCalledWith("u1", "legal_agent", { exists: true });
     expect(legalAgentFlow.stream).toHaveBeenCalledWith(expect.objectContaining({
       prompt: "question", docs: [" d1 "], filters: [], history: [], isFirstMessage: true,
-      userId: "u1", fascicoloId: null,
+      userId: "u1", fascicoloId: null, continuation: false,
     }));
     expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({
       uid: "u1", prompt: "question", parentId: "chat-1", isFirstMessage: true,

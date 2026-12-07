@@ -18,7 +18,7 @@ vi.mock("@functions/genai/tools/index", () => ({
   dynamicTools: mocks.tools,
 }));
 
-import { EMPTY_GENERATION_MESSAGE, legalAgentFlow } from "@functions/genai/legalAgent/flow";
+import { CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, legalAgentFlow } from "@functions/genai/legalAgent/flow";
 
 describe("legal-agent flow", () => {
   beforeEach(() => {
@@ -31,9 +31,70 @@ describe("legal-agent flow", () => {
     mocks.generate.mockResolvedValueOnce({ text: "Legal response", messages: [] });
     const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
     const result = await handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() });
-    expect(result).toEqual({ risposta: "Legal response", fonti: [], titoloGenerato: undefined });
+    expect(result).toEqual({ risposta: "Legal response", fonti: [], titoloGenerato: undefined, motivoFine: undefined, incompleta: false });
     expect(mocks.generate).toHaveBeenCalledOnce();
     expect(mocks.database).not.toHaveBeenCalled();
+  });
+
+  it("continues automatically when the model stops at the token limit", async () => {
+    // Testi sintetici: la prima generazione si ferma a metà parola per limite di token.
+    mocks.generate
+      .mockResolvedValueOnce({ text: "Prima parte dell'at", finishReason: "length", messages: [] })
+      .mockResolvedValueOnce({ text: "to, fino alla firma.", finishReason: "stop", messages: [] });
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+
+    const result = await handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(result).toMatchObject({ risposta: "Prima parte dell'atto, fino alla firma.", motivoFine: "stop", incompleta: false });
+    const continuation = mocks.generate.mock.calls[1][0];
+    expect(continuation.tools).toBeUndefined();
+    expect(continuation.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    expect(continuation.messages.at(-2)).toEqual({ role: "model", content: [{ text: "Prima parte dell'at" }] });
+    expect(continuation.messages.at(-1).content[0].text).toBe(CONTINUATION_INSTRUCTION);
+  });
+
+  it("marks the answer as incomplete when the automatic continuations are exhausted", async () => {
+    mocks.generate
+      .mockResolvedValueOnce({ text: "Parte 1 ", finishReason: "length", messages: [] })
+      .mockResolvedValueOnce({ text: "parte 2 ", finishReason: "length", messages: [] })
+      .mockResolvedValueOnce({ text: "parte 3", finishReason: "length", messages: [] });
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+
+    const result = await handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ risposta: "Parte 1 parte 2 parte 3", motivoFine: "length", incompleta: true });
+  });
+
+  it("continues a stored interrupted answer without tools, using the original request for profile and documents", async () => {
+    // Richiesta reale della chat 653c; testo della risposta sintetico.
+    mocks.tools.push({ name: "userFileSearch" }, { name: "internalDatabaseSearch" });
+    mocks.file.mockResolvedValueOnce([{ id: "chunk-1", fileName: "comparsa.docx", paragraphText: "estratto", _type: "document_chunk", _distance: 0.1 }]);
+    mocks.generate.mockResolvedValueOnce({ text: "...seguito dell'atto. Con osservanza.", finishReason: "stop", messages: [] });
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+
+    const result = await handler({
+      prompt: "Continua la risposta precedente dal punto in cui si è interrotta.",
+      continuation: true,
+      userId: "u1",
+      docs: ["doc-1"],
+      history: [
+        { role: "user", content: "elabora la nuova comparsa" },
+        { role: "model", content: "Ecc.ma Corte di Appello ... rappresentato e difeso dall'Avv. M. S" },
+      ],
+    }, { sendChunk: vi.fn() });
+
+    expect(mocks.file).toHaveBeenCalledWith({ query: "elabora la nuova comparsa" }, expect.anything());
+    expect(mocks.generate).toHaveBeenCalledOnce();
+    const call = mocks.generate.mock.calls[0][0];
+    expect(call.tools).toBeUndefined();
+    expect(call.model).toBe("vertexai/gemini-3.5-flash");
+    expect(call.config.maxOutputTokens).toBe(16_384);
+    expect(call.messages.at(-1).content.map((part: { text: string }) => part.text).join("\n")).toContain(CONTINUATION_INSTRUCTION);
+    expect(call.messages.at(-1).content.map((part: { text: string }) => part.text).join("\n")).not.toContain("internalDatabaseSearch");
+    expect(mocks.database).not.toHaveBeenCalled();
+    expect(mocks.web).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ risposta: "...seguito dell'atto. Con osservanza.", incompleta: false });
   });
 
   it("turns a blank direct response into an explicit error instead of a placeholder answer", async () => {

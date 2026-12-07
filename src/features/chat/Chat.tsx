@@ -94,6 +94,7 @@ export const LegalChatPage = () => {
     clearFilters,
     messagesEndRef,
     handleSendMessage,
+    handleContinue,
     toggleDocSelection,
     removeAttachment,
     seo,
@@ -256,6 +257,7 @@ export const LegalChatPage = () => {
             activeSourceId={activeSourceId}
             setActiveSourceId={setActiveSourceId}
             handleSourceClick={handleSourceClick}
+            onContinue={() => void handleContinue()}
           />
 
           <MessageTimeline messages={messages} />

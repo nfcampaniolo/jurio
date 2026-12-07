@@ -54,6 +54,12 @@ describe("legal-agent orchestration helpers", () => {
       webLimit: 2,
       thinkingLevel: "LOW",
     });
+    // Richieste reali di redazione (report novembre 2026): budget ampio sul modello pieno
+    expect(getExecutionProfile("elabora la nuova comparsa")).toMatchObject({
+      model: "vertexai/gemini-3.5-flash", maxOutputTokens: 16_384, synthesisMaxOutputTokens: 16_384, thinkingLevel: "MEDIUM",
+    });
+    expect(getExecutionProfile("riscrivimi tutto l'atto in modo che sia conforme")).toMatchObject({ maxOutputTokens: 16_384 });
+    expect(getExecutionProfile("a seguito di una profonda elaborazione degli allegati")).not.toMatchObject({ maxOutputTokens: 16_384 });
     expect(getExecutionProfile("x".repeat(600))).toMatchObject({
       dbLimit: 8,
       webLimit: 3,

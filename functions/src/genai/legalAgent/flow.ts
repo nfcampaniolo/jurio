@@ -47,6 +47,14 @@ export class EmptyGenerationError extends Error {
   }
 }
 
+/** Istruzione di continuazione: usata sia in automatico (limite di token) sia dal pulsante "Continua". */
+export const CONTINUATION_INSTRUCTION =
+  "[SISTEMA - CONTINUAZIONE]: La tua risposta precedente si è interrotta prima della fine. Prosegui esattamente dall'ultimo carattere scritto, anche se è a metà parola o a metà frase, senza ripetere nulla di quanto già scritto, senza premesse né commenti, mantenendo stile e struttura. Non introdurre fonti, sentenze o dati che non compaiano nel contesto della conversazione.";
+/** Continuazioni automatiche massime per risposta, oltre alla generazione iniziale. */
+const MAX_AUTO_CONTINUATIONS = 2;
+/** Motivi di chiusura che indicano un testo non terminato (Genkit: MAX_TOKENS → "length"). */
+const INCOMPLETE_FINISH_REASONS = new Set(["length", "interrupted", "aborted"]);
+
 const RETRY_SOURCES_PER_TOOL = 3;
 const RETRY_MAX_TOOL_CHARS = 12_000;
 
@@ -57,8 +65,24 @@ interface GenerationLike {
   usage?: { inputTokens?: number; outputTokens?: number; thoughtsTokens?: number };
 }
 
-const responseText = (response: GenerationLike | null | undefined): string =>
-  typeof response?.text === "string" ? response.text.trim() : "";
+const rawText = (response: GenerationLike | null | undefined): string =>
+  typeof response?.text === "string" ? response.text : "";
+const responseText = (response: GenerationLike | null | undefined): string => rawText(response).trim();
+const finishReasonOf = (response: GenerationLike | null | undefined): string | undefined =>
+  typeof response?.finishReason === "string" ? response.finishReason : undefined;
+
+/** L'ultima domanda "vera" dell'utente nella cronologia: serve a una continuazione per profilo e documenti. */
+function lastUserRequest(history: Array<Record<string, unknown>> | undefined): string | null {
+  const users = (history ?? []).filter((msg) => msg.role === "user" && typeof msg.content === "string");
+  for (let i = users.length - 1; i >= 0; i--) {
+    const content = String(users[i].content).trim();
+    if (content && !content.startsWith(CONTINUE_PROMPT_PREFIX)) return content;
+  }
+  return null;
+}
+
+/** Testo che il frontend invia (e salva come messaggio utente) quando si preme "Continua". */
+export const CONTINUE_PROMPT_PREFIX = "Continua la risposta precedente";
 
 const RESULT_ARRAY_KEYS = ["topMatches", "risultati", "results"] as const;
 
@@ -136,11 +160,14 @@ export const legalAgentFlow = ai.defineFlow(
       fascicoloId: z.string().nullable().optional(),
       metadatiFascicolo: z.record(z.unknown()).optional(),
       fascicoloTitolo: z.string().nullable().optional(),
+      continuation: z.boolean().optional(),
     }),
     outputSchema: z.object({
       risposta: z.string(),
       fonti: z.array(z.unknown()),
       titoloGenerato: z.string().optional(),
+      motivoFine: z.string().optional(),
+      incompleta: z.boolean().optional(),
     }),
     streamSchema: z.object({
       status: z.string().optional(),
@@ -164,7 +191,11 @@ export const legalAgentFlow = ai.defineFlow(
     };
 
     const prompt = input.prompt.trim();
-    const promptLower = prompt.toLowerCase();
+    // Pulsante "Continua": profilo e documenti seguono la richiesta originale, non il testo del pulsante.
+    const originalRequest = input.continuation ? lastUserRequest(input.history) : null;
+    const isContinuation = originalRequest !== null;
+    const requestText = originalRequest ?? prompt;
+    const promptLower = requestText.toLowerCase();
 
     safeSend({ status: "Analisi della richiesta..." });
 
@@ -183,7 +214,7 @@ export const legalAgentFlow = ai.defineFlow(
       ? generateChatTitle(prompt, true)
       : Promise.resolve(undefined);
 
-    const messages = prepareContextAndMessages({ ...input, prompt });
+    const messages = prepareContextAndMessages({ ...input, prompt: isContinuation ? CONTINUATION_INSTRUCTION : prompt });
     appendOrchestrationRule(messages);
 
     const toolContext: ToolContext = {
@@ -205,8 +236,8 @@ export const legalAgentFlow = ai.defineFlow(
       safeSend({ status: "Lettura dei documenti allegati..." });
       const preRetrievalStart = Date.now();
       try {
-        const documentQuery = prompt.length >= 3
-          ? prompt.slice(0, 4000)
+        const documentQuery = requestText.length >= 3
+          ? requestText.slice(0, 4000)
           : "Analizza i documenti allegati";
         const preRetrievalOutput = await userFileSearch({ query: documentQuery }, { context: toolContext });
         
@@ -246,7 +277,7 @@ export const legalAgentFlow = ai.defineFlow(
     const orchestrationReminder = `\n\n[SISTEMA - ISTRUZIONE IMPERATIVA]: Se la richiesta prevede di cercare provvedimenti, sentenze o casi analoghi, DEVI OBBLIGATORIAMENTE USARE ORA il tool 'internalDatabaseSearch' passandogli gli argomenti chiave. È SEVERAMENTE VIETATO inventare giurisprudenza o rispondere affidandoti solo alla memoria. Usa sempre i tool.`;
     
     const lastUserMessage = messages[messages.length - 1];
-    if (lastUserMessage && lastUserMessage.role === "user") {
+    if (!isContinuation && lastUserMessage && lastUserMessage.role === "user") {
       lastUserMessage.content.push({ text: orchestrationReminder });
     }
 
@@ -255,122 +286,180 @@ export const legalAgentFlow = ai.defineFlow(
     const initialTextChunks: string[] = [];
 
     let currentStage = "turn1";
+    let completion: { text: string; reason: string | undefined } = { text: "", reason: undefined };
+
+    // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
+    const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number) => {
+      let text = rawText(first);
+      let reason = finishReasonOf(first);
+      for (let i = 0; i < MAX_AUTO_CONTINUATIONS && reason === "length"; i++) {
+        currentStage = "continuation";
+        safeSend({ status: "Completamento del testo..." });
+        const continuationStart = Date.now();
+        const next = await generateWithQuotaRetry(() => ai.generate({
+          model,
+          messages: [
+            ...base,
+            { role: "model" as const, content: [{ text }] },
+            { role: "user" as const, content: [{ text: CONTINUATION_INSTRUCTION }] },
+          ],
+          config: { maxOutputTokens, thinkingConfig: { thinkingLevel: "LOW" } },
+        }));
+        console.log("[legalAgentFlow] Continuation", JSON.stringify({
+          attempt: i + 1, previousFinishReason: reason, finishReason: finishReasonOf(next),
+          durationMs: Date.now() - continuationStart, outputTokens: next?.usage?.outputTokens,
+          thoughtsTokens: next?.usage?.thoughtsTokens, addedChars: rawText(next).length,
+        }));
+        reason = finishReasonOf(next);
+        if (!rawText(next).trim()) break;
+        text += rawText(next);
+      }
+      return { text, reason };
+    };
 
     try {
-      safeSend({ status: "Districando..." });
-      const turn1Start = Date.now();
-
-      // PRIMA CHIAMATA LLM (Totalmente Agentica)
-      const turn1Response = await generateWithQuotaRetry(() => ai.generate({
-        model: selectedModel,
-        messages: messages,
-        tools: availableTools,
-        returnToolRequests: true,
-        context: toolContext,
-        config: {
-          maxOutputTokens: profile.maxOutputTokens,
-          thinkingConfig: { thinkingLevel: profile.thinkingLevel },
-        },
-        onChunk: (chunk: any) => {
-          const toolName = extractToolName(chunk);
-          if (toolName) {
-            safeSend({ status: `Ricerca in corso: ${toolName}...` });
-          } else if (typeof chunk?.text === "string" && chunk.text.length > 0) {
-            initialTextChunks.push(chunk.text);
-          }
-        },
-      }));
-
-      finalResponse = turn1Response;
-      markStage("turn1Ms", turn1Start);
-
-      // ESECUZIONE TOOL E SINTESI (Solo se l'LLM ha deciso di chiamarli)
-      if (Array.isArray(turn1Response.toolRequests) && turn1Response.toolRequests.length > 0) {
-        safeSend({ status: "Consultazione archivi in corso..." });
-        currentStage = "tools";
-        const toolsStart = Date.now();
-
-        const toolResponses = await executeRequestedTools(
-          turn1Response.toolRequests,
-          availableTools,
-          toolContext,
-          safeSend
-        );
-        
-        activeToolResponses = toolResponses;
-        markStage("toolsMs", toolsStart);
-      }
-
-      const isConversational = /^(grazie|ok|chiaro|perfetto|ciao|va bene|ottimo|esatto)[.!?]*$/i.test(promptLower);
-      if (!isConversational && activeToolResponses.length === 0 && rawOutputs.length === 0) {
-        safeSend({ status: "Ricerca delle fonti giuridiche..." });
-        currentStage = "fallbackSearch";
-        const fallbackStart = Date.now();
-        const legalReferenceQuery = /\b(art(?:icolo)?\.?|legge|d\.?\s*lgs\.?|codice|normativa|vigente|aggiornament\w*)\b/i.test(prompt);
-        const fallbackToolName = legalReferenceQuery ? "ricerca web" : "ricerca in banca dati interna";
-        const sourceQuery = prompt.slice(0, 3000);
-        const fallbackOutput = legalReferenceQuery
-          ? await webSearch({ query: sourceQuery, focus: "institutional" }, { context: toolContext })
-          : await internalDatabaseSearch({ searchType: "semantic", query: sourceQuery }, { context: toolContext });
-        activeToolResponses = [{
-          toolResponse: { name: fallbackToolName, output: fallbackOutput },
-        }];
-        markStage("fallbackSearchMs", fallbackStart);
-      }
-
-      if (activeToolResponses.length === 0 && initialTextChunks.length > 0) {
-        safeSend({ text: initialTextChunks.join("") });
-      }
-
-      if (activeToolResponses.length > 0) {
-        safeSend({ status: "Sintesi finale..." });
-        currentStage = "synthesis";
-        const synthesisStart = Date.now();
-        const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) =>
-          generateWithQuotaRetry(() => ai.generate({
-            model: profile.synthesisModel,
-            messages: [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses) }] }],
-            config: {
-              maxOutputTokens: profile.synthesisMaxOutputTokens,
-              thinkingConfig: { thinkingLevel },
-            },
-            onChunk: streamText
-              ? (chunk: any) => {
-                if (typeof chunk?.text === "string" && chunk.text.length > 0) safeSend({ text: chunk.text });
-              }
-              : undefined,
-          }));
-
-        finalResponse = await runSynthesis(activeToolResponses, profile.thinkingLevel, true);
-
+      if (isContinuation) {
+        currentStage = "continuation";
+        safeSend({ status: "Prosecuzione della risposta..." });
+        finalResponse = await generateWithQuotaRetry(() => ai.generate({
+          model: profile.synthesisModel,
+          messages,
+          config: {
+            maxOutputTokens: profile.synthesisMaxOutputTokens,
+            thinkingConfig: { thinkingLevel: "LOW" },
+          },
+        }));
         if (!responseText(finalResponse)) {
           logEmptyGeneration({
-            stage: "synthesis", attempt: 1, response: finalResponse,
-            durationMs: Date.now() - synthesisStart, sourcesCount: countSources(activeToolResponses, rawOutputs),
+            stage: "continuation", attempt: 1, response: finalResponse,
+            durationMs: Date.now() - flowStart, sourcesCount: countSources([], rawOutputs),
           });
-          // Il ragionamento conta nel limite di token in uscita: il nuovo tentativo ragiona meno e riceve
-          // solo le fonti più pertinenti. Il testo non viene trasmesso in streaming (arriva nel risultato finale).
-          safeSend({ status: "Sintesi finale (nuovo tentativo)..." });
-          const retryStart = Date.now();
-          const compactResponses = activeToolResponses.map((tr) => ({
-            toolResponse: { ...tr.toolResponse, output: compactToolOutput(tr.toolResponse?.output) },
-          }));
-          finalResponse = await runSynthesis(compactResponses, "LOW", false);
+          throw new EmptyGenerationError();
+        }
+        completion = await continueIfCut(messages, finalResponse, profile.synthesisModel, profile.synthesisMaxOutputTokens);
+      } else {
+        safeSend({ status: "Districando..." });
+        const turn1Start = Date.now();
+
+        // PRIMA CHIAMATA LLM (Totalmente Agentica)
+        const turn1Response = await generateWithQuotaRetry(() => ai.generate({
+          model: selectedModel,
+          messages: messages,
+          tools: availableTools,
+          returnToolRequests: true,
+          context: toolContext,
+          config: {
+            maxOutputTokens: profile.maxOutputTokens,
+            thinkingConfig: { thinkingLevel: profile.thinkingLevel },
+          },
+          onChunk: (chunk: any) => {
+            const toolName = extractToolName(chunk);
+            if (toolName) {
+              safeSend({ status: `Ricerca in corso: ${toolName}...` });
+            } else if (typeof chunk?.text === "string" && chunk.text.length > 0) {
+              initialTextChunks.push(chunk.text);
+            }
+          },
+        }));
+
+        finalResponse = turn1Response;
+        markStage("turn1Ms", turn1Start);
+
+        // ESECUZIONE TOOL E SINTESI (Solo se l'LLM ha deciso di chiamarli)
+        if (Array.isArray(turn1Response.toolRequests) && turn1Response.toolRequests.length > 0) {
+          safeSend({ status: "Consultazione archivi in corso..." });
+          currentStage = "tools";
+          const toolsStart = Date.now();
+
+          const toolResponses = await executeRequestedTools(
+            turn1Response.toolRequests,
+            availableTools,
+            toolContext,
+            safeSend
+          );
+        
+          activeToolResponses = toolResponses;
+          markStage("toolsMs", toolsStart);
+        }
+
+        const isConversational = /^(grazie|ok|chiaro|perfetto|ciao|va bene|ottimo|esatto)[.!?]*$/i.test(promptLower);
+        if (!isConversational && activeToolResponses.length === 0 && rawOutputs.length === 0) {
+          safeSend({ status: "Ricerca delle fonti giuridiche..." });
+          currentStage = "fallbackSearch";
+          const fallbackStart = Date.now();
+          const legalReferenceQuery = /\b(art(?:icolo)?\.?|legge|d\.?\s*lgs\.?|codice|normativa|vigente|aggiornament\w*)\b/i.test(prompt);
+          const fallbackToolName = legalReferenceQuery ? "ricerca web" : "ricerca in banca dati interna";
+          const sourceQuery = prompt.slice(0, 3000);
+          const fallbackOutput = legalReferenceQuery
+            ? await webSearch({ query: sourceQuery, focus: "institutional" }, { context: toolContext })
+            : await internalDatabaseSearch({ searchType: "semantic", query: sourceQuery }, { context: toolContext });
+          activeToolResponses = [{
+            toolResponse: { name: fallbackToolName, output: fallbackOutput },
+          }];
+          markStage("fallbackSearchMs", fallbackStart);
+        }
+
+        if (activeToolResponses.length === 0 && initialTextChunks.length > 0) {
+          safeSend({ text: initialTextChunks.join("") });
+        }
+
+        if (activeToolResponses.length > 0) {
+          safeSend({ status: "Sintesi finale..." });
+          currentStage = "synthesis";
+          const synthesisStart = Date.now();
+          let synthesisMessages: any[] = messages;
+          const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) => {
+            synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses) }] }];
+            return generateWithQuotaRetry(() => ai.generate({
+              model: profile.synthesisModel,
+              messages: synthesisMessages,
+              config: {
+                maxOutputTokens: profile.synthesisMaxOutputTokens,
+                thinkingConfig: { thinkingLevel },
+              },
+              onChunk: streamText
+                ? (chunk: any) => {
+                  if (typeof chunk?.text === "string" && chunk.text.length > 0) safeSend({ text: chunk.text });
+                }
+                : undefined,
+            }));
+          };
+
+          finalResponse = await runSynthesis(activeToolResponses, profile.thinkingLevel, true);
+
           if (!responseText(finalResponse)) {
             logEmptyGeneration({
-              stage: "synthesis", attempt: 2, response: finalResponse,
-              durationMs: Date.now() - retryStart, sourcesCount: countSources(compactResponses, rawOutputs),
+              stage: "synthesis", attempt: 1, response: finalResponse,
+              durationMs: Date.now() - synthesisStart, sourcesCount: countSources(activeToolResponses, rawOutputs),
+            });
+            // Il ragionamento conta nel limite di token in uscita: il nuovo tentativo ragiona meno e riceve
+            // solo le fonti più pertinenti. Il testo non viene trasmesso in streaming (arriva nel risultato finale).
+            safeSend({ status: "Sintesi finale (nuovo tentativo)..." });
+            const retryStart = Date.now();
+            const compactResponses = activeToolResponses.map((tr) => ({
+              toolResponse: { ...tr.toolResponse, output: compactToolOutput(tr.toolResponse?.output) },
+            }));
+            finalResponse = await runSynthesis(compactResponses, "LOW", false);
+            if (!responseText(finalResponse)) {
+              logEmptyGeneration({
+                stage: "synthesis", attempt: 2, response: finalResponse,
+                durationMs: Date.now() - retryStart, sourcesCount: countSources(compactResponses, rawOutputs),
+              });
+              throw new EmptyGenerationError();
+            }
+          }
+          completion = await continueIfCut(synthesisMessages, finalResponse, profile.synthesisModel, profile.synthesisMaxOutputTokens);
+          markStage("synthesisMs", synthesisStart);
+        } else {
+          if (!responseText(finalResponse)) {
+            logEmptyGeneration({
+              stage: "direct", attempt: 1, response: finalResponse,
+              durationMs: Date.now() - flowStart, sourcesCount: countSources([], rawOutputs),
             });
             throw new EmptyGenerationError();
           }
+          completion = await continueIfCut(messages, finalResponse, profile.model, profile.maxOutputTokens);
         }
-        markStage("synthesisMs", synthesisStart);
-      } else if (!responseText(finalResponse)) {
-        logEmptyGeneration({
-          stage: "direct", attempt: 1, response: finalResponse,
-          durationMs: Date.now() - flowStart, sourcesCount: countSources([], rawOutputs),
-        });
-        throw new EmptyGenerationError();
       }
 
     } catch (error: unknown) {
@@ -404,9 +493,11 @@ export const legalAgentFlow = ai.defineFlow(
 
     return {
       // Un testo vuoto non arriva qui: viene trasformato in EmptyGenerationError nel blocco di generazione.
-      risposta: finalResponse.text,
+      risposta: completion.text,
       fonti: fontiFinali,
       titoloGenerato,
+      motivoFine: completion.reason,
+      incompleta: completion.reason !== undefined && INCOMPLETE_FINISH_REASONS.has(completion.reason),
     };
   }
 );

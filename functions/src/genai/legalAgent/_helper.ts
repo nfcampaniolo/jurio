@@ -174,6 +174,10 @@ export function prepareContextAndMessages(input: {
   ];
 }
 
+/** Verbi di redazione: "elaborazione" o "riscrittura" come sostantivi non bastano. */
+const DRAFTING_SIGNALS = /\b(?:(?:ri)?elabora|redigi|riscrivi|stendi|predisponi)(?:mi|ci|lo|la|le|li|melo|mela)?\b|\bbozza\b/i;
+export const DRAFTING_MAX_OUTPUT_TOKENS = 16_384;
+
 export function getExecutionProfile(
   promptLower: string,
   options: { hasDocs?: boolean; hasFascicolo?: boolean; hasFilters?: boolean } = {}
@@ -186,6 +190,21 @@ export function getExecutionProfile(
     reasoningSignals.test(promptLower);
 
   const hasStructuredContext = Boolean(options.hasDocs || options.hasFascicolo || options.hasFilters);
+
+  // Redazione di un atto (comparsa, istanza, ricorso...): il testo può superare di molto il limite ordinario,
+  // e su Gemini il ragionamento consuma lo stesso limite. Budget ampio sul modello pieno; la continuazione
+  // nel flow copre comunque gli atti più lunghi.
+  if (DRAFTING_SIGNALS.test(promptLower)) {
+    return {
+      model: flashModel,
+      synthesisModel: flashModel,
+      maxOutputTokens: DRAFTING_MAX_OUTPUT_TOKENS,
+      synthesisMaxOutputTokens: DRAFTING_MAX_OUTPUT_TOKENS,
+      dbLimit: 5,
+      webLimit: 2,
+      thinkingLevel: needsDeepReasoning ? "HIGH" : "MEDIUM",
+    };
+  }
   // Usiamo il modello pieno solo quando c'è reale necessità di ragionamento
   // o contesto lungo/strutturato da orchestrare.
   const shouldUseFullModel =

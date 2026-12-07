@@ -10,6 +10,9 @@ import type { AgentState } from "./useLegalChat";
 
 const LEGAL_AGENT_ENDPOINT = getChatUrl();
 
+/** Testo del pulsante "Continua": il backend lo riconosce dal prefisso (CONTINUE_PROMPT_PREFIX nel flow). */
+export const CONTINUE_PROMPT = "Continua la risposta precedente dal punto in cui si è interrotta.";
+
 export interface FilterState {
   filterGrado: string;
   filterSezione: string;
@@ -58,12 +61,21 @@ export const useChatMessaging = ({
       setShowFilters(true); 
       return; 
     }
+    await sendToAgent({ userText: inputValue, continuation: false });
+  };
 
+  /** Pulsante "Continua" su una risposta interrotta: stessi allegati, nessuna citazione, nessun filtro da validare. */
+  const handleContinue = async () => {
+    if (!LEGAL_AGENT_ENDPOINT || isStreaming) return;
+    await sendToAgent({ userText: CONTINUE_PROMPT, continuation: true });
+  };
+
+  const sendToAgent = async ({ userText, continuation }: { userText: string; continuation: boolean }) => {
+    if (!LEGAL_AGENT_ENDPOINT) return;
     const genkitFilters = buildGenkitFilters(filterState);
-    const userText = inputValue;
 
     setMessages(prev => [...prev, { id: uuidv4(), role: "user", content: userText, timestamp: new Date() }]);
-    setInputValue("");
+    if (!continuation) setInputValue("");
     setAgentState("connecting");
     setAgentStatusText("");
     const agentMsgId = uuidv4();
@@ -76,7 +88,7 @@ export const useChatMessaging = ({
 
       let finalPrompt = userText;
       let finalDocs = attachedDocs.map(d => d.id);
-      if (activeQuote && activeQuote.length > 0) {
+      if (!continuation && activeQuote && activeQuote.length > 0) {
         finalPrompt = `${userText}\n\n[Testo selezionato in riferimento]:\n"""\n${activeQuote.join("\n\n")}\n"""`;
         finalDocs = [];
       }
@@ -93,7 +105,7 @@ export const useChatMessaging = ({
 
       const payload = {
         prompt: finalPrompt, userId: user?.uid, filters: genkitFilters, docs: finalDocs,
-        fascicoloId: fascicoloId || null, metadatiFascicolo: attualiMetadati,
+        fascicoloId: fascicoloId || null, metadatiFascicolo: attualiMetadati, continuation,
         context: { type: sessionType, chat_uuid: chatId || null, thread_uuid: threadId || null, fascicolo_uuid: fascicoloId || null, title: sessionTitle }
       };
 
@@ -174,7 +186,8 @@ export const useChatMessaging = ({
               setMessages(prev => prev.map(msg => msg.id === agentMsgId ? { 
                 ...msg, 
                 content: parsed.result.risposta || partialText || msg.content, 
-                sources: parsed.result.fonti || [] 
+                sources: parsed.result.fonti || [],
+                incomplete: parsed.result.incompleta === true,
               } : msg));
             }
           }
@@ -201,5 +214,5 @@ export const useChatMessaging = ({
     }
   };
 
-  return { handleSendMessage };
+  return { handleSendMessage, handleContinue };
 };

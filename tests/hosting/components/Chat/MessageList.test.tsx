@@ -111,6 +111,33 @@ describe("MessageList", () => {
     ).toBeInTheDocument();
   });
 
+  test("mostra l'avviso e il pulsante Continua solo sull'ultima risposta incompleta", () => {
+    const onContinue = vi.fn();
+    const messages: Message[] = [
+      { id: "m1", role: "model", content: "Prima risposta interrotta", incomplete: true, isHistorical: true } as Message,
+      { id: "m2", role: "user", content: "altra domanda", isHistorical: true } as Message,
+      { id: "m3", role: "model", content: "Ultima risposta interrotta", incomplete: true, isHistorical: true } as Message,
+    ];
+
+    render(<MessageList {...defaultProps} messages={messages} onContinue={onContinue} />);
+
+    expect(screen.getAllByText("La risposta si è interrotta prima della fine.")).toHaveLength(2);
+    const buttons = screen.getAllByRole("button", { name: "Continua" });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]);
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
+
+  test("non mostra il pulsante Continua per risposte complete o durante lo streaming", () => {
+    const complete: Message[] = [{ id: "m1", role: "model", content: "Risposta completa.", isHistorical: true } as Message];
+    const { rerender } = render(<MessageList {...defaultProps} messages={complete} onContinue={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Continua" })).not.toBeInTheDocument();
+
+    const incomplete: Message[] = [{ id: "m2", role: "model", content: "Interrotta", incomplete: true, isHistorical: true } as Message];
+    rerender(<MessageList {...defaultProps} isStreaming messages={incomplete} onContinue={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Continua" })).toBeDisabled();
+  });
+
   test("renderizza messaggi utente e modello con Typewriter e Feedback", () => {
     const messages: Message[] = [
       {

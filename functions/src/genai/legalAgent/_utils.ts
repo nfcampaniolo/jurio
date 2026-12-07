@@ -65,6 +65,9 @@ export async function persistLegalAgentConversation(args: {
     role: "model",
     content: String(result?.risposta ?? ""),
     sources: Array.isArray(result?.fonti) ? result.fonti : [],
+    // Motivo di chiusura del modello ("stop", "length"...): serve al pulsante "Continua" e ai report.
+    finishReason: typeof result?.motivoFine === "string" ? result.motivoFine : null,
+    incomplete: result?.incompleta === true,
     timestamp: admin.firestore.Timestamp.fromMillis(nowMs + 1),
   });
 

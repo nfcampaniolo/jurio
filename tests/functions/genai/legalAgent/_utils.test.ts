@@ -50,7 +50,23 @@ describe("legal-agent response helpers", () => {
       threadId: null, isFirstMessage: false,
     });
     expect(mocks.batch.set).toHaveBeenCalledTimes(3);
+    expect(mocks.batch.set).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      role: "model", content: "Answer", finishReason: null, incomplete: false,
+    }));
     expect(mocks.batch.commit).toHaveBeenCalledOnce();
+  });
+
+  it("stores the finish reason and the incomplete flag with the model answer", async () => {
+    const messages = { doc: vi.fn(() => ({ id: "message" })) };
+    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => ({ collection: vi.fn() })) });
+    await persistLegalAgentConversation({
+      uid: "u1", prompt: "Question", result: { risposta: "Testo interrotto", fonti: [], motivoFine: "length", incompleta: true },
+      messagesRef: messages as never, parentId: "chat-1", isFascicolo: false,
+      threadId: null, isFirstMessage: false,
+    });
+    expect(mocks.batch.set).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      role: "model", content: "Testo interrotto", finishReason: "length", incomplete: true,
+    }));
   });
 
   it("persists generated titles on new fascicolo threads and retains a caller's parent title", async () => {

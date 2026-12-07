@@ -118,12 +118,15 @@ interface ReportMessage {
   lunghezza_originale?: number;
   migrato?: true;
   fonti?: Plain[];
+  interrotta?: true;
+  motivo_fine?: string;
 }
 
 interface ConversationSignals {
   messaggi_utente: number;
   messaggi_modello: number;
   risposte_vuote: number;
+  risposte_interrotte: number;
   risposte_senza_fonti: number;
   domande_senza_risposta: number;
   lunghezza_media_risposta: number;
@@ -155,6 +158,9 @@ function mapMessage(doc: FirebaseFirestore.QueryDocumentSnapshot): ReportMessage
   if (data.migrated) message.migrato = true;
   if (role === "model") {
     message.fonti = Array.isArray(data.sources) ? data.sources.map(summarizeSource) : [];
+    if (typeof data.finishReason === "string") message.motivo_fine = data.finishReason;
+    // Sul testo completo, non su quello troncato per il report.
+    if (data.incomplete === true || looksInterrupted(String(data.content ?? ""))) message.interrotta = true;
   }
   return message;
 }
@@ -170,6 +176,21 @@ export const isEmptyAnswer = (text: string): boolean => {
   return !trimmed || trimmed === LEGACY_EMPTY_ANSWER_PLACEHOLDER;
 };
 
+/** Fine "normale" di una riga: punteggiatura finale, chiusura di parentesi, virgolette, enfasi o tabella. */
+const TERMINAL_ENDING = /[.!?…;)\]»"”'*`_|]$/;
+
+/**
+ * Risposta che sembra interrotta: ultima riga senza punteggiatura finale (anche dentro un elenco),
+ * oppure un'intestazione Markdown senza corpo. Copre i messaggi salvati prima del campo `incomplete`.
+ */
+export function looksInterrupted(text: string): boolean {
+  const trimmed = text.trimEnd();
+  if (isEmptyAnswer(trimmed)) return false;
+  const lastLine = trimmed.slice(trimmed.lastIndexOf("\n") + 1).trim();
+  if (/^#{1,6}\s/.test(lastLine)) return true;
+  return !TERMINAL_ENDING.test(lastLine);
+}
+
 export function computeConversationSignals(messages: ReportMessage[]): ConversationSignals {
   const user = messages.filter((m) => m.ruolo === "utente");
   const model = messages.filter((m) => m.ruolo === "assistente");
@@ -179,6 +200,7 @@ export function computeConversationSignals(messages: ReportMessage[]): Conversat
     messaggi_utente: user.length,
     messaggi_modello: model.length,
     risposte_vuote: model.filter((m) => isEmptyAnswer(m.testo)).length,
+    risposte_interrotte: model.filter((m) => m.interrotta).length,
     risposte_senza_fonti: model.filter((m) => (m.fonti?.length ?? 0) === 0).length,
     domande_senza_risposta: unanswered,
     lunghezza_media_risposta: model.length ? Math.round(totalModelLength / model.length) : 0,
@@ -280,7 +302,7 @@ export async function buildConversationsReport(range: MonthRange) {
     return msgs?.[0]?.ora ?? String(entry.aggiornato_il ?? "");
   };
 
-  const totals = { utenti: uids.length, chat: 0, fascicoli: 0, thread: 0, messaggi: 0, risposte_vuote: 0, risposte_senza_fonti: 0, domande_senza_risposta: 0 };
+  const totals = { utenti: uids.length, chat: 0, fascicoli: 0, thread: 0, messaggi: 0, risposte_vuote: 0, risposte_interrotte: 0, risposte_senza_fonti: 0, domande_senza_risposta: 0 };
   const utenti = uids.map((uid) => {
     const entry = byUser[uid];
     entry.chat.sort((a, b) => firstMessageTime(a).localeCompare(firstMessageTime(b)));
@@ -298,6 +320,7 @@ export async function buildConversationsReport(range: MonthRange) {
     totals.messaggi += messaggi;
     for (const s of signals) {
       totals.risposte_vuote += s.risposte_vuote;
+      totals.risposte_interrotte += s.risposte_interrotte;
       totals.risposte_senza_fonti += s.risposte_senza_fonti;
       totals.domande_senza_risposta += s.domande_senza_risposta;
     }
@@ -322,7 +345,7 @@ export async function buildConversationsReport(range: MonthRange) {
       "Ogni utente ha 'chat' (conversazioni libere) e 'fascicoli' (pratiche con metadati e uno o più 'thread').",
       "I messaggi sono in ordine cronologico; ruolo 'utente' = domanda, 'assistente' = risposta del modello con le relative 'fonti'.",
       "Sono inclusi solo i messaggi del periodo; testi oltre " + MAX_TEXT_CHARS + " caratteri sono troncati ('troncato': true).",
-      "'segnali' riassume possibili anomalie: risposte vuote, risposte senza fonti, domande senza risposta, lunghezza media delle risposte.",
+      "'segnali' riassume possibili anomalie: risposte vuote, risposte interrotte (testo che finisce a metà frase o su un titolo senza corpo; per singolo messaggio 'interrotta' e 'motivo_fine'), risposte senza fonti, domande senza risposta, lunghezza media delle risposte.",
       "Obiettivo dell'analisi: individuare errori, risposte non pertinenti o non supportate da fonti, metadati estratti male e possibili miglioramenti.",
     ],
     riepilogo: totals,
