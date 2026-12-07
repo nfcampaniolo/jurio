@@ -75,6 +75,21 @@ describe("TestoIntegraleSidebar", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  test("il pop-up è montato su document.body (sopra header, barre e footer) e blocca lo scroll", () => {
+    mockUseTestoIntegrale.mockReturnValue({ status: "ready", blocks: BLOCKS });
+    const { container } = render(<TestoIntegraleSidebar id="doc-1" uid="user-1" />);
+
+    fireEvent.click(screen.getByText("Espandi"));
+    const dialog = screen.getByRole("dialog", { name: "Testo integrale" });
+
+    expect(dialog.parentElement).toBe(document.body);
+    expect(container.contains(dialog)).toBe(false);
+    expect(document.body.style.overflow).toBe("hidden");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.body.style.overflow).toBe("");
+  });
+
   test.each([
     ["unavailable", /non è disponibile/],
     ["error", /Riprova più tardi/],

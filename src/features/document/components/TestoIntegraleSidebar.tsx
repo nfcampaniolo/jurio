@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { FiMaximize2, FiX } from "react-icons/fi";
 import { DocumentActions } from "./DocumentActions";
 import { useTestoIntegrale } from "@/features/document/hooks/useTestoIntegrale";
@@ -46,7 +47,13 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
       if (e.key === "Escape") setExpanded(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // blocca lo scroll della pagina sotto il pop-up
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [expanded]);
 
   return (
@@ -100,12 +107,14 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
         )}
       </div>
 
-      {expanded && (
+      {/* Portal su document.body: il contenitore sticky creerebbe un contesto di
+          sovrapposizione e il pop-up resterebbe sotto header, barre e footer. */}
+      {expanded && createPortal(
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Testo integrale"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-6"
+          className="fixed inset-0 z-1000 flex items-center justify-center bg-black/50 p-2 sm:p-6"
           onClick={() => setExpanded(false)}
         >
           <div
@@ -128,7 +137,8 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
               <p className="mt-8 text-xs text-(--color-muted) font-light leading-relaxed">{AVVISO}</p>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

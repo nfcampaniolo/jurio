@@ -159,6 +159,17 @@ function mapMessage(doc: FirebaseFirestore.QueryDocumentSnapshot): ReportMessage
   return message;
 }
 
+/**
+ * Segnaposto che l'agente legale salvava al posto di una risposta vuota (fino a dicembre 2026).
+ * Il codice attuale non lo produce più, ma resta nei messaggi storici: va contato come risposta vuota.
+ */
+export const LEGACY_EMPTY_ANSWER_PLACEHOLDER = "Nessuna risposta generata.";
+
+export const isEmptyAnswer = (text: string): boolean => {
+  const trimmed = text.trim();
+  return !trimmed || trimmed === LEGACY_EMPTY_ANSWER_PLACEHOLDER;
+};
+
 export function computeConversationSignals(messages: ReportMessage[]): ConversationSignals {
   const user = messages.filter((m) => m.ruolo === "utente");
   const model = messages.filter((m) => m.ruolo === "assistente");
@@ -167,7 +178,7 @@ export function computeConversationSignals(messages: ReportMessage[]): Conversat
   return {
     messaggi_utente: user.length,
     messaggi_modello: model.length,
-    risposte_vuote: model.filter((m) => !m.testo.trim()).length,
+    risposte_vuote: model.filter((m) => isEmptyAnswer(m.testo)).length,
     risposte_senza_fonti: model.filter((m) => (m.fonti?.length ?? 0) === 0).length,
     domande_senza_risposta: unanswered,
     lunghezza_media_risposta: model.length ? Math.round(totalModelLength / model.length) : 0,

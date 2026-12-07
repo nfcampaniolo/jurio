@@ -36,6 +36,93 @@ async function generateWithQuotaRetry<T>(fn: () => Promise<T>, delaysMs: number[
   }
 }
 
+export const EMPTY_GENERATION_MESSAGE =
+  "Non è stato possibile generare la risposta a questa richiesta. Riprova tra qualche istante oppure riformula la domanda in modo più sintetico.";
+
+/** Il modello ha chiuso senza errori ma senza testo (es. budget di token esaurito dal ragionamento). */
+export class EmptyGenerationError extends Error {
+  constructor() {
+    super(EMPTY_GENERATION_MESSAGE);
+    this.name = "EmptyGenerationError";
+  }
+}
+
+const RETRY_SOURCES_PER_TOOL = 3;
+const RETRY_MAX_TOOL_CHARS = 12_000;
+
+interface GenerationLike {
+  text?: unknown;
+  finishReason?: unknown;
+  finishMessage?: unknown;
+  usage?: { inputTokens?: number; outputTokens?: number; thoughtsTokens?: number };
+}
+
+const responseText = (response: GenerationLike | null | undefined): string =>
+  typeof response?.text === "string" ? response.text.trim() : "";
+
+const RESULT_ARRAY_KEYS = ["topMatches", "risultati", "results"] as const;
+
+function countOutputItems(output: unknown): number {
+  if (Array.isArray(output)) return output.length;
+  if (output && typeof output === "object") {
+    const record = output as Record<string, unknown>;
+    const key = RESULT_ARRAY_KEYS.find((k) => Array.isArray(record[k]));
+    return key ? (record[key] as unknown[]).length : 1;
+  }
+  return output ? 1 : 0;
+}
+
+/** Fonti passate al modello: risultati dei tool più gli estratti dei documenti allegati. */
+function countSources(toolResponses: ToolResponseContext[], preloaded: unknown[]): number {
+  return preloaded.length + toolResponses.reduce((sum, tr) => sum + countOutputItems(tr.toolResponse?.output), 0);
+}
+
+/** Per il nuovo tentativo: solo i primi risultati di ogni tool (gli archivi li restituiscono ordinati per pertinenza). */
+function compactToolOutput(output: unknown): unknown {
+  if (Array.isArray(output)) return output.slice(0, RETRY_SOURCES_PER_TOOL);
+  if (typeof output === "string") return output.slice(0, RETRY_MAX_TOOL_CHARS);
+  if (output && typeof output === "object") {
+    const copy: Record<string, unknown> = { ...(output as Record<string, unknown>) };
+    for (const key of RESULT_ARRAY_KEYS) {
+      if (Array.isArray(copy[key])) copy[key] = (copy[key] as unknown[]).slice(0, RETRY_SOURCES_PER_TOOL);
+    }
+    return copy;
+  }
+  return output;
+}
+
+function buildSynthesisInstruction(toolResponses: ToolResponseContext[]): string {
+  const toolResultsContext = toolResponses.map((tr) => {
+    const name = tr.toolResponse?.name || "archivio";
+    const output = tr.toolResponse?.output;
+    const content = typeof output === "string" ? output : JSON.stringify(output, null, 2);
+    return `--- DATI REPERITI DA [${name}] ---\n${content}`;
+  }).join("\n\n");
+  return `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.`;
+}
+
+/** Solo metadati (nessun contenuto utente): motivo di chiusura, durata, token e numero di fonti. */
+function logEmptyGeneration(details: {
+  stage: string;
+  attempt: number;
+  response: GenerationLike | null;
+  durationMs: number;
+  sourcesCount: number;
+}) {
+  const { response } = details;
+  console.warn("[legalAgentFlow] Empty generation", JSON.stringify({
+    stage: details.stage,
+    attempt: details.attempt,
+    finishReason: typeof response?.finishReason === "string" ? response.finishReason : undefined,
+    finishMessage: typeof response?.finishMessage === "string" ? response.finishMessage.slice(0, 120) : undefined,
+    durationMs: details.durationMs,
+    inputTokens: response?.usage?.inputTokens,
+    outputTokens: response?.usage?.outputTokens,
+    thoughtsTokens: response?.usage?.thoughtsTokens,
+    sourcesCount: details.sourcesCount,
+  }));
+}
+
 export const legalAgentFlow = ai.defineFlow(
   {
     name: "legalAgentFlow",
@@ -167,6 +254,8 @@ export const legalAgentFlow = ai.defineFlow(
     let activeToolResponses: ToolResponseContext[] = [];
     const initialTextChunks: string[] = [];
 
+    let currentStage = "turn1";
+
     try {
       safeSend({ status: "Districando..." });
       const turn1Start = Date.now();
@@ -198,6 +287,7 @@ export const legalAgentFlow = ai.defineFlow(
       // ESECUZIONE TOOL E SINTESI (Solo se l'LLM ha deciso di chiamarli)
       if (Array.isArray(turn1Response.toolRequests) && turn1Response.toolRequests.length > 0) {
         safeSend({ status: "Consultazione archivi in corso..." });
+        currentStage = "tools";
         const toolsStart = Date.now();
 
         const toolResponses = await executeRequestedTools(
@@ -214,6 +304,7 @@ export const legalAgentFlow = ai.defineFlow(
       const isConversational = /^(grazie|ok|chiaro|perfetto|ciao|va bene|ottimo|esatto)[.!?]*$/i.test(promptLower);
       if (!isConversational && activeToolResponses.length === 0 && rawOutputs.length === 0) {
         safeSend({ status: "Ricerca delle fonti giuridiche..." });
+        currentStage = "fallbackSearch";
         const fallbackStart = Date.now();
         const legalReferenceQuery = /\b(art(?:icolo)?\.?|legge|d\.?\s*lgs\.?|codice|normativa|vigente|aggiornament\w*)\b/i.test(prompt);
         const fallbackToolName = legalReferenceQuery ? "ricerca web" : "ricerca in banca dati interna";
@@ -233,37 +324,53 @@ export const legalAgentFlow = ai.defineFlow(
 
       if (activeToolResponses.length > 0) {
         safeSend({ status: "Sintesi finale..." });
+        currentStage = "synthesis";
         const synthesisStart = Date.now();
-        const toolResultsContext = activeToolResponses.map((tr) => {
-          const name = tr.toolResponse?.name || "archivio";
-          const output = tr.toolResponse?.output;
-          const content = typeof output === "string" ? output : JSON.stringify(output, null, 2);
-          return `--- DATI REPERITI DA [${name}] ---\n${content}`;
-        }).join("\n\n");
-        const synthesisMessages = [
-          ...messages,
-          {
-            role: "user" as const,
-            content: [{
-              text: `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.`
-            }]
-          }
-        ];
+        const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) =>
+          generateWithQuotaRetry(() => ai.generate({
+            model: profile.synthesisModel,
+            messages: [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses) }] }],
+            config: {
+              maxOutputTokens: profile.synthesisMaxOutputTokens,
+              thinkingConfig: { thinkingLevel },
+            },
+            onChunk: streamText
+              ? (chunk: any) => {
+                if (typeof chunk?.text === "string" && chunk.text.length > 0) safeSend({ text: chunk.text });
+              }
+              : undefined,
+          }));
 
-        finalResponse = await generateWithQuotaRetry(() => ai.generate({
-          model: profile.synthesisModel,
-          messages: synthesisMessages,
-          config: {
-            maxOutputTokens: profile.synthesisMaxOutputTokens,
-            thinkingConfig: { thinkingLevel: profile.thinkingLevel },
-          },
-          onChunk: (chunk: any) => {
-            if (typeof chunk?.text === "string" && chunk.text.length > 0) {
-              safeSend({ text: chunk.text });
-            }
-          },
-        }));
+        finalResponse = await runSynthesis(activeToolResponses, profile.thinkingLevel, true);
+
+        if (!responseText(finalResponse)) {
+          logEmptyGeneration({
+            stage: "synthesis", attempt: 1, response: finalResponse,
+            durationMs: Date.now() - synthesisStart, sourcesCount: countSources(activeToolResponses, rawOutputs),
+          });
+          // Il ragionamento conta nel limite di token in uscita: il nuovo tentativo ragiona meno e riceve
+          // solo le fonti più pertinenti. Il testo non viene trasmesso in streaming (arriva nel risultato finale).
+          safeSend({ status: "Sintesi finale (nuovo tentativo)..." });
+          const retryStart = Date.now();
+          const compactResponses = activeToolResponses.map((tr) => ({
+            toolResponse: { ...tr.toolResponse, output: compactToolOutput(tr.toolResponse?.output) },
+          }));
+          finalResponse = await runSynthesis(compactResponses, "LOW", false);
+          if (!responseText(finalResponse)) {
+            logEmptyGeneration({
+              stage: "synthesis", attempt: 2, response: finalResponse,
+              durationMs: Date.now() - retryStart, sourcesCount: countSources(compactResponses, rawOutputs),
+            });
+            throw new EmptyGenerationError();
+          }
+        }
         markStage("synthesisMs", synthesisStart);
+      } else if (!responseText(finalResponse)) {
+        logEmptyGeneration({
+          stage: "direct", attempt: 1, response: finalResponse,
+          durationMs: Date.now() - flowStart, sourcesCount: countSources([], rawOutputs),
+        });
+        throw new EmptyGenerationError();
       }
 
     } catch (error: unknown) {
@@ -271,13 +378,18 @@ export const legalAgentFlow = ai.defineFlow(
       // Solo metadati del provider (nessun contenuto utente): servono a diagnosticare errori Vertex/Genkit.
       const providerError = error as { status?: unknown; code?: unknown; name?: unknown } | null;
       console.error("[legalAgentFlow] Generation failure detail", JSON.stringify({
+        stage: currentStage,
         status: typeof providerError?.status === "string" ? providerError.status : undefined,
         code: typeof providerError?.code === "number" || typeof providerError?.code === "string" ? providerError.code : undefined,
         name: typeof providerError?.name === "string" ? providerError.name.slice(0, 60) : undefined,
+        durationMs: Date.now() - flowStart,
+        sourcesCount: countSources(activeToolResponses, rawOutputs),
       }));
-      const msg = isQuotaError(error)
-        ? "Il servizio AI è temporaneamente sovraccarico. Riprova tra qualche istante."
-        : "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione.";
+      const msg = error instanceof EmptyGenerationError
+        ? EMPTY_GENERATION_MESSAGE
+        : isQuotaError(error)
+          ? "Il servizio AI è temporaneamente sovraccarico. Riprova tra qualche istante."
+          : "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione.";
       safeSend({ error: { message: msg } }); 
       throw new Error(msg);
     }
@@ -291,9 +403,8 @@ export const legalAgentFlow = ai.defineFlow(
     const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses);
 
     return {
-      risposta: typeof finalResponse?.text === "string" && finalResponse.text.trim()
-        ? finalResponse.text
-        : "Nessuna risposta generata.",
+      // Un testo vuoto non arriva qui: viene trasformato in EmptyGenerationError nel blocco di generazione.
+      risposta: finalResponse.text,
       fonti: fontiFinali,
       titoloGenerato,
     };

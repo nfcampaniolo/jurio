@@ -285,6 +285,20 @@ export async function consumePerMinuteFeature(uid: string, feature: JurioFeature
   });
 }
 
+/**
+ * Restituisce un utilizzo giornaliero già scalato, quando la richiesta non ha prodotto un risultato.
+ * `consumedAt` è l'istante del consumo: identifica il contatore giusto anche se la richiesta scavalca la mezzanotte.
+ */
+export async function refundDailyFeature(uid: string, feature: JurioFeatureType, consumedAt: Date): Promise<void> {
+  const ref = db.collection("usage").doc(uid).collection("days").doc(`${dayKeyRome(consumedAt)}_${feature}`);
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const prev = snap.exists ? Number(snap.data()?.count ?? 0) : 0;
+    if (prev <= 0) return;
+    tx.set(ref, { count: prev - 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  });
+}
+
 export async function consumeDailyFeature(uid: string, feature: JurioFeatureType, limit: number): Promise<{ remaining: number }> {
   // Isoliamo il contatore giornaliero unendo la chiave temporale alla feature
   const key = `${dayKeyRome()}_${feature}`;

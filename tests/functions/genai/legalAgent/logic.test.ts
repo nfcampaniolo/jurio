@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   secure: vi.fn((_req: unknown, _res: unknown, handler: (uid: string) => unknown) => handler("u1")),
   flowStream: { stream: vi.fn() },
   validate: vi.fn(),
+  refund: vi.fn().mockResolvedValue(undefined),
   persist: vi.fn().mockResolvedValue(undefined),
   migrate: vi.fn().mockResolvedValue(undefined),
   processDocs: vi.fn().mockResolvedValue(undefined),
@@ -14,7 +15,9 @@ const mocks = vi.hoisted(() => ({
   sendRaw: vi.fn(),
 }));
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db, sanitize: (value: unknown) => value }));
-vi.mock("@functions/_utils", () => ({ validateUserPlanAndLimits: mocks.validate, withSecureApiEndpoint: mocks.secure }));
+vi.mock("@functions/_utils", () => ({
+  validateUserPlanAndLimits: mocks.validate, refundDailyFeature: mocks.refund, withSecureApiEndpoint: mocks.secure,
+}));
 vi.mock("@functions/genai/legalAgent/flow", () => ({ legalAgentFlow: { stream: vi.fn() } }));
 vi.mock("@functions/genai/supportAgent/_metadata", () => ({ extractMetadataFromThread: mocks.extractMetadata }));
 vi.mock("@functions/genai/legalAgent/_utils", () => ({
@@ -29,6 +32,7 @@ describe("legal-agent endpoint", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.validate.mockResolvedValue(undefined);
+    mocks.refund.mockResolvedValue(undefined);
     mocks.persist.mockResolvedValue(undefined);
     mocks.migrate.mockResolvedValue(undefined);
     mocks.processDocs.mockResolvedValue(undefined);
@@ -89,5 +93,30 @@ describe("legal-agent endpoint", () => {
       uid: "u1", prompt: "question", parentId: "chat-1", isFirstMessage: true,
     }));
     expect(res.end).toHaveBeenCalledOnce();
+    expect(mocks.refund).not.toHaveBeenCalled();
+  });
+
+  it("sends an explicit error and refunds the usage when the flow produces no answer", async () => {
+    const historyMessages = { orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }) };
+    const chatRef = { collection: vi.fn(() => historyMessages) };
+    mocks.db.collection.mockImplementation((name: string) => name === "register"
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }
+      : { doc: () => chatRef });
+    const failure = new Error("Non è stato possibile generare la risposta a questa richiesta.");
+    const output = Promise.reject(failure);
+    output.catch(() => undefined);
+    vi.mocked(legalAgentFlow.stream).mockReturnValue({
+      stream: (async function* () { yield { status: "working" }; })(),
+      output,
+    } as never);
+    const req = { body: { prompt: "question", context: { chat_uuid: "chat-1" } }, on: vi.fn() };
+    const res = { on: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn(), writableEnded: false, end: vi.fn(), headersSent: true };
+
+    await executeLegalAgent(req as never, res as never);
+
+    expect(mocks.sendSse).toHaveBeenCalledWith(res, { error: { message: failure.message } });
+    expect(mocks.sendSse).not.toHaveBeenCalledWith(res, expect.objectContaining({ result: expect.anything() }));
+    expect(mocks.persist).not.toHaveBeenCalled();
+    expect(mocks.refund).toHaveBeenCalledWith("u1", "legal_agent", expect.any(Date));
   });
 });

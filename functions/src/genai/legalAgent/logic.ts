@@ -1,6 +1,6 @@
 import { Request, Response } from "express";
 import * as admin from "firebase-admin";
-import { validateUserPlanAndLimits, withSecureApiEndpoint } from "../../_utils";
+import { refundDailyFeature, validateUserPlanAndLimits, withSecureApiEndpoint } from "../../_utils";
 import { getDb, sanitize } from "../../_deps";
 import { legalAgentFlow } from "./flow";
 import { extractMetadataFromThread } from "../supportAgent/_metadata";
@@ -123,6 +123,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
     }
     
     // Validazione piano e limiti
+    const usageConsumedAt = new Date();
     await validateUserPlanAndLimits(uid, "legal_agent", userSnap);
 
     const dbHistory = historySnap.docs
@@ -193,6 +194,11 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
     } catch (streamErr) {
       const msg = streamErr instanceof Error ? streamErr.message : "Internal error";
       logSafeError("LEGAL_AGENT_STREAM_FAILED", streamErr);
+
+      // Nessuna risposta consegnata: l'utilizzo scalato da validateUserPlanAndLimits viene restituito.
+      await refundDailyFeature(uid, "legal_agent", usageConsumedAt).catch((error) => {
+        logSafeError("LEGAL_AGENT_USAGE_REFUND_FAILED", error);
+      });
 
       // Se gli header SSE sono già partiti, inviamo l'errore come evento SSE
       if (res.headersSent && !res.writableEnded) {

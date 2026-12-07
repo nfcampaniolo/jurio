@@ -18,7 +18,7 @@ vi.mock("@functions/genai/tools/index", () => ({
   dynamicTools: mocks.tools,
 }));
 
-import { legalAgentFlow } from "@functions/genai/legalAgent/flow";
+import { EMPTY_GENERATION_MESSAGE, legalAgentFlow } from "@functions/genai/legalAgent/flow";
 
 describe("legal-agent flow", () => {
   beforeEach(() => {
@@ -36,11 +36,61 @@ describe("legal-agent flow", () => {
     expect(mocks.database).not.toHaveBeenCalled();
   });
 
-  it("replaces a blank model response with the safe fallback", async () => {
+  it("turns a blank direct response into an explicit error instead of a placeholder answer", async () => {
     mocks.generate.mockResolvedValueOnce({ text: "  ", messages: [] });
+    const sendChunk = vi.fn();
     const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
-    await expect(handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() }))
-      .resolves.toMatchObject({ risposta: "Nessuna risposta generata." });
+    await expect(handler({ prompt: "grazie", userId: "u1" }, { sendChunk }))
+      .rejects.toThrow(EMPTY_GENERATION_MESSAGE);
+    expect(sendChunk).toHaveBeenCalledWith({ error: { message: EMPTY_GENERATION_MESSAGE } });
+  });
+
+  // Dati sintetici: cinque risultati fittizi della banca dati, ordinati per pertinenza.
+  const syntheticCases = Array.from({ length: 5 }, (_, i) => ({
+    id: `case-${i + 1}`, caseNumber: `${i + 1}/2099`, court: "Organo di prova", summary: `Massima sintetica ${i + 1}`,
+    _type: "giurisprudenza_semantica",
+  }));
+
+  it("retries an empty synthesis once with lower thinking and only the most relevant sources", async () => {
+    mocks.database.mockResolvedValueOnce(syntheticCases);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "", finishReason: "length", usage: { inputTokens: 9000, outputTokens: 5200, thoughtsTokens: 5200 }, messages: [] })
+      .mockResolvedValueOnce({ text: "Grounded answer", messages: [] });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+
+    const result = await handler({ prompt: "Responsabilità contrattuale", userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(result).toMatchObject({ risposta: "Grounded answer" });
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    const retry = mocks.generate.mock.calls[2][0];
+    expect(retry.config.thinkingConfig).toEqual({ thinkingLevel: "LOW" });
+    const retryText: string = retry.messages.at(-1).content[0].text;
+    expect(retryText).toContain("3/2099");
+    expect(retryText).not.toContain("4/2099");
+    const log = warn.mock.calls.find(([label]) => label === "[legalAgentFlow] Empty generation");
+    expect(JSON.parse(log?.[1] as string)).toMatchObject({
+      stage: "synthesis", attempt: 1, finishReason: "length", inputTokens: 9000, outputTokens: 5200, thoughtsTokens: 5200, sourcesCount: 5,
+    });
+    expect(log?.[1]).not.toContain("Responsabilità");
+    warn.mockRestore();
+  });
+
+  it("reports an explicit error when the synthesis is still empty after the retry", async () => {
+    mocks.database.mockResolvedValueOnce(syntheticCases);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "", finishReason: "length", messages: [] })
+      .mockResolvedValueOnce({ text: " ", finishReason: "length", messages: [] });
+    const sendChunk = vi.fn();
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
+
+    await expect(handler({ prompt: "Responsabilità contrattuale", userId: "u1" }, { sendChunk }))
+      .rejects.toThrow(EMPTY_GENERATION_MESSAGE);
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    expect(sendChunk).toHaveBeenCalledWith({ error: { message: EMPTY_GENERATION_MESSAGE } });
+    expect(sendChunk).not.toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("Nessuna risposta") }));
   });
 
   it("retrieves and cites a source if the model does not request a tool", async () => {

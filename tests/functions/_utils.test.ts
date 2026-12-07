@@ -72,6 +72,7 @@ import {
   minuteKeyRome,
   monthKeyRome,
   readMonthlyFeatureCount,
+  refundDailyFeature,
   requireAppCheck,
   requireUidFromAuthHeader,
   validateUserPlanAndLimits,
@@ -581,6 +582,28 @@ describe("functions/src/_utils", () => {
         { count: 3, updatedAt: "server-timestamp" },
         { merge: true }
       );
+    });
+
+    it("refund: decrementa il contatore del giorno del consumo, senza scendere sotto zero", async () => {
+      // Arrange: consumo avvenuto alle 23:59 del 30/11 (ora di Roma)
+      const consumedAt = new Date("2026-11-30T22:59:00.000Z");
+      mocks.transaction.get.mockResolvedValueOnce({ exists: true, data: () => ({ count: 4 }) });
+
+      // Act
+      await refundDailyFeature("user-1", "legal_agent", consumedAt);
+
+      // Assert
+      expect(mocks.transaction.get).toHaveBeenCalledWith(
+        expect.objectContaining({ path: "usage/user-1/days/2026-11-30_legal_agent" })
+      );
+      expect(mocks.transaction.set).toHaveBeenCalledWith(
+        expect.anything(), { count: 3, updatedAt: "server-timestamp" }, { merge: true }
+      );
+
+      mocks.transaction.set.mockClear();
+      mocks.transaction.get.mockResolvedValueOnce({ exists: false, data: () => undefined });
+      await refundDailyFeature("user-1", "legal_agent", consumedAt);
+      expect(mocks.transaction.set).not.toHaveBeenCalled();
     });
 
     it("monthly counter: chiave usage/{uid}/months/{YYYY-MM}_{feature}, incrementa e restituisce i residui", async () => {

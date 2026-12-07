@@ -131,6 +131,22 @@ describe("monthly activity reports", () => {
     });
   });
 
+  it("counts the legacy placeholder as an empty answer", () => {
+    // Arrange: segnaposto reale salvato dall'agente legale nei messaggi di novembre 2026
+    const messages = [
+      { id: "1", ora: null, ruolo: "utente", testo: "domanda" },
+      { id: "2", ora: null, ruolo: "assistente", testo: "Nessuna risposta generata.", fonti: [{ tipo: "web_search" }] },
+      { id: "3", ora: null, ruolo: "utente", testo: "domanda" },
+      { id: "4", ora: null, ruolo: "assistente", testo: "Risposta che cita Nessuna risposta generata. nel testo", fonti: [] },
+    ];
+
+    // Act
+    const signals = computeConversationSignals(messages as never);
+
+    // Assert
+    expect(signals.risposte_vuote).toBe(1);
+  });
+
   it("detects deep analysis anomalies", () => {
     // Arrange
     const now = new Date("2026-11-01T02:00:00.000Z").getTime();
