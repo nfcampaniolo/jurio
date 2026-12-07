@@ -1,6 +1,14 @@
 import { getDb, getAdminStorage } from "../_deps";
 import { logSafeError } from "../_logging";
 import { mentionsAttachment } from "../genai/deepAnalysisAgent/_attachments";
+import { RELEVANCE } from "../genai/_relevance";
+import {
+  annotateAnswers, computeConversationSignals, looksInterrupted, type ConversationSignals, type ReportMessage,
+} from "./_conversationSignals";
+
+export {
+  answerAnomalies, computeConversationSignals, isEmptyAnswer, LEGACY_EMPTY_ANSWER_PLACEHOLDER, looksInterrupted,
+} from "./_conversationSignals";
 
 /**
  * Report mensili di attività per il controllo qualità dell'applicativo.
@@ -13,6 +21,7 @@ import { mentionsAttachment } from "../genai/deepAnalysisAgent/_attachments";
 const MAX_TEXT_CHARS = 6000;
 const READ_CONCURRENCY = 10;
 const STUCK_JOB_MS = 30 * 60 * 1000;
+const RELEVANCE_PERCENT = Math.round(RELEVANCE.confidentScore * 100);
 
 type Plain = string | number | boolean | null | Plain[] | { [key: string]: Plain };
 
@@ -110,40 +119,20 @@ async function saveReport(path: string, report: unknown): Promise<void> {
 // Report 1: chat e fascicoli
 // ----------------------------------------------------------------------------
 
-interface ReportMessage {
-  id: string;
-  ora: string | null;
-  ruolo: string;
-  testo: string;
-  troncato?: true;
-  lunghezza_originale?: number;
-  migrato?: true;
-  fonti?: Plain[];
-  interrotta?: true;
-  motivo_fine?: string;
-}
-
-interface ConversationSignals {
-  messaggi_utente: number;
-  messaggi_modello: number;
-  risposte_vuote: number;
-  risposte_interrotte: number;
-  risposte_senza_fonti: number;
-  domande_senza_risposta: number;
-  lunghezza_media_risposta: number;
-}
-
 function summarizeSource(source: unknown): Plain {
   if (!source || typeof source !== "object") return toPlain(source);
   const s = source as Record<string, unknown>;
   return toPlain({
     tipo: s._type ?? null,
     identificativo: s.identificativo ?? s.titolo ?? s.title ?? null,
+    numero_sentenza: s.numero_sentenza ?? null,
     documento_id: s.documento_id ?? null,
     organo_giudicante: s.organo_giudicante ?? null,
     data_pubblicazione: s.data_pubblicazione ?? null,
     match_percentage: s.match_percentage ?? null,
-    url: s.url_riferimento ?? null,
+    lettura: s.lettura ?? null,
+    // Solo le fonti web e le ricerche puntuali (URN) hanno un indirizzo: per l'archivio interno vale documento_id.
+    url: s.url_riferimento ?? s.url ?? s.link ?? null,
   });
 }
 
@@ -158,54 +147,17 @@ function mapMessage(doc: FirebaseFirestore.QueryDocumentSnapshot): ReportMessage
   };
   if (data.migrated) message.migrato = true;
   if (role === "model") {
-    message.fonti = Array.isArray(data.sources) ? data.sources.map(summarizeSource) : [];
+    message.fonti = (Array.isArray(data.sources) ? data.sources.map(summarizeSource) : []) as ReportMessage["fonti"];
     if (typeof data.finishReason === "string") message.motivo_fine = data.finishReason;
     // Sul testo completo, non su quello troncato per il report.
     if (data.incomplete === true || looksInterrupted(String(data.content ?? ""))) message.interrotta = true;
+    if (data.telemetry && typeof data.telemetry === "object") message.telemetria = toPlain(data.telemetry) as ReportMessage["telemetria"];
+    const feedback = (data.feedback ?? null) as { voto?: unknown; motivo?: unknown; aggiornatoIl?: unknown } | null;
+    if (feedback && (feedback.voto === "su" || feedback.voto === "giu")) {
+      message.feedback = { voto: feedback.voto, motivo: typeof feedback.motivo === "string" ? feedback.motivo : null, ora: toIso(feedback.aggiornatoIl) };
+    }
   }
   return message;
-}
-
-/**
- * Segnaposto che l'agente legale salvava al posto di una risposta vuota (fino a dicembre 2026).
- * Il codice attuale non lo produce più, ma resta nei messaggi storici: va contato come risposta vuota.
- */
-export const LEGACY_EMPTY_ANSWER_PLACEHOLDER = "Nessuna risposta generata.";
-
-export const isEmptyAnswer = (text: string): boolean => {
-  const trimmed = text.trim();
-  return !trimmed || trimmed === LEGACY_EMPTY_ANSWER_PLACEHOLDER;
-};
-
-/** Fine "normale" di una riga: punteggiatura finale, chiusura di parentesi, virgolette, enfasi o tabella. */
-const TERMINAL_ENDING = /[.!?…;)\]»"”'*`_|]$/;
-
-/**
- * Risposta che sembra interrotta: ultima riga senza punteggiatura finale (anche dentro un elenco),
- * oppure un'intestazione Markdown senza corpo. Copre i messaggi salvati prima del campo `incomplete`.
- */
-export function looksInterrupted(text: string): boolean {
-  const trimmed = text.trimEnd();
-  if (isEmptyAnswer(trimmed)) return false;
-  const lastLine = trimmed.slice(trimmed.lastIndexOf("\n") + 1).trim();
-  if (/^#{1,6}\s/.test(lastLine)) return true;
-  return !TERMINAL_ENDING.test(lastLine);
-}
-
-export function computeConversationSignals(messages: ReportMessage[]): ConversationSignals {
-  const user = messages.filter((m) => m.ruolo === "utente");
-  const model = messages.filter((m) => m.ruolo === "assistente");
-  const unanswered = messages.filter((m, i) => m.ruolo === "utente" && messages[i + 1]?.ruolo !== "assistente").length;
-  const totalModelLength = model.reduce((sum, m) => sum + (m.lunghezza_originale ?? m.testo.length), 0);
-  return {
-    messaggi_utente: user.length,
-    messaggi_modello: model.length,
-    risposte_vuote: model.filter((m) => isEmptyAnswer(m.testo)).length,
-    risposte_interrotte: model.filter((m) => m.interrotta).length,
-    risposte_senza_fonti: model.filter((m) => (m.fonti?.length ?? 0) === 0).length,
-    domande_senza_risposta: unanswered,
-    lunghezza_media_risposta: model.length ? Math.round(totalModelLength / model.length) : 0,
-  };
 }
 
 async function readMessagesInRange(
@@ -217,12 +169,157 @@ async function readMessagesInRange(
     .where("timestamp", "<", range.end)
     .orderBy("timestamp", "asc")
     .get();
-  return snap.docs.map(mapMessage);
+  return annotateAnswers(snap.docs.map(mapMessage));
+}
+
+/**
+ * Data di creazione: `createdAt` dal dicembre 2026 (task 9); per chat e thread precedenti, che non l'hanno mai avuto,
+ * l'ora del primo messaggio. `origine` dice quale delle due.
+ */
+async function creationTime(
+  data: FirebaseFirestore.DocumentData,
+  messages: FirebaseFirestore.CollectionReference | null
+): Promise<{ ora: string | null; origine: "createdAt" | "primo_messaggio" | null }> {
+  const created = toIso(data.createdAt);
+  if (created) return { ora: created, origine: "createdAt" };
+  if (!messages) return { ora: null, origine: null };
+  const first = await messages.orderBy("timestamp", "asc").limit(1).get();
+  const ora = first.empty ? null : toIso(first.docs[0].data().timestamp);
+  return { ora, origine: ora ? "primo_messaggio" : null };
 }
 
 interface UserConversations {
   chat: Record<string, Plain>[];
   fascicoli: Record<string, Plain>[];
+}
+
+/** Piano che individua l'amministratore: i suoi utilizzi (test e manutenzione) falsano le statistiche. */
+export const ADMIN_PLAN = "admin";
+
+/** Giorno (AAAA-MM-GG) nel fuso di Roma: è la chiave dei contatori giornalieri di utilizzo. */
+export function romeDay(iso: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" })
+    .format(new Date(iso));
+}
+
+export interface ConversationTotals {
+  utenti: number;
+  chat: number;
+  fascicoli: number;
+  thread: number;
+  messaggi: number;
+  risposte: number;
+  risposte_vuote: number;
+  risposte_interrotte: number;
+  risposte_senza_fonti: number;
+  domande_senza_risposta: number;
+  per_anomalia: Record<string, number>;
+  feedback: { su: number; giu: number; con_motivo: number };
+  /** Solo risposte con telemetria (da dicembre 2026). */
+  telemetria: { risposte: number; durata_media_ms: number | null; token_ingresso: number; token_uscita: number };
+}
+
+interface UserSummary {
+  uid: string;
+  piano: string | null;
+  chat: number;
+  fascicoli: number;
+  thread: number;
+  signals: ConversationSignals[];
+  risposte: ReportMessage[];
+}
+
+function emptyTotals(): ConversationTotals {
+  return {
+    utenti: 0, chat: 0, fascicoli: 0, thread: 0, messaggi: 0, risposte: 0, risposte_vuote: 0, risposte_interrotte: 0,
+    risposte_senza_fonti: 0, domande_senza_risposta: 0, per_anomalia: {}, feedback: { su: 0, giu: 0, con_motivo: 0 },
+    telemetria: { risposte: 0, durata_media_ms: null, token_ingresso: 0, token_uscita: 0 },
+  };
+}
+
+/** Somma i riepiloghi degli utenti indicati (tutti, senza admin, per piano). */
+export function sumConversationTotals(users: UserSummary[]): ConversationTotals {
+  const totals = emptyTotals();
+  let durationSum = 0;
+  for (const user of users) {
+    totals.utenti += 1;
+    totals.chat += user.chat;
+    totals.fascicoli += user.fascicoli;
+    totals.thread += user.thread;
+    for (const s of user.signals) {
+      totals.messaggi += s.messaggi_utente + s.messaggi_modello;
+      totals.risposte += s.messaggi_modello;
+      totals.risposte_vuote += s.risposte_vuote;
+      totals.risposte_interrotte += s.risposte_interrotte;
+      totals.risposte_senza_fonti += s.risposte_senza_fonti;
+      totals.domande_senza_risposta += s.domande_senza_risposta;
+      for (const [name, count] of Object.entries(s.per_anomalia)) totals.per_anomalia[name] = (totals.per_anomalia[name] ?? 0) + count;
+    }
+    for (const answer of user.risposte) {
+      if (answer.feedback?.voto === "su") totals.feedback.su += 1;
+      if (answer.feedback?.voto === "giu") totals.feedback.giu += 1;
+      if (answer.feedback?.motivo) totals.feedback.con_motivo += 1;
+      const t = answer.telemetria;
+      if (t && typeof t.durata_ms === "number") {
+        totals.telemetria.risposte += 1;
+        durationSum += t.durata_ms;
+        totals.telemetria.token_ingresso += t.token_ingresso ?? 0;
+        totals.telemetria.token_uscita += t.token_uscita ?? 0;
+      }
+    }
+  }
+  totals.telemetria.durata_media_ms = totals.telemetria.risposte ? Math.round(durationSum / totals.telemetria.risposte) : null;
+  return totals;
+}
+
+/** Totali complessivi, senza l'amministratore e per piano (piano attuale dell'utente). */
+export function buildConversationSummary(users: UserSummary[]) {
+  const perPiano: Record<string, ConversationTotals> = {};
+  const plans = Array.from(new Set(users.map((u) => u.piano ?? "sconosciuto"))).sort((a, b) => a.localeCompare(b));
+  for (const plan of plans) perPiano[plan] = sumConversationTotals(users.filter((u) => (u.piano ?? "sconosciuto") === plan));
+  return {
+    ...sumConversationTotals(users),
+    senza_admin: sumConversationTotals(users.filter((u) => u.piano !== ADMIN_PLAN)),
+    per_piano: perPiano,
+  };
+}
+
+export interface UsageDay { uid: string; giorno: string; utilizzi: number }
+
+/**
+ * Confronta, per utente e giorno, gli utilizzi di legal_agent (contatori usage/{uid}/days, come nel report di utilizzo)
+ * con le risposte salvate. Ogni differenza è una richiesta contata senza risposta nelle conversazioni (o viceversa).
+ */
+export function reconcileLegalAgentUsage(usage: UsageDay[], answers: Array<{ uid: string; ora: string | null }>) {
+  const key = (uid: string, giorno: string) => `${uid}|${giorno}`;
+  const rows = new Map<string, { uid: string; giorno: string; utilizzi: number; risposte: number }>();
+  const row = (uid: string, giorno: string) => {
+    const k = key(uid, giorno);
+    if (!rows.has(k)) rows.set(k, { uid, giorno, utilizzi: 0, risposte: 0 });
+    return rows.get(k)!;
+  };
+  for (const u of usage) row(u.uid, u.giorno).utilizzi += u.utilizzi;
+  for (const a of answers) row(a.uid, a.ora ? romeDay(a.ora) : "sconosciuto").risposte += 1;
+  const all = Array.from(rows.values()).sort((a, b) => a.giorno.localeCompare(b.giorno) || a.uid.localeCompare(b.uid));
+  const utilizzi = all.reduce((sum, r) => sum + r.utilizzi, 0);
+  const risposte = all.reduce((sum, r) => sum + r.risposte, 0);
+  return { utilizzi, risposte, differenza: utilizzi - risposte, differenze: all.filter((r) => r.utilizzi !== r.risposte) };
+}
+
+/** Contatori giornalieri di legal_agent aggiornati nel periodo (stessa selezione del report di utilizzo). */
+async function readLegalAgentUsage(range: MonthRange): Promise<UsageDay[]> {
+  const snap = await getDb().collectionGroup("days")
+    .where("updatedAt", ">=", range.start)
+    .where("updatedAt", "<", range.end)
+    .get();
+  return snap.docs
+    .filter((doc) => doc.ref.path.startsWith("usage/") && doc.id.endsWith("_legal_agent"))
+    .map((doc) => ({
+      uid: doc.ref.parent.parent?.id ?? "sconosciuto",
+      giorno: doc.id.slice(0, doc.id.indexOf("_")),
+      utilizzi: typeof doc.data().count === "number" ? doc.data().count : 0,
+    }))
+    .filter((u) => u.utilizzi > 0);
 }
 
 export async function buildConversationsReport(range: MonthRange) {
@@ -235,20 +332,27 @@ export async function buildConversationsReport(range: MonthRange) {
   ]);
 
   const byUser: Record<string, UserConversations> = {};
+  const answersByUser: Record<string, ReportMessage[]> = {};
   const bucketFor = (uid: string) => (byUser[uid] ??= { chat: [], fascicoli: [] });
+  const collectAnswers = (uid: string, messages: ReportMessage[]) =>
+    (answersByUser[uid] ??= []).push(...messages.filter((m) => m.ruolo === "assistente"));
 
   const chats = await mapWithConcurrency(chatSnap.docs, READ_CONCURRENCY, async (chatDoc) => {
     const data = chatDoc.data();
-    const messaggi = await readMessagesInRange(chatDoc.ref.collection("messages"), range);
-    return { uid: String(data.user ?? "sconosciuto"), data, id: chatDoc.id, messaggi };
+    const messagesRef = chatDoc.ref.collection("messages");
+    const messaggi = await readMessagesInRange(messagesRef, range);
+    const creata = messaggi.length > 0 ? await creationTime(data, messagesRef) : { ora: null, origine: null };
+    return { uid: String(data.user ?? "sconosciuto"), data, id: chatDoc.id, messaggi, creata };
   });
 
   for (const chat of chats) {
     if (chat.messaggi.length === 0) continue;
+    collectAnswers(chat.uid, chat.messaggi);
     bucketFor(chat.uid).chat.push({
       id: chat.id,
       titolo: toPlain(chat.data.title ?? null),
-      creata_il: toIso(chat.data.createdAt),
+      creata_il: chat.creata.ora,
+      creata_il_origine: chat.creata.origine,
       aggiornata_il: toIso(chat.data.updatedAt),
       segnali: toPlain(computeConversationSignals(chat.messaggi)),
       messaggi: toPlain(chat.messaggi),
@@ -260,10 +364,18 @@ export async function buildConversationsReport(range: MonthRange) {
     const threadsSnap = await fascicoloDoc.ref.collection("threads").get();
     const threads = await mapWithConcurrency(threadsSnap.docs, READ_CONCURRENCY, async (threadDoc) => {
       const threadData = threadDoc.data();
-      const messaggi = await readMessagesInRange(threadDoc.ref.collection("messages"), range);
-      return { id: threadDoc.id, data: threadData, messaggi };
+      const messagesRef = threadDoc.ref.collection("messages");
+      const messaggi = await readMessagesInRange(messagesRef, range);
+      const creato = messaggi.length > 0 ? await creationTime(threadData, messagesRef) : { ora: null, origine: null };
+      return { id: threadDoc.id, data: threadData, messaggi, creato };
     });
-    return { uid: String(data.user ?? "sconosciuto"), id: fascicoloDoc.id, data, threads };
+    // Fascicolo senza createdAt: il primo messaggio dei suoi thread.
+    const creato = await creationTime(data, null);
+    if (!creato.ora) {
+      const firsts = threads.map((t) => t.creato.ora).filter((o): o is string => Boolean(o)).sort((a, b) => a.localeCompare(b));
+      if (firsts[0]) Object.assign(creato, { ora: firsts[0], origine: "primo_messaggio" });
+    }
+    return { uid: String(data.user ?? "sconosciuto"), id: fascicoloDoc.id, data, threads, creato };
   });
 
   for (const fascicolo of fascicoli) {
@@ -274,10 +386,12 @@ export async function buildConversationsReport(range: MonthRange) {
     // Senza messaggi nel mese il fascicolo resta solo se modificato nel mese (es. metadati o titolo)
     if (activeThreads.length === 0 && !updatedInMonth) continue;
 
+    for (const t of activeThreads) collectAnswers(fascicolo.uid, t.messaggi);
     bucketFor(fascicolo.uid).fascicoli.push({
       id: fascicolo.id,
       titolo: toPlain(fascicolo.data.title ?? null),
-      creato_il: toIso(fascicolo.data.createdAt),
+      creato_il: fascicolo.creato.ora,
+      creato_il_origine: fascicolo.creato.origine,
       aggiornato_il: toIso(fascicolo.data.updatedAt),
       condiviso_con_utenti: Array.isArray(fascicolo.data.visibleTo) ? fascicolo.data.visibleTo.length : 0,
       metadati: toPlain(fascicolo.data.metadati ?? {}),
@@ -286,7 +400,8 @@ export async function buildConversationsReport(range: MonthRange) {
       thread: activeThreads.map((t) => ({
         id: t.id,
         titolo: toPlain(t.data.title ?? null),
-        creato_il: toIso(t.data.createdAt),
+        creato_il: t.creato.ora,
+        creato_il_origine: t.creato.origine,
         aggiornato_il: toIso(t.data.updatedAt),
         segnali: toPlain(computeConversationSignals(t.messaggi)),
         messaggi: toPlain(t.messaggi),
@@ -295,7 +410,13 @@ export async function buildConversationsReport(range: MonthRange) {
   }
 
   const uids = Object.keys(byUser).sort((a, b) => a.localeCompare(b));
-  const plans = await getUserPlans(uids);
+  const [plans, usage] = await Promise.all([
+    getUserPlans(uids),
+    readLegalAgentUsage(range).catch((error) => {
+      logSafeError("MONTHLY_CONVERSATIONS_USAGE_READ_FAILED", error);
+      return null;
+    }),
+  ]);
   const firstMessageTime = (entry: Record<string, Plain>) => {
     const msgs = (entry.messaggi ?? (entry.thread as Record<string, Plain>[] | undefined)?.[0]?.messaggi) as
       | Array<{ ora: string | null }>
@@ -303,7 +424,7 @@ export async function buildConversationsReport(range: MonthRange) {
     return msgs?.[0]?.ora ?? String(entry.aggiornato_il ?? "");
   };
 
-  const totals = { utenti: uids.length, chat: 0, fascicoli: 0, thread: 0, messaggi: 0, risposte_vuote: 0, risposte_interrotte: 0, risposte_senza_fonti: 0, domande_senza_risposta: 0 };
+  const summaries: UserSummary[] = [];
   const utenti = uids.map((uid) => {
     const entry = byUser[uid];
     entry.chat.sort((a, b) => firstMessageTime(a).localeCompare(firstMessageTime(b)));
@@ -314,17 +435,15 @@ export async function buildConversationsReport(range: MonthRange) {
       ...entry.fascicoli.flatMap((f) => (f.thread as Record<string, Plain>[]).map((t) => t.segnali)),
     ] as unknown as ConversationSignals[];
     const messaggi = signals.reduce((sum, s) => sum + s.messaggi_utente + s.messaggi_modello, 0);
-
-    totals.chat += entry.chat.length;
-    totals.fascicoli += entry.fascicoli.length;
-    totals.thread += entry.fascicoli.reduce((sum, f) => sum + (f.thread as unknown[]).length, 0);
-    totals.messaggi += messaggi;
-    for (const s of signals) {
-      totals.risposte_vuote += s.risposte_vuote;
-      totals.risposte_interrotte += s.risposte_interrotte;
-      totals.risposte_senza_fonti += s.risposte_senza_fonti;
-      totals.domande_senza_risposta += s.domande_senza_risposta;
-    }
+    summaries.push({
+      uid,
+      piano: plans[uid] ?? null,
+      chat: entry.chat.length,
+      fascicoli: entry.fascicoli.length,
+      thread: entry.fascicoli.reduce((sum, f) => sum + (f.thread as unknown[]).length, 0),
+      signals,
+      risposte: answersByUser[uid] ?? [],
+    });
 
     return {
       uid,
@@ -334,6 +453,8 @@ export async function buildConversationsReport(range: MonthRange) {
       fascicoli: entry.fascicoli,
     };
   });
+
+  const answers = Object.entries(answersByUser).flatMap(([uid, list]) => list.map((m) => ({ uid, ora: m.ora })));
 
   return {
     type: "monthly_conversations_activity",
@@ -346,10 +467,17 @@ export async function buildConversationsReport(range: MonthRange) {
       "Ogni utente ha 'chat' (conversazioni libere) e 'fascicoli' (pratiche con metadati e uno o più 'thread').",
       "I messaggi sono in ordine cronologico; ruolo 'utente' = domanda, 'assistente' = risposta del modello con le relative 'fonti'.",
       "Sono inclusi solo i messaggi del periodo; testi oltre " + MAX_TEXT_CHARS + " caratteri sono troncati ('troncato': true).",
-      "'segnali' riassume possibili anomalie: risposte vuote, risposte interrotte (testo che finisce a metà frase o su un titolo senza corpo; per singolo messaggio 'interrotta' e 'motivo_fine'), risposte senza fonti, domande senza risposta, lunghezza media delle risposte.",
+      "'riepilogo' ha i totali di tutti gli utenti, 'riepilogo.senza_admin' esclude l'utente con piano admin (test e manutenzione) e 'riepilogo.per_piano' li divide per piano. Il piano è quello attuale dell'utente, non quello del momento della conversazione: per le risposte recenti il piano del momento è in 'telemetria.piano'.",
+      "'anomalie' di ogni risposta: 'risposta_segnaposto' (vuota o 'Nessuna risposta generata.'); 'risposta_interrotta' (finisce a metà frase o su un titolo senza corpo); 'web_richiesto_senza_web' (l'utente chiede il web, nessuna fonte web e nessun avviso di ricerca web senza risultati); 'allegato_citato_senza_allegato' (la domanda cita un allegato ma la richiesta non ne aveva; per i messaggi senza telemetria: nessuna fonte tratta da documenti allegati); 'sentenza_citata_non_in_fonti' (provvedimento citato per numero assente dalle fonti; non valutabile per i messaggi le cui fonti giurisprudenziali non hanno numero, come a novembre 2026); 'punteggio_massimo_sotto_soglia' (la ricerca semantica interna non supera la soglia di pertinenza, oggi " + RELEVANCE_PERCENT + "%).",
+      "'segnali' di chat e thread conta risposte vuote, interrotte, senza fonti, domande senza risposta, lunghezza media e 'per_anomalia'.",
+      "'telemetria' (risposte da dicembre 2026): inizio e fine generazione, modelli, token in ingresso, in uscita e di ragionamento, ogni chiamata al modello ('generazioni'), strumenti con origine (modello o sistema), esito e durata, motivo di fine, fonti per tipo, punteggio massimo interno e soglia, web richiesto, numero di allegati, citazioni non verificate, piano. L'ora del messaggio dell'utente è l'arrivo della richiesta: la differenza con la risposta è la latenza.",
+      "'feedback' di una risposta: voto ('su'/'giu'), motivo facoltativo e ora; i totali sono in 'riepilogo.feedback'.",
+      "Campi che possono essere null: 'creata_il'/'creato_il' manca solo se la conversazione non ha messaggi (prima di dicembre 2026 chat e thread non avevano createdAt: si usa il primo messaggio, 'creata_il_origine': 'primo_messaggio'); 'url' delle fonti è valorizzato solo per web e ricerche puntuali (le fonti dell'archivio interno e i documenti allegati si identificano con 'documento_id'); 'data_pubblicazione' e 'numero_sentenza' mancano nei messaggi salvati prima del 7 dicembre 2026, perché la ricerca semantica non restituiva la data; 'telemetria' e 'feedback' mancano nei messaggi precedenti a dicembre 2026 o non valutati.",
+      "'riconciliazione_legal_agent' confronta per utente e giorno (fuso di Roma) gli utilizzi contati di legal_agent con le risposte salvate; 'differenze' elenca i giorni che non tornano. Dal dicembre 2026 una richiesta interrotta dal browser o bloccata dal limite al minuto non resta contata.",
       "Obiettivo dell'analisi: individuare errori, risposte non pertinenti o non supportate da fonti, metadati estratti male e possibili miglioramenti.",
     ],
-    riepilogo: totals,
+    riepilogo: buildConversationSummary(summaries),
+    riconciliazione_legal_agent: usage ? reconcileLegalAgentUsage(usage, answers) : null,
     utenti,
   };
 }
@@ -449,22 +577,71 @@ export function mapDeepAnalysisSession(id: string, data: FirebaseFirestore.Docum
   };
 }
 
+export interface DeepAnalysisFunnel {
+  sessioni: number;
+  avviate: number;
+  mappa_pronta: number;
+  sintesi_richiesta: number;
+  sintesi_completata: number;
+  /** sintesi_completata / avviate, arrotondato a 2 decimali; null senza sessioni avviate. */
+  tasso_sintesi: number | null;
+}
+
+/** Fase raggiunta da una sessione: draft → avviata → mappa pronta → sintesi richiesta → sintesi completata. */
+export function deepAnalysisStage(data: FirebaseFirestore.DocumentData) {
+  const status = String(data.status ?? "");
+  const job = (data.job ?? {}) as Record<string, unknown>;
+  const mappa = status === "review" || status === "completed" || (Boolean(data.inquadramento) && Boolean(data.mappaDialettica));
+  const completata = status === "completed" && Boolean(data.sintesiStrategica);
+  return {
+    avviata: status !== "draft" || typeof job.status === "string",
+    mappa,
+    sintesiRichiesta: completata || Boolean(data.synthesisRequestedAt) || job.action === "generate_synthesis",
+    completata,
+  };
+}
+
+export function buildDeepAnalysisFunnel(stages: Array<ReturnType<typeof deepAnalysisStage>>): DeepAnalysisFunnel {
+  const count = (pick: (s: ReturnType<typeof deepAnalysisStage>) => boolean) => stages.filter(pick).length;
+  const avviate = count((s) => s.avviata);
+  const completate = count((s) => s.completata);
+  return {
+    sessioni: stages.length,
+    avviate,
+    mappa_pronta: count((s) => s.mappa),
+    sintesi_richiesta: count((s) => s.sintesiRichiesta),
+    sintesi_completata: completate,
+    tasso_sintesi: avviate ? Math.round((completate / avviate) * 100) / 100 : null,
+  };
+}
+
 export async function buildDeepAnalysisReport(range: MonthRange) {
   const db = getDb();
   const snap = await db.collection("deep_analysis_sessions").where("updatedAt", ">=", range.start).get();
   const nowMs = Date.now();
 
   const byUser: Record<string, ReturnType<typeof mapDeepAnalysisSession>[]> = {};
+  const stagesByUser: Record<string, Array<ReturnType<typeof deepAnalysisStage>>> = {};
   for (const doc of snap.docs) {
     const data = doc.data();
     const createdMs = toMillis(data.createdAt);
     if (createdMs !== null && createdMs >= range.end.getTime()) continue; // nata dopo il periodo
     const uid = String(data.user ?? "sconosciuto");
     (byUser[uid] ??= []).push(mapDeepAnalysisSession(doc.id, data, nowMs));
+    (stagesByUser[uid] ??= []).push(deepAnalysisStage(data));
   }
 
   const uids = Object.keys(byUser).sort((a, b) => a.localeCompare(b));
   const plans = await getUserPlans(uids);
+  const stagesWhere = (pick: (uid: string) => boolean) => uids.filter(pick).flatMap((uid) => stagesByUser[uid]);
+  const planNames = Array.from(new Set(uids.map((uid) => plans[uid] ?? "sconosciuto"))).sort((a, b) => a.localeCompare(b));
+  const flusso = {
+    tutti: buildDeepAnalysisFunnel(stagesWhere(() => true)),
+    senza_admin: buildDeepAnalysisFunnel(stagesWhere((uid) => plans[uid] !== ADMIN_PLAN)),
+    per_piano: Object.fromEntries(planNames.map((plan) => [
+      plan, buildDeepAnalysisFunnel(stagesWhere((uid) => (plans[uid] ?? "sconosciuto") === plan)),
+    ])),
+  };
   const perStato: Record<string, number> = {};
   const perAnomalia: Record<string, number> = {};
   let sessioni = 0;
@@ -493,9 +670,10 @@ export async function buildDeepAnalysisReport(range: MonthRange) {
       "'in_revisione_senza_sintesi': mappa pronta ma sintesi mai richiesta ('giorni_in_revisione' dal completamento della mappa); 'allegato_citato_mancante': il quesito cita un allegato ma la sessione non ne ha; 'dottrina_assente': dottrina attiva senza fonti di dottrina.",
       "'copertura' (sessioni recenti): esito della dottrina (trovata, nessun_risultato, errore, disattivata) e dell'orientamento contrario (trovato, non_trovato tra le fonti reperite, scartato_senza_fonti, nessuna_fonte).",
       "Lo stato riflette il momento di generazione del report, che può essere successivo alla fine del mese.",
+      "'riepilogo.flusso' misura quanto si arriva in fondo: sessioni, avviate, mappa pronta, sintesi richiesta, sintesi completata e 'tasso_sintesi' (completate su avviate), per tutti, senza l'utente admin e per piano attuale.",
       "Obiettivo dell'analisi: valutare coerenza tra quesito e risultato, qualità e pertinenza delle fonti, errori e lentezze dei job, possibili miglioramenti.",
     ],
-    riepilogo: { utenti: uids.length, sessioni, per_stato: perStato, per_anomalia: perAnomalia },
+    riepilogo: { utenti: uids.length, sessioni, per_stato: perStato, per_anomalia: perAnomalia, flusso },
     utenti,
   };
 }

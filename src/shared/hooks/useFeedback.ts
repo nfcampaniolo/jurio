@@ -6,12 +6,23 @@ import { getFeedback } from "@/config/env";
 
 const FEEDBACK_ENDPOINT = getFeedback();
 
-export const useFeedback = (sourceIds: string | string[]) => {
+/** Risposta dell'agente valutata: id del messaggio più chat, oppure fascicolo e thread (task 9). */
+export type AnswerFeedbackRef =
+  | { messaggioId: string; chatId: string }
+  | { messaggioId: string; fascicoloId: string; threadId: string };
+
+export interface UseFeedbackOptions {
+  answer?: AnswerFeedbackRef | null;
+  initialVote?: 'up' | 'down' | null;
+}
+
+export const useFeedback = (sourceIds: string | string[], options: UseFeedbackOptions = {}) => {
   const { user } = useAuth();
+  const { answer = null, initialVote = null } = options;
   
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
   const [notes, setNotes] = useState<string>("");
-  const [vote, setVote] = useState<'up' | 'down' | null>(null);
+  const [vote, setVote] = useState<'up' | 'down' | null>(initialVote);
   const [loading, setLoading] = useState<boolean>(false);
 
   // Memorizziamo l'array degli ID per evitare render inutili
@@ -37,6 +48,7 @@ export const useFeedback = (sourceIds: string | string[]) => {
         isThumbsUp: isUp,
         ids: idsList,
         notes: optionalNotes || "",
+        ...(answer ? { risposta: answer } : {}),
       });
 
       if (!response.ok) {
@@ -59,7 +71,7 @@ export const useFeedback = (sourceIds: string | string[]) => {
     } finally {
       setLoading(false);
     }
-  }, [user, loading, vote, idsList]);
+  }, [user, loading, vote, idsList, answer]);
 
   const openModal = useCallback(() => setIsModalOpen(true), []);
   

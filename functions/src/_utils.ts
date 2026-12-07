@@ -223,13 +223,19 @@ export async function validateUserPlanAndLimits(
   const featureLimits = JURIO_USAGE_LIMITS?.[type] as Record<string, { perMinute: number; perDay: number }> | undefined;
   const limits = featureLimits?.[planId] ?? featureLimits?.global ?? { perMinute: 0, perDay: 0 };
 
-  try {
-    await Promise.all([
-      consumePerMinuteFeature(uid, type, limits.perMinute),
-      consumeDailyFeature(uid, type, limits.perDay),
-    ]);
-  } catch {
-    console.warn(`[${type}] Rate limit superato`);
+  const consumedAt = new Date();
+  const [perMinute, perDay] = await Promise.allSettled([
+    consumePerMinuteFeature(uid, type, limits.perMinute),
+    consumeDailyFeature(uid, type, limits.perDay),
+  ]);
+  if (perMinute.status === "rejected" || perDay.status === "rejected") {
+    // Il limite al minuto blocca la richiesta: il consumo giornaliero appena registrato non va contato (task 9).
+    if (perDay.status === "fulfilled") {
+      await refundDailyFeature(uid, type, consumedAt).catch((error) => logSafeError("USAGE_REFUND_FAILED", error));
+    }
+    console.warn(`[${type}] Rate limit superato`, JSON.stringify({
+      limite: perMinute.status === "rejected" ? (perDay.status === "rejected" ? "minuto_e_giorno" : "minuto") : "giorno",
+    }));
     throw new Error("TOO_MANY_REQUESTS");
   }
 }

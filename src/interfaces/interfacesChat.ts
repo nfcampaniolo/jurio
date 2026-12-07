@@ -40,7 +40,14 @@ export interface Message {
   isHistorical?: boolean;
   /** Il modello si è fermato prima della fine (es. limite di token): mostra il pulsante "Continua". */
   incomplete?: boolean;
+  /** Id Firestore della risposta appena generata (i messaggi caricati dallo storico hanno già id = id Firestore). */
+  firestoreId?: string;
+  /** Voto già dato alla risposta (pollice su/giù). */
+  feedback?: { voto?: 'su' | 'giu' };
 }
+
+/** Dove si trova la risposta da valutare: chat oppure thread di un fascicolo. */
+export type AnswerFeedbackContext = { chatId: string } | { fascicoloId: string; threadId: string };
 
 export interface ThreadItem {
   id: string;

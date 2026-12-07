@@ -188,6 +188,7 @@ export const useChatMessaging = ({
                 content: parsed.result.risposta || partialText || msg.content, 
                 sources: parsed.result.fonti || [],
                 incomplete: parsed.result.incompleta === true,
+                firestoreId: typeof parsed.result.messaggioId === "string" ? parsed.result.messaggioId : undefined,
               } : msg));
             }
           }

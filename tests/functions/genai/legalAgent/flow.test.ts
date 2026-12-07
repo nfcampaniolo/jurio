@@ -27,6 +27,7 @@ vi.mock("@functions/genai/tools/index", () => ({
   readAttachedDocumentsInOrder: mocks.readDocs,
 }));
 
+import type { AnswerTelemetry } from "@functions/genai/legalAgent/_telemetry";
 import chat653c from "./fixtures/chat653c_massime.json";
 import chat5924 from "./fixtures/chat5924_istanza.json";
 import {
@@ -44,7 +45,10 @@ describe("legal-agent flow", () => {
     mocks.generate.mockResolvedValueOnce({ text: "Legal response", messages: [] });
     const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<unknown>;
     const result = await handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() });
-    expect(result).toEqual({ risposta: "Legal response", fonti: [], titoloGenerato: undefined, motivoFine: undefined, incompleta: false });
+    expect(result).toEqual({
+      risposta: "Legal response", fonti: [], titoloGenerato: undefined, motivoFine: undefined, incompleta: false,
+      telemetria: expect.objectContaining({ strumenti: [], generazioni: [expect.objectContaining({ fase: "turno_1" })] }),
+    });
     expect(mocks.generate).toHaveBeenCalledOnce();
     expect(mocks.database).not.toHaveBeenCalled();
   });
@@ -485,6 +489,34 @@ describe("legal-agent flow: confidence threshold on the internal search (chats a
     expect(JSON.stringify(mocks.generate.mock.calls[1][0].messages)).toContain("[PERTINENZA BASSA]");
     // Fallimento: risposta senza la dichiarazione in apertura.
     expect(result.risposta.startsWith(LOW_CONFIDENCE_NOTICE)).toBe(true);
+  });
+
+  it("task 9: records models, tokens, tools with origin, outcome and duration, sources by type and the max score", async () => {
+    // Token sintetici; punteggi reali del primo turno di a002.
+    mocks.database.mockResolvedValueOnce(internal([0.58, 0.57]));
+    mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato web pertinente: i risultati trovati sono sotto la soglia di pertinenza." }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [], finishReason: "stop", usage: { inputTokens: 1000, outputTokens: 10, thoughtsTokens: 5 } })
+      .mockResolvedValueOnce({ text: "Risposta sintetica.", finishReason: "stop", messages: [], usage: { inputTokens: 3000, outputTokens: 400, thoughtsTokens: 50 } });
+
+    const result = await handler({ prompt, userId: "u1", planId: "business" }, { sendChunk: vi.fn() }) as unknown as {
+      telemetria: AnswerTelemetry;
+    };
+
+    const t = result.telemetria;
+    expect(t.generazioni.map((g) => g.fase)).toEqual(["turno_1", "sintesi"]);
+    expect(t.modelli.length).toBeGreaterThan(0);
+    expect([t.token_ingresso, t.token_uscita, t.token_ragionamento]).toEqual([4000, 410, 55]);
+    expect(t.strumenti.map((x) => [x.nome, x.origine, x.esito, x.risultati])).toEqual([
+      ["internalDatabaseSearch", "sistema", "risultati", 2],
+      ["webSearch", "sistema", "nessun_risultato", 0],
+    ]);
+    expect(t.strumenti.every((x) => x.durata_ms >= 0)).toBe(true);
+    expect(t).toMatchObject({
+      motivo_fine: "stop", punteggio_massimo_interno: 0.58, soglia_pertinenza: 0.6, web_richiesto: false, allegati: 0,
+      continuazione: false, piano: "business", fonti: { totale: 2, per_tipo: { giurisprudenza_semantica: 2 } },
+    });
+    expect(Date.parse(t.fine) - Date.parse(t.inizio)).toBe(t.durata_ms);
   });
 
   it("adds pertinent web results to the synthesis and does not add the notice", async () => {

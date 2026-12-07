@@ -47,40 +47,54 @@ export async function persistLegalAgentConversation(args: {
   threadId: string | null;
   isFirstMessage: boolean;
   contextTitle?: string;
+  /** Arrivo della richiesta: ora del messaggio dell'utente (prima era l'ora del salvataggio, 1 ms prima della risposta). */
+  requestedAt?: Date;
+  /** Metadati della generazione (task 9), salvati sul messaggio dell'assistente. */
+  telemetria?: Record<string, unknown>;
+  /** Id del messaggio dell'assistente, già comunicato al browser per il feedback. */
+  modelMessageId?: string;
 }): Promise<void> {
   const batch = db.batch();
   const FieldValue = admin.firestore.FieldValue;
   // Su Firestore vanno sempre i dati originali, mai i segnaposto inviati al modello.
   const result = restoreForStorage(args.result, "legalAgent.conversation");
 
-  // Timestamp distinti: con lo stesso serverTimestamp l'ordinamento "desc" tra user e model è casuale
+  const parentCollection = args.isFascicolo ? "fascicoli" : "chats";
+  const parentRef = db.collection(parentCollection).doc(args.parentId);
+  const threadRef = args.isFascicolo && args.threadId
+    ? db.collection("fascicoli").doc(args.parentId).collection("threads").doc(args.threadId)
+    : null;
+  // createdAt solo alla creazione: chat, fascicoli e thread nascono qui (merge), e prima non lo ricevevano mai.
+  const [parentSnap, threadSnap] = await Promise.all([parentRef.get(), threadRef ? threadRef.get() : Promise.resolve(null)]);
+
+  // Timestamp distinti: con lo stesso istante l'ordinamento "desc" tra user e model è casuale
   const nowMs = Date.now();
+  const requestedMs = Math.min(args.requestedAt?.getTime() ?? nowMs, nowMs - 1);
   batch.set(args.messagesRef.doc(), {
     role: "user",
     content: args.prompt,
-    timestamp: admin.firestore.Timestamp.fromMillis(nowMs),
+    timestamp: admin.firestore.Timestamp.fromMillis(requestedMs),
   });
 
-  batch.set(args.messagesRef.doc(), {
+  batch.set(args.modelMessageId ? args.messagesRef.doc(args.modelMessageId) : args.messagesRef.doc(), {
     role: "model",
     content: String(result?.risposta ?? ""),
     sources: Array.isArray(result?.fonti) ? result.fonti : [],
     // Motivo di chiusura del modello ("stop", "length"...): serve al pulsante "Continua" e ai report.
     finishReason: typeof result?.motivoFine === "string" ? result.motivoFine : null,
     incomplete: result?.incompleta === true,
-    timestamp: admin.firestore.Timestamp.fromMillis(nowMs + 1),
+    ...(args.telemetria ? { telemetry: sanitize(args.telemetria) } : {}),
+    timestamp: admin.firestore.Timestamp.fromMillis(nowMs),
   });
 
-  const parentCollection = args.isFascicolo ? "fascicoli" : "chats";
-  const parentRef = db.collection(parentCollection).doc(args.parentId);
   const parentUpdate: Record<string, any> = {
     user: args.uid,
     updatedAt: FieldValue.serverTimestamp(),
+    ...(parentSnap.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
   };
 
   if (args.isFirstMessage && result?.titoloGenerato) {
-    if (args.isFascicolo && args.threadId) {
-      const threadRef = db.collection("fascicoli").doc(args.parentId).collection("threads").doc(args.threadId);
+    if (threadRef) {
       batch.set(threadRef, {
         title: String(result.titoloGenerato),
         updatedAt: FieldValue.serverTimestamp(),
@@ -94,9 +108,11 @@ export async function persistLegalAgentConversation(args: {
     }
   }
 
-  if (args.isFascicolo && args.threadId) {
-    const threadRef = db.collection("fascicoli").doc(args.parentId).collection("threads").doc(args.threadId);
-    batch.set(threadRef, { updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  if (threadRef) {
+    batch.set(threadRef, {
+      updatedAt: FieldValue.serverTimestamp(),
+      ...(threadSnap?.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+    }, { merge: true });
   }
 
   batch.set(parentRef, parentUpdate, { merge: true });

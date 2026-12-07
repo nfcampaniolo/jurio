@@ -36,7 +36,7 @@ describe("legal-agent response helpers", () => {
 
   it("persists user and assistant messages plus the parent timestamp in one batch", async () => {
     const messages = { doc: vi.fn(() => ({ id: "message" })) };
-    const chatRef = { set: vi.fn() };
+    const chatRef = { set: vi.fn(), get: vi.fn(async () => ({ exists: true })) };
     const collection = {
       doc: vi.fn(() => ({
         collection: vi.fn(() => ({ doc: vi.fn(() => ({ id: "message" })) })),
@@ -58,7 +58,7 @@ describe("legal-agent response helpers", () => {
 
   it("stores the finish reason and the incomplete flag with the model answer", async () => {
     const messages = { doc: vi.fn(() => ({ id: "message" })) };
-    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => ({ collection: vi.fn() })) });
+    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => ({ collection: vi.fn(), get: vi.fn(async () => ({ exists: true })) })) });
     await persistLegalAgentConversation({
       uid: "u1", prompt: "Question", result: { risposta: "Testo interrotto", fonti: [], motivoFine: "length", incompleta: true },
       messagesRef: messages as never, parentId: "chat-1", isFascicolo: false,
@@ -70,9 +70,10 @@ describe("legal-agent response helpers", () => {
   });
 
   it("persists generated titles on new fascicolo threads and retains a caller's parent title", async () => {
-    const threadRef = { id: "thread-1" };
+    const threadRef = { id: "thread-1", get: vi.fn(async () => ({ exists: true })) };
     const fascicoloRef = {
       collection: vi.fn(() => ({ doc: vi.fn(() => threadRef) })),
+      get: vi.fn(async () => ({ exists: true })),
     };
     mocks.db.collection.mockReturnValue({ doc: vi.fn(() => fascicoloRef) });
     await persistLegalAgentConversation({
@@ -84,6 +85,42 @@ describe("legal-agent response helpers", () => {
     expect(mocks.batch.set).toHaveBeenCalledWith(threadRef, expect.objectContaining({ title: "Generated title" }), { merge: true });
     expect(mocks.batch.set).toHaveBeenCalledWith(fascicoloRef, expect.objectContaining({ title: "Existing case title" }), { merge: true });
     expect(mocks.batch.commit).toHaveBeenCalledOnce();
+  });
+
+  it("task 9: timestamps the question at arrival, saves telemetry and the announced id, sets createdAt only on creation", async () => {
+    const messages = { doc: vi.fn((id?: string) => ({ id: id ?? "auto" })) };
+    const threadRef = { id: "thread-1", get: vi.fn(async () => ({ exists: false })) };
+    const fascicoloRef = { id: "case-1", collection: vi.fn(() => ({ doc: vi.fn(() => threadRef) })), get: vi.fn(async () => ({ exists: true })) };
+    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => fascicoloRef) });
+    const requestedAt = new Date(Date.now() - 30_000);
+    const telemetria = { durata_ms: 29_000, modelli: ["vertexai/gemini-3.5-flash"] };
+
+    await persistLegalAgentConversation({
+      uid: "u1", prompt: "Domanda", result: { risposta: "Risposta.", fonti: [] },
+      messagesRef: messages as never, parentId: "case-1", isFascicolo: true, threadId: "thread-1", isFirstMessage: true,
+      requestedAt, telemetria, modelMessageId: "msg-42",
+    });
+
+    const sets = mocks.batch.set.mock.calls;
+    const user = sets.find(([, data]) => data.role === "user")!;
+    const model = sets.find(([, data]) => data.role === "model")!;
+    expect(user[1].timestamp.toMillis()).toBe(requestedAt.getTime());
+    expect(model[1].timestamp.toMillis() - requestedAt.getTime()).toBeGreaterThanOrEqual(30_000);
+    expect(model[0]).toEqual({ id: "msg-42" });
+    expect(model[1].telemetry).toEqual(telemetria);
+    // Thread nuovo: createdAt; fascicolo già esistente: nessun createdAt.
+    expect(sets.some(([ref, data]) => ref === threadRef && "createdAt" in data)).toBe(true);
+    expect(sets.some(([ref, data]) => ref === fascicoloRef && "createdAt" in data)).toBe(false);
+  });
+
+  it("task 9: a new chat receives createdAt", async () => {
+    const chatRef = { id: "chat-1", get: vi.fn(async () => ({ exists: false })) };
+    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => chatRef) });
+    await persistLegalAgentConversation({
+      uid: "u1", prompt: "Domanda", result: { risposta: "Risposta.", fonti: [] },
+      messagesRef: { doc: vi.fn(() => ({ id: "m" })) } as never, parentId: "chat-1", isFascicolo: false, threadId: null, isFirstMessage: true,
+    });
+    expect(mocks.batch.set).toHaveBeenCalledWith(chatRef, expect.objectContaining({ createdAt: expect.anything() }), { merge: true });
   });
 
   it("skips missing fascicoli, non-array docs, and empty document lists", async () => {

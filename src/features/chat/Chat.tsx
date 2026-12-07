@@ -76,6 +76,7 @@ export const LegalChatPage = () => {
   });
 
   const {
+    answerFeedbackContext,
     sessionType,
     isConverting,
     messages,
@@ -258,6 +259,7 @@ export const LegalChatPage = () => {
             setActiveSourceId={setActiveSourceId}
             handleSourceClick={handleSourceClick}
             onContinue={() => void handleContinue()}
+            answerFeedbackContext={answerFeedbackContext}
           />
 
           <MessageTimeline messages={messages} />

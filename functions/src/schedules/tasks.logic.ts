@@ -190,6 +190,14 @@ export async function computeAndSaveMonthlyUsage() {
   // Array per immagazzinare i report da spedire DOPO il commit al DB
   const emailTasks: Array<{ uid: string; reportData: any }> = [];
   const globalUsageByService: Record<string, { utilizzi_totali: number; utenti_attivi: number }> = {};
+  // Task 9: l'utente admin (test e manutenzione) falsa i totali; si riportano anche senza di lui e per piano.
+  const usageWithoutAdmin: Record<string, { utilizzi_totali: number; utenti_attivi: number }> = {};
+  const usageByPlan: Record<string, Record<string, { utilizzi_totali: number; utenti_attivi: number }>> = {};
+  const addUsage = (target: Record<string, { utilizzi_totali: number; utenti_attivi: number }>, service: string, count: number) => {
+    target[service] ??= { utilizzi_totali: 0, utenti_attivi: 0 };
+    target[service].utilizzi_totali += count;
+    target[service].utenti_attivi += 1;
+  };
 
   // 4. Salvataggio in batch in register/{uid}/usage/{YYYY_MM}
   const batches: Promise<any>[] = [];
@@ -204,17 +212,15 @@ export async function computeAndSaveMonthlyUsage() {
       continue; // Salta questo uid se non è un utente registrato
     }
 
-    // 4.2 Aggregazione globale per servizio (solo utenti registrati)
+    // 4.2 Aggregazione globale per servizio (solo utenti registrati), anche senza admin e per piano attuale
+    const planId = String(registerDoc.data()?.planId ?? "sconosciuto");
     for (const [serviceName, serviceCountRaw] of Object.entries(servicesRecord)) {
       const serviceCount = typeof serviceCountRaw === "number" ? serviceCountRaw : 0;
       if (serviceCount <= 0) continue;
 
-      if (!globalUsageByService[serviceName]) {
-        globalUsageByService[serviceName] = { utilizzi_totali: 0, utenti_attivi: 0 };
-      }
-
-      globalUsageByService[serviceName].utilizzi_totali += serviceCount;
-      globalUsageByService[serviceName].utenti_attivi += 1;
+      addUsage(globalUsageByService, serviceName, serviceCount);
+      if (planId !== "admin") addUsage(usageWithoutAdmin, serviceName, serviceCount);
+      addUsage(usageByPlan[planId] ??= {}, serviceName, serviceCount);
     }
 
     // 4.3 Prepariamo i dati per il DB
@@ -253,17 +259,29 @@ export async function computeAndSaveMonthlyUsage() {
   await Promise.all(batches);
 
   // 5. Salvataggio del report aggregato globale su Cloud Storage
-  const serviziOrdinatiPerUtilizzo = Object.entries(globalUsageByService)
+  const sortedServices = (record: Record<string, { utilizzi_totali: number; utenti_attivi: number }>) => Object.entries(record)
     .sort(([, left], [, right]) => right.utilizzi_totali - left.utilizzi_totali)
     .map(([servizio, metriche]) => ({ servizio, ...metriche }));
+  const totalOf = (record: Record<string, { utilizzi_totali: number }>) =>
+    Object.values(record).reduce((sum, m) => sum + m.utilizzi_totali, 0);
+  const serviziOrdinatiPerUtilizzo = sortedServices(globalUsageByService);
 
   const globalUsageReport = {
     type: "monthly_global_usage_by_service",
     mese_id: targetMonthStr,
     mese_descrittivo: meseDescrittivo,
     generato_il: new Date().toISOString(),
+    guida_lettura: [
+      "'servizi' somma gli utilizzi di tutti gli utenti registrati; 'senza_admin' esclude gli utenti con piano admin (test e manutenzione: il servizio 'admin' è la manutenzione); 'per_piano' divide per piano attuale dell'utente al momento del report.",
+      "Gli utilizzi di legal_agent sono riconciliati con le risposte salvate nel report delle conversazioni ('riconciliazione_legal_agent').",
+    ],
     utenti_registrati_processati: utentiProcessati,
+    utilizzi_totali: totalOf(globalUsageByService),
     servizi: serviziOrdinatiPerUtilizzo,
+    senza_admin: { utilizzi_totali: totalOf(usageWithoutAdmin), servizi: sortedServices(usageWithoutAdmin) },
+    per_piano: Object.fromEntries(Object.keys(usageByPlan).sort((a, b) => a.localeCompare(b)).map((plan) => [
+      plan, { utilizzi_totali: totalOf(usageByPlan[plan]), servizi: sortedServices(usageByPlan[plan]) },
+    ])),
   };
 
   try {

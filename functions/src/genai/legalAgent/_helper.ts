@@ -2,6 +2,7 @@ import { CFG } from "../_config";
 import { logSafeError } from "../../_logging";
 import { formatSentenceDate } from "../tools/_utils";
 import { decisionKeyFromCaseNumber } from "./_citations";
+import { detectWebSearchRequest, SHORT_FOLLOW_UP_CHARS } from "./_webRequest";
 import { ToolContext, ExecutionProfile } from "./_schema";
 import { userFileSearch, internalDatabaseSearch, webSearch } from "../tools/index";
 import {
@@ -43,7 +44,9 @@ export async function executeRequestedTools(
   toolRequests: any[],
   dynamicTools: any[],
   toolContext: any,
-  sendChunk: (chunk: { status: string } | { text: string }) => void
+  sendChunk: (chunk: { status: string } | { text: string }) => void,
+  /** Telemetria (task 9): nome, uscita (o errore) e durata di ogni strumento eseguito. */
+  onToolDone?: (name: string, output: unknown, durationMs: number) => void
 ): Promise<any[]> {
   const requests = toolRequests.slice(0, 8);
   const seenCalls = new Set<string>();
@@ -70,6 +73,7 @@ export async function executeRequestedTools(
   const results = await Promise.all(
     executableRequests.map(async (part: any) => {
       const req = part.toolRequest;
+      const start = Date.now();
 
       try {
         const toolDef = dynamicTools.find(
@@ -88,6 +92,7 @@ export async function executeRequestedTools(
         const output = await toolDef(req.input, {
           context: toolContext,
         });
+        onToolDone?.(req.name, output, Date.now() - start);
 
         return {
           toolResponse: {
@@ -98,14 +103,14 @@ export async function executeRequestedTools(
         };
       } catch (error) {
         logSafeError("LEGAL_AGENT_TOOL_FAILED", error);
+        const output = { error: "Errore temporaneo durante l'esecuzione del tool." };
+        onToolDone?.(req.name, output, Date.now() - start);
 
         return {
           toolResponse: {
             name: req.name,
             ref: req.ref,
-            output: {
-              error: "Errore temporaneo durante l'esecuzione del tool.",
-            },
+            output,
           },
         };
       }
@@ -467,23 +472,8 @@ export function extractAndFormatSources(
 // RICHIESTA ESPLICITA DI RICERCA WEB
 // ─────────────────────────────────────────────
 
-const WEB_TERM = String.raw`(?:web|internet|in\s+rete|on[\s-]?line|sul\s+sito|siti\s+(?:web|istituzionali|giuridici)|google)`;
-const SEARCH_CUE = String.raw`(?:cerc|ricerc|verific|trov|consult|controll|reperi|fonti|banch[ae]\s+(?:dati|giuridiche))`;
-/** Un verbo o un oggetto di ricerca seguito, nella stessa frase, da un riferimento al web. */
-const WEB_SEARCH_REQUEST = new RegExp(String.raw`\b${SEARCH_CUE}[^.?!\n]{0,80}?\b${WEB_TERM}\b`, "i");
-const WEB_FOLLOW_UP = /\b(?:sul|nel)\s+web\b|\bsu\s+internet\b|\bin\s+rete\b|\bon[\s-]?line\b/i;
-const SHORT_FOLLOW_UP_CHARS = 150;
-
-/**
- * L'utente chiede di cercare sul web. Serve un'indicazione di ricerca ("cerca", "verifica", "fonti"...) nella
- * stessa frase del riferimento al web, così che un tema come "diffamazione su internet" non basti;
- * nei messaggi brevi ("ti ho detto sul web") basta il riferimento al web.
- */
-export function detectWebSearchRequest(text: string): boolean {
-  if (/\bfonti\s+esterne\b/i.test(text)) return true;
-  if (WEB_SEARCH_REQUEST.test(text)) return true;
-  return text.trim().length <= SHORT_FOLLOW_UP_CHARS && WEB_FOLLOW_UP.test(text);
-}
+// Rilevazione in _webRequest.ts (modulo senza dipendenze, usato anche dai report mensili).
+export { detectWebSearchRequest };
 
 /** Lunghezza massima della query web (precauzione verso il servizio esterno). */
 export const WEB_QUERY_MAX_CHARS = 400;

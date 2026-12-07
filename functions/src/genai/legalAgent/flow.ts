@@ -1,6 +1,8 @@
 import { z } from 'genkit';
 import { ai, CFG, getWebDomains } from "../_config";
 import { buildWebSearchQuery, classifyWebSearchOutput, detectWebSearchRequest, type WebSearchOutcome } from "./_helper";
+import { WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE } from "./_webRequest";
+import { TurnTelemetry } from "./_telemetry";
 import { DRAFTING_MAX_OUTPUT_TOKENS, getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
 import { FlowChunkPayload, ToolContext } from "./_schema";
 import { userFileSearch, internalDatabaseSearch, webSearch, doctrineSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
@@ -133,8 +135,7 @@ function compactToolOutput(output: unknown): unknown {
 }
 
 /** Frasi fisse per una ricerca web chiesta dall'utente e rimasta senza risultati. */
-export const WEB_NO_RESULTS_NOTICE = "La ricerca web non ha restituito fonti pertinenti.";
-export const WEB_ERROR_NOTICE = "Non è stato possibile completare la ricerca web in questo momento.";
+export { WEB_NO_RESULTS_NOTICE, WEB_ERROR_NOTICE };
 
 function webSearchInstruction(outcome: WebSearchOutcome | null): string {
   if (outcome === null) return "";
@@ -227,6 +228,8 @@ export const legalAgentFlow = ai.defineFlow(
       titoloGenerato: z.string().optional(),
       motivoFine: z.string().optional(),
       incompleta: z.boolean().optional(),
+      /** Metadati della risposta (task 9): salvati sul messaggio, non inviati al browser. */
+      telemetria: z.record(z.unknown()).optional(),
     }),
     streamSchema: z.object({
       status: z.string().optional(),
@@ -259,6 +262,7 @@ export const legalAgentFlow = ai.defineFlow(
     safeSend({ status: "Analisi della richiesta..." });
 
     const flowStart = Date.now();
+    const telemetry = new TurnTelemetry();
     const requestTime = new Date();
     const stageTimes: Record<string, number> = {};
     const markStage = (name: string, since: number) => { stageTimes[name] = Date.now() - since; };
@@ -309,7 +313,9 @@ export const legalAgentFlow = ai.defineFlow(
       safeSend({ status: "Lettura integrale dei documenti allegati..." });
       const readStart = Date.now();
       try {
-        const read = await readAttachedDocumentsInOrder(toolContext.docs, input.userId, reviewMaxChars);
+        const read = await telemetry.tool("lettura_integrale_allegati", "sistema", () =>
+          readAttachedDocumentsInOrder(toolContext.docs, input.userId, reviewMaxChars)
+        );
         if (read.text.trim()) {
           reviewDocument = { text: read.text, truncated: read.truncated };
           rawOutputs = read.chunks;
@@ -330,7 +336,9 @@ export const legalAgentFlow = ai.defineFlow(
         const documentQuery = requestText.length >= 3
           ? requestText.slice(0, 4000)
           : "Analizza i documenti allegati";
-        const preRetrievalOutput = await userFileSearch({ query: documentQuery }, { context: toolContext });
+        const preRetrievalOutput = await telemetry.tool("userFileSearch", "sistema", () =>
+          userFileSearch({ query: documentQuery }, { context: toolContext })
+        );
         
         if (Array.isArray(preRetrievalOutput)) {
           rawOutputs = preRetrievalOutput;
@@ -391,6 +399,8 @@ export const legalAgentFlow = ai.defineFlow(
     // Ricerca interna poco pertinente: null = non valutata; altrimenti esito della ricerca web automatica.
     let lowConfidence: { webOutcome: WebSearchOutcome | null } | null = null;
     let completion: { text: string; reason: string | undefined } = { text: "", reason: undefined };
+    let maxInternalScore: number | null = null;
+    let unverifiedCitations = 0;
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
     const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number) => {
@@ -400,7 +410,7 @@ export const legalAgentFlow = ai.defineFlow(
         currentStage = "continuation";
         safeSend({ status: "Completamento del testo..." });
         const continuationStart = Date.now();
-        const next = await generateWithQuotaRetry(() => ai.generate({
+        const next = await telemetry.generation("continuazione_automatica", model, () => generateWithQuotaRetry(() => ai.generate({
           model,
           messages: [
             ...base,
@@ -408,7 +418,7 @@ export const legalAgentFlow = ai.defineFlow(
             { role: "user" as const, content: [{ text: CONTINUATION_INSTRUCTION }] },
           ],
           config: { maxOutputTokens, thinkingConfig: { thinkingLevel: "LOW" } },
-        }));
+        })));
         console.log("[legalAgentFlow] Continuation", JSON.stringify({
           attempt: i + 1, previousFinishReason: reason, finishReason: finishReasonOf(next),
           durationMs: Date.now() - continuationStart, outputTokens: next?.usage?.outputTokens,
@@ -425,14 +435,14 @@ export const legalAgentFlow = ai.defineFlow(
       if (isContinuation) {
         currentStage = "continuation";
         safeSend({ status: "Prosecuzione della risposta..." });
-        finalResponse = await generateWithQuotaRetry(() => ai.generate({
+        finalResponse = await telemetry.generation("continuazione", profile.synthesisModel, () => generateWithQuotaRetry(() => ai.generate({
           model: profile.synthesisModel,
           messages,
           config: {
             maxOutputTokens: profile.synthesisMaxOutputTokens,
             thinkingConfig: { thinkingLevel: "LOW" },
           },
-        }));
+        })));
         if (!responseText(finalResponse)) {
           logEmptyGeneration({
             stage: "continuation", attempt: 1, response: finalResponse,
@@ -446,12 +456,12 @@ export const legalAgentFlow = ai.defineFlow(
         safeSend({ status: "Revisione dell'atto..." });
         const reviewStart = Date.now();
         const reviewMessages = [...messages, { role: "user" as const, content: [{ text: buildReviewInstruction(reviewDocument.truncated) }] }];
-        const runReview = (thinkingLevel: "LOW" | "MEDIUM") => generateWithQuotaRetry(() => ai.generate({
+        const runReview = (thinkingLevel: "LOW" | "MEDIUM") => telemetry.generation("revisione_atto", REVIEW_MODEL, () => generateWithQuotaRetry(() => ai.generate({
           model: REVIEW_MODEL,
           messages: reviewMessages,
           output: { schema: ReviewOutputSchema },
           config: { maxOutputTokens: DRAFTING_MAX_OUTPUT_TOKENS, thinkingConfig: { thinkingLevel } },
-        }));
+        })));
 
         finalResponse = await runReview("MEDIUM");
         let review: ReviewOutput | null = parseReviewOutput(finalResponse);
@@ -498,7 +508,7 @@ export const legalAgentFlow = ai.defineFlow(
         const turn1Start = Date.now();
 
         // PRIMA CHIAMATA LLM (Totalmente Agentica)
-        const turn1Response = await generateWithQuotaRetry(() => ai.generate({
+        const turn1Response = await telemetry.generation("turno_1", selectedModel, () => generateWithQuotaRetry(() => ai.generate({
           model: selectedModel,
           messages: messages,
           tools: availableTools,
@@ -516,7 +526,7 @@ export const legalAgentFlow = ai.defineFlow(
               initialTextChunks.push(chunk.text);
             }
           },
-        }));
+        })));
 
         finalResponse = turn1Response;
         markStage("turn1Ms", turn1Start);
@@ -531,7 +541,8 @@ export const legalAgentFlow = ai.defineFlow(
             turn1Response.toolRequests,
             availableTools,
             toolContext,
-            safeSend
+            safeSend,
+            (name, output, durationMs) => telemetry.recordTool(name, "modello", output, durationMs)
           );
         
           activeToolResponses = toolResponses;
@@ -550,8 +561,8 @@ export const legalAgentFlow = ai.defineFlow(
           const fallbackToolName = legalReferenceQuery ? "ricerca web" : "ricerca in banca dati interna";
           const sourceQuery = webRequested ? buildWebSearchQuery(prompt, input.history) : prompt.slice(0, 3000);
           const fallbackOutput = legalReferenceQuery
-            ? await webSearch({ query: sourceQuery, focus: "institutional" }, { context: toolContext })
-            : await internalDatabaseSearch({ searchType: "semantic", query: sourceQuery }, { context: toolContext });
+            ? await telemetry.tool("webSearch", "sistema", () => webSearch({ query: sourceQuery, focus: "institutional" }, { context: toolContext }))
+            : await telemetry.tool("internalDatabaseSearch", "sistema", () => internalDatabaseSearch({ searchType: "semantic", query: sourceQuery }, { context: toolContext }));
           activeToolResponses = [{
             toolResponse: { name: fallbackToolName, output: fallbackOutput },
           }];
@@ -562,7 +573,9 @@ export const legalAgentFlow = ai.defineFlow(
           safeSend({ status: "Ricerca sul web..." });
           currentStage = "requestedWebSearch";
           const webStart = Date.now();
-          const webOutput = await webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "all" }, { context: toolContext });
+          const webOutput = await telemetry.tool("webSearch", "sistema", () =>
+            webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "all" }, { context: toolContext })
+          );
           webOutcome = classifyWebSearchOutput(webOutput);
           activeToolResponses = [{ toolResponse: { name: "webSearch", output: webOutput } }, ...activeToolResponses];
           console.log("[legalAgentFlow] Requested web search", JSON.stringify({
@@ -577,7 +590,9 @@ export const legalAgentFlow = ai.defineFlow(
           safeSend({ status: "Ricerca nella dottrina..." });
           currentStage = "requestedDoctrineSearch";
           const doctrineStart = Date.now();
-          const doctrineOutput = await doctrineSearch({ query: (stripExclusionClauses(prompt) || prompt).slice(0, 3000) }, { context: toolContext });
+          const doctrineOutput = await telemetry.tool("doctrineSearch", "sistema", () =>
+            doctrineSearch({ query: (stripExclusionClauses(prompt) || prompt).slice(0, 3000) }, { context: toolContext })
+          );
           if (collectTurnEvidence([doctrineOutput], primaryDomains).doctrine) {
             activeToolResponses = [...activeToolResponses, { toolResponse: { name: "doctrineSearch", output: doctrineOutput } }];
           } else {
@@ -589,7 +604,9 @@ export const legalAgentFlow = ai.defineFlow(
           safeSend({ status: "Ricerca delle fonti primarie..." });
           currentStage = "requestedPrimarySearch";
           const primaryStart = Date.now();
-          const primaryOutput = await webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "primary" }, { context: toolContext });
+          const primaryOutput = await telemetry.tool("webSearch", "sistema", () =>
+            webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "primary" }, { context: toolContext })
+          );
           if (classifyWebSearchOutput(primaryOutput) === "results") {
             activeToolResponses = [...activeToolResponses, { toolResponse: { name: "webSearch", output: primaryOutput } }];
           }
@@ -598,16 +615,17 @@ export const legalAgentFlow = ai.defineFlow(
 
         // Pertinenza bassa della ricerca interna: si prova anche il web, se non è già stato consultato nel turno.
         const confidence = internalSearchConfidence(activeToolResponses);
+        maxInternalScore = confidence.maxScore;
         const confidentScore = CFG.relevance?.confidentScore ?? 0;
         const webAlreadyUsed = activeToolResponses.some((tr) => tr.toolResponse?.name === "webSearch" || tr.toolResponse?.name === "ricerca web");
         if (!isConversational && confidence.searched && (confidence.maxScore ?? 0) < confidentScore && !webAlreadyUsed) {
           safeSend({ status: "Pertinenza bassa: ricerca anche sul web..." });
           currentStage = "lowConfidenceWebSearch";
           const autoWebStart = Date.now();
-          const autoWebOutput = await webSearch(
+          const autoWebOutput = await telemetry.tool("webSearch", "sistema", () => webSearch(
             { query: buildWebSearchQuery(stripExclusionClauses(prompt) || prompt, input.history), focus: "all" },
             { context: { ...toolContext, minWebScore: CFG.relevance?.minWebScore } }
-          );
+          ));
           const autoWebOutcome = classifyWebSearchOutput(autoWebOutput);
           if (autoWebOutcome === "results") {
             activeToolResponses = [...activeToolResponses, { toolResponse: { name: "webSearch", output: autoWebOutput } }];
@@ -633,7 +651,7 @@ export const legalAgentFlow = ai.defineFlow(
           let synthesisMessages: any[] = messages;
           const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) => {
             synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses, webOutcome, lowConfidence !== null) }] }];
-            return generateWithQuotaRetry(() => ai.generate({
+            return telemetry.generation("sintesi", profile.synthesisModel, () => generateWithQuotaRetry(() => ai.generate({
               model: profile.synthesisModel,
               messages: synthesisMessages,
               config: {
@@ -645,7 +663,7 @@ export const legalAgentFlow = ai.defineFlow(
                   if (typeof chunk?.text === "string" && chunk.text.length > 0) safeSend({ text: chunk.text });
                 }
                 : undefined,
-            }));
+            })));
           };
 
           finalResponse = await runSynthesis(activeToolResponses, profile.thinkingLevel, true);
@@ -743,6 +761,7 @@ export const legalAgentFlow = ai.defineFlow(
       });
       completion = { ...completion, text: check.text };
       citedDecisions = new Set(check.verified);
+      unverifiedCitations = check.unverified.length;
       console.log("[legalAgentFlow] Citation check", JSON.stringify({
         sources: citationSources.decisions.size,
         fullRead: Array.from(citationSources.decisions.values()).filter((d) => d.status === "integrale").length,
@@ -780,6 +799,18 @@ export const legalAgentFlow = ai.defineFlow(
     const defaultSourceType = toolContext.docs.length > 0 ? "documento_allegato" : "database_interno";
     const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses, { citedDecisions });
 
+    const telemetria = telemetry.finish({
+      finishReason: completion.reason,
+      fonti: fontiFinali,
+      maxInternalScore,
+      threshold: CFG.relevance?.confidentScore ?? 0,
+      webRequested,
+      attachments: toolContext.docs.length,
+      unverifiedCitations,
+      continuation: isContinuation,
+      planId: input.planId,
+    });
+
     return {
       // Un testo vuoto non arriva qui: viene trasformato in EmptyGenerationError nel blocco di generazione.
       risposta: completion.text,
@@ -787,6 +818,7 @@ export const legalAgentFlow = ai.defineFlow(
       titoloGenerato,
       motivoFine: completion.reason,
       incompleta: completion.reason !== undefined && INCOMPLETE_FINISH_REASONS.has(completion.reason),
+      telemetria: telemetria as unknown as Record<string, unknown>,
     };
   }
 );

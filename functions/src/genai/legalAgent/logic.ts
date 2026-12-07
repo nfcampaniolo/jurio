@@ -164,34 +164,45 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       }
 
       if (clientDisconnected) {
-        console.warn("[legalAgent] Client disconnesso prematuramente");
-        return; 
+        // Nessuna risposta consegnata né salvata: l'utilizzo viene restituito (riconciliazione task 9).
+        console.warn("[legalAgent] Client disconnesso prematuramente", JSON.stringify({ esito: "client_disconnesso" }));
+        await refundDailyFeature(uid, "legal_agent", usageConsumedAt).catch((error) => {
+          logSafeError("LEGAL_AGENT_USAGE_REFUND_FAILED", error);
+        });
+        return;
       }
 
-      const finalOutput = await flowStream.output;
+      // La telemetria resta sul server: va sul messaggio salvato, non al browser.
+      const { telemetria, ...finalOutput } = await flowStream.output;
       const sanitizedResult = sanitize(finalOutput);
 
+      // Prima si salva, poi si consegna: il browser riceve l'id del messaggio per il feedback sulla risposta (task 9).
+      const modelMessageId = messagesRef.doc().id;
+      const saved = await persistLegalAgentConversation({
+        uid,
+        prompt: prompt.trim(),
+        result: sanitizedResult,
+        messagesRef,
+        parentId,
+        isFascicolo,
+        threadId,
+        isFirstMessage,
+        contextTitle: context?.title,
+        requestedAt: usageConsumedAt,
+        telemetria,
+        modelMessageId,
+      }).then(() => true, (error) => {
+        logSafeError("LEGAL_AGENT_PERSISTENCE_FAILED", error);
+        return false;
+      });
+      // Una riga per richiesta riuscita: con le righe "client_disconnesso" e i rimborsi riconcilia utilizzi e risposte.
+      console.log("[legalAgent] Request outcome", JSON.stringify({ esito: saved ? "salvata" : "non_salvata" }));
+
       if (!res.writableEnded) {
-        sendLegalAgentSse(res, { result: sanitizedResult });
+        sendLegalAgentSse(res, { result: saved ? { ...sanitizedResult, messaggioId: modelMessageId } : sanitizedResult });
         sendLegalAgentSseRaw(res, "[DONE]");
         res.end();
       }
-
-      backgroundTasks.push(
-        persistLegalAgentConversation({
-          uid,
-          prompt: prompt.trim(),
-          result: sanitizedResult,
-          messagesRef,
-          parentId,
-          isFascicolo,
-          threadId,
-          isFirstMessage,
-          contextTitle: context?.title,
-        }).catch((error) => {
-          logSafeError("LEGAL_AGENT_PERSISTENCE_FAILED", error);
-        })
-      );
 
       await Promise.all(backgroundTasks);
     } catch (streamErr) {

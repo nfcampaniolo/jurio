@@ -56,7 +56,8 @@ describe("anchorCitations on the real 653c answer", () => {
     expect(check.text).not.toMatch(/"La responsabilità del custode/);
     expect(check.text).not.toMatch(/"L'applicazione della responsabilità/);
     expect(check.text).not.toContain("Massima / Principio di diritto");
-    expect(check.text.match(new RegExp(NON_LITERAL_LABEL.replace(/[()]/g, "\\$&"), "g"))).toHaveLength(2);
+    // Conteggio letterale, senza costruire una regex dall'etichetta (CodeQL: escape incompleto).
+    expect(check.text.split(NON_LITERAL_LABEL).length - 1).toBe(2);
   });
 });
 

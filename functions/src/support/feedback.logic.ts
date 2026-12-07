@@ -9,9 +9,58 @@ interface SubmitFeedbackRequestBody {
   isThumbsUp?: unknown;
   notes?: unknown;
   ids?: unknown;
+  /** Risposta dell'agente valutata (task 9): il voto si salva sul messaggio e finisce nel report mensile. */
+  risposta?: unknown;
 }
 
 const MAX_NOTES_CHARS = 2000;
+const FIRESTORE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+export interface AnswerRef {
+  messaggioId: string;
+  chatId?: string;
+  fascicoloId?: string;
+  threadId?: string;
+}
+
+/** Riferimento alla risposta: id del messaggio più la chat, oppure fascicolo e thread. Null se malformato. */
+export function parseAnswerRef(value: unknown): AnswerRef | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const id = (key: string) => (typeof raw[key] === "string" && FIRESTORE_ID.test(raw[key] as string) ? (raw[key] as string) : undefined);
+  const messaggioId = id("messaggioId");
+  if (!messaggioId) return null;
+  const chatId = id("chatId");
+  const fascicoloId = id("fascicoloId");
+  const threadId = id("threadId");
+  if (chatId && !fascicoloId) return { messaggioId, chatId };
+  if (fascicoloId && threadId && !chatId) return { messaggioId, fascicoloId, threadId };
+  return null;
+}
+
+/**
+ * Salva voto e motivo sul messaggio dell'assistente. Può votare il proprietario della chat o del fascicolo
+ * (e chi vede il fascicolo condiviso); vale l'ultimo voto. Restituisce false se la risposta non esiste o non è accessibile.
+ */
+async function saveAnswerFeedback(uid: string, ref: AnswerRef, isThumbsUp: boolean, notes: string): Promise<boolean> {
+  const parentRef = ref.chatId ? db.collection("chats").doc(ref.chatId) : db.collection("fascicoli").doc(ref.fascicoloId!);
+  const messageRef = ref.chatId
+    ? parentRef.collection("messages").doc(ref.messaggioId)
+    : parentRef.collection("threads").doc(ref.threadId!).collection("messages").doc(ref.messaggioId);
+  const [parentSnap, messageSnap] = await Promise.all([parentRef.get(), messageRef.get()]);
+  const parent = parentSnap.data();
+  const canAccess = parent?.user === uid || (Array.isArray(parent?.visibleTo) && parent.visibleTo.includes(uid));
+  if (!parentSnap.exists || !canAccess || !messageSnap.exists || messageSnap.data()?.role !== "model") return false;
+  await messageRef.update({
+    feedback: {
+      voto: isThumbsUp ? "su" : "giu",
+      motivo: notes || null,
+      uid,
+      aggiornatoIl: FieldValue.serverTimestamp(),
+    },
+  });
+  return true;
+}
 
 export async function executeSubmitFeedback(req: Request, res: Response): Promise<any> {
   return withSecureApiEndpoint(req, res, async (uid): Promise<void> => {
@@ -42,6 +91,17 @@ export async function executeSubmitFeedback(req: Request, res: Response): Promis
     }
 
     const notes = rawNotes.substring(0, MAX_SAFE_NOTES); 
+
+    // Voto sulla risposta: salvato anche se la risposta non ha fonti (prima andava perso).
+    const answerRef = body.risposta === undefined ? null : parseAnswerRef(body.risposta);
+    if (body.risposta !== undefined && !answerRef) {
+      res.status(400).json({ error: "Bad Request: invalid 'risposta'" });
+      return;
+    }
+    if (answerRef && !(await saveAnswerFeedback(uid, answerRef, isThumbsUp, notes))) {
+      res.status(404).json({ error: "Not Found: risposta non trovata" });
+      return;
+    }
     
     // Pulizia degli ID in arrivo
     const rawIds = Array.isArray(body.ids) ? body.ids : [];
@@ -59,7 +119,7 @@ export async function executeSubmitFeedback(req: Request, res: Response): Promis
       .filter(id => id.length > 0);
     
     if (ids.length === 0) {
-      res.status(200).json({ success: true, message: "Nessun ID valido fornito." });
+      res.status(200).json({ success: true, message: answerRef ? "Feedback sulla risposta registrato." : "Nessun ID valido fornito." });
       return;
     }
 
@@ -98,6 +158,7 @@ export async function executeSubmitFeedback(req: Request, res: Response): Promis
         uid: uid,
         urls: ids, 
         reason: notes,    
+        ...(answerRef ? { risposta: answerRef } : {}),
         status: "pending",  
         createdAt: FieldValue.serverTimestamp()
       });

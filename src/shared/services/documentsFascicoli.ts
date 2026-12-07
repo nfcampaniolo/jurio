@@ -49,6 +49,7 @@ const fetchThreadMessages = async (
       timestamp: data.timestamp,
       sources: data.sources || undefined,
       incomplete: data.incomplete === true,
+      feedback: data.feedback ? { voto: data.feedback.voto } : undefined,
       isHistorical: true
     } as Message;
   });

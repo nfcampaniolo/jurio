@@ -230,4 +230,29 @@ describe("useFeedback Hook Suite", () => {
       expect(mockToast.error).toHaveBeenCalledWith("Errore durante l'invio. Riprova più tardi.");
     });
   });
+  describe("Feedback sulla risposta dell'agente (task 9)", () => {
+    test("invia il riferimento alla risposta con voto e motivo", async () => {
+      mockFetchWithSecurity.mockResolvedValue({ ok: true });
+      const answer = { messaggioId: "msg-1", chatId: "chat-1" };
+      const { result } = renderHook(() => useFeedback([], { answer }));
+
+      await act(async () => {
+        await result.current.submitFeedback(false, "Cita una norma abrogata");
+      });
+
+      expect(mockFetchWithSecurity).toHaveBeenCalledWith(defaultEndpoint, {
+        isThumbsUp: false, ids: [], notes: "Cita una norma abrogata", risposta: answer,
+      });
+      expect(result.current.vote).toBe("down");
+    });
+
+    test("mostra il voto già dato e non permette di ripeterlo", async () => {
+      const { result } = renderHook(() => useFeedback([], { initialVote: "up" }));
+      expect(result.current.vote).toBe("up");
+      await act(async () => {
+        await result.current.submitFeedback(true);
+      });
+      expect(mockFetchWithSecurity).not.toHaveBeenCalled();
+    });
+  });
 });

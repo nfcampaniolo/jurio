@@ -43,7 +43,7 @@ vi.doMock(firestorePath, async () => {
   });
   return { ...actual, FieldValue: fieldValue };
 });
-const { executeSubmitFeedback } = await import("@functions/support/feedback.logic");
+const { executeSubmitFeedback, parseAnswerRef } = await import("@functions/support/feedback.logic");
 
 function response() {
   return {
@@ -182,6 +182,67 @@ describe("feedback endpoint", () => {
     expect(mocks.commit).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({
       success: true, message: "Feedback positivo registrato per 0 documenti.",
+    });
+  });
+  describe("feedback on an agent answer (task 9)", () => {
+    /** Chat sintetica di user-1 con una risposta del modello. */
+    function withChat(chat: Record<string, unknown> | null, message: Record<string, unknown> | null) {
+      const update = vi.fn().mockResolvedValue(undefined);
+      const messageRef = { get: vi.fn(async () => ({ exists: message !== null, data: () => message })), update };
+      const chatRef = {
+        get: vi.fn(async () => ({ exists: chat !== null, data: () => chat })),
+        collection: vi.fn(() => ({ doc: vi.fn(() => messageRef) })),
+      };
+      const base = mocks.collection.getMockImplementation()!;
+      mocks.collection.mockImplementation(((name: string) => name === "chats" ? { doc: vi.fn(() => chatRef) } : base(name)) as never);
+      return { update };
+    }
+
+    it("saves vote and reason on the answer even when the answer has no sources", async () => {
+      const { update } = withChat({ user: "user-1" }, { role: "model" });
+      const res = response();
+
+      await executeSubmitFeedback({
+        body: { isThumbsUp: false, notes: " Cita una norma abrogata ", ids: [], risposta: { messaggioId: "msg-1", chatId: "chat-1" } },
+      } as never, res as never);
+
+      expect(update).toHaveBeenCalledWith({
+        feedback: { voto: "giu", motivo: "Cita una norma abrogata", uid: "user-1", aggiornatoIl: "server-time" },
+      });
+      // Fallimento storico: senza fonti il voto non veniva salvato da nessuna parte.
+      expect(res.json).toHaveBeenCalledWith({ success: true, message: "Feedback sulla risposta registrato." });
+    });
+
+    it("links the complaint to the answer", async () => {
+      withChat({ user: "user-1" }, { role: "model" });
+      await executeSubmitFeedback({
+        body: { isThumbsUp: false, notes: "", ids: ["sentence-a"], risposta: { messaggioId: "msg-1", chatId: "chat-1" } },
+      } as never, response() as never);
+      expect(mocks.add).toHaveBeenCalledWith(expect.objectContaining({ risposta: { messaggioId: "msg-1", chatId: "chat-1" } }));
+    });
+
+    it("refuses answers of other users, user messages and malformed references", async () => {
+      const { update } = withChat({ user: "someone-else" }, { role: "model" });
+      const foreign = response();
+      await executeSubmitFeedback({ body: { isThumbsUp: true, risposta: { messaggioId: "m", chatId: "c" } } } as never, foreign as never);
+      expect(foreign.status).toHaveBeenCalledWith(404);
+
+      withChat({ user: "user-1" }, { role: "user" });
+      const question = response();
+      await executeSubmitFeedback({ body: { isThumbsUp: true, risposta: { messaggioId: "m", chatId: "c" } } } as never, question as never);
+      expect(question.status).toHaveBeenCalledWith(404);
+
+      const malformed = response();
+      await executeSubmitFeedback({ body: { isThumbsUp: true, risposta: { messaggioId: "../x", chatId: "c" } } } as never, malformed as never);
+      expect(malformed.status).toHaveBeenCalledWith(400);
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it("accepts a chat, or a fascicolo with its thread, never both", () => {
+      expect(parseAnswerRef({ messaggioId: "m", chatId: "c" })).toEqual({ messaggioId: "m", chatId: "c" });
+      expect(parseAnswerRef({ messaggioId: "m", fascicoloId: "f", threadId: "t" })).toEqual({ messaggioId: "m", fascicoloId: "f", threadId: "t" });
+      expect(parseAnswerRef({ messaggioId: "m", fascicoloId: "f" })).toBeNull();
+      expect(parseAnswerRef({ messaggioId: "m", chatId: "c", fascicoloId: "f", threadId: "t" })).toBeNull();
     });
   });
 });

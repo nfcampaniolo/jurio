@@ -123,7 +123,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
       if (name === "register") {
         return {
           doc: vi.fn((uid: string) => ({
-            get: vi.fn(async () => ({ exists: uid === "user-1" })),
+            get: vi.fn(async () => ({ exists: uid === "user-1", data: () => ({ planId: "business" }) })),
             collection: vi.fn(() => ({ doc: vi.fn(() => mocks.usageRef) })),
           })),
         };
@@ -206,8 +206,12 @@ describe("scheduled aggregation and downgrade tasks", () => {
       mese_id: "2026_09",
       mese_descrittivo: expect.stringContaining("2026"),
       generato_il: expect.any(String),
+      guida_lettura: expect.any(Array),
       utenti_registrati_processati: 1,
+      utilizzi_totali: 5,
       servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }],
+      senza_admin: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] },
+      per_piano: { business: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] } },
     });
     expect(mocks.calculateReportData).toHaveBeenCalledWith(
       { legal_agent: 5, unknown_service: 0 },
@@ -231,7 +235,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
     });
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: vi.fn((uid: string) => ({
-          get: vi.fn(async () => ({ exists: true })),
+          get: vi.fn(async () => ({ exists: true, data: () => ({ planId: uid === "user-2" ? "admin" : "prova" }) })),
           collection: vi.fn(() => ({ doc: vi.fn(() => ({ uid })) })),
         })) }
       : { add: mocks.addStats });
@@ -246,6 +250,11 @@ describe("scheduled aggregation and downgrade tasks", () => {
 
     // Assert
     expect(result).toEqual({ utenti_processati: 2, email_accodate: 0, servizi_aggregati: 1 });
+    // Task 9: l'utilizzo dell'utente admin resta nei totali ma non in quelli senza admin.
+    const report = JSON.parse(mocks.storageSave.mock.calls[0][0]);
+    expect(report.utilizzi_totali).toBe(1);
+    expect(report.senza_admin).toEqual({ utilizzi_totali: 0, servizi: [] });
+    expect(report.per_piano.admin).toEqual({ utilizzi_totali: 1, servizi: [{ servizio: "research", utilizzi_totali: 1, utenti_attivi: 1 }] });
     expect(mocks.enqueueMonthlyUsageEmail).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();

@@ -33,9 +33,14 @@ function fakeDb(store: Record<string, Data>) {
     data: () => store[path],
     ref: docRef(path),
   });
-  function collectionRef(path: string) {
+  /** path di una collezione, oppure { group } per una collectionGroup. */
+  function collectionRef(path: string | { group: string }) {
     const filters: Array<(d: Data) => boolean> = [];
     let orderField: string | null = null;
+    let max = Infinity;
+    const inCollection = (p: string) => typeof path === "string"
+      ? p.startsWith(`${path}/`) && p.split("/").length === path.split("/").length + 1
+      : p.split("/").length % 2 === 0 && p.split("/").at(-2) === path.group;
     const query = {
       where(field: string, op: string, value: Date) {
         const limit = value.getTime();
@@ -49,23 +54,30 @@ function fakeDb(store: Record<string, Data>) {
         orderField = field;
         return query;
       },
+      limit(n: number) {
+        max = n;
+        return query;
+      },
       async get() {
-        const depth = path.split("/").length + 1;
         let docs = Object.keys(store)
-          .filter((p) => p.startsWith(`${path}/`) && p.split("/").length === depth)
+          .filter(inCollection)
           .map(docSnap)
           .filter((s) => filters.every((f) => f(s.data())));
         if (orderField) {
           const field = orderField;
           docs = docs.sort((a, b) => millisOf(a.data()[field]) - millisOf(b.data()[field]));
         }
-        return { docs };
+        docs = docs.slice(0, max);
+        return { docs, empty: docs.length === 0 };
       },
     };
     return query;
   }
   function docRef(path: string): unknown {
+    const segments = path.split("/");
     return {
+      path,
+      parent: { parent: segments.length > 2 ? { id: segments.at(-3) } : null },
       collection: (name: string) => collectionRef(`${path}/${name}`),
       get: async () => docSnap(path),
     };
@@ -75,6 +87,7 @@ function fakeDb(store: Record<string, Data>) {
       ...collectionRef(name),
       doc: (id: string) => docRef(`${name}/${id}`),
     }),
+    collectionGroup: (name: string) => collectionRef({ group: name }),
   };
 }
 
@@ -118,7 +131,7 @@ describe("monthly activity reports", () => {
       { id: "2", ora: null, ruolo: "assistente", testo: "", fonti: [] },
       { id: "3", ora: null, ruolo: "utente", testo: "seconda domanda" },
       { id: "4", ora: null, ruolo: "utente", testo: "terza domanda" },
-      { id: "5", ora: null, ruolo: "assistente", testo: "risposta", fonti: [{ tipo: "web_search" }] },
+      { id: "5", ora: null, ruolo: "assistente", testo: "risposta.", fonti: [{ tipo: "web_search" }] },
     ]);
 
     // Assert
@@ -129,7 +142,11 @@ describe("monthly activity reports", () => {
       risposte_interrotte: 0,
       risposte_senza_fonti: 1,
       domande_senza_risposta: 1,
-      lunghezza_media_risposta: 4,
+      lunghezza_media_risposta: 5,
+      per_anomalia: {
+        risposta_segnaposto: 1, risposta_interrotta: 0, web_richiesto_senza_web: 0, allegato_citato_senza_allegato: 0,
+        sentenza_citata_non_in_fonti: 0, punteggio_massimo_sotto_soglia: 0,
+      },
     });
   });
 
@@ -277,7 +294,10 @@ describe("monthly activity reports", () => {
     });
 
     const deep = savedReport("reports/deep_analysis/monthly/2026_10.json");
-    expect(deep.riepilogo).toEqual({ utenti: 1, sessioni: 1, per_stato: { review: 1 }, per_anomalia: { in_revisione_senza_sintesi: 1 } });
+    expect(deep.riepilogo).toMatchObject({ utenti: 1, sessioni: 1, per_stato: { review: 1 }, per_anomalia: { in_revisione_senza_sintesi: 1 } });
+    expect(deep.riepilogo.flusso.tutti).toEqual({
+      sessioni: 1, avviate: 1, mappa_pronta: 1, sintesi_richiesta: 0, sintesi_completata: 0, tasso_sintesi: 0,
+    });
     expect(deep.utenti[0].sessioni[0]).toMatchObject({
       id: "d1",
       quesito: "Quesito A",

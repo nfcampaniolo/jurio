@@ -1,13 +1,16 @@
 import React from 'react';
 import { ThumbsUp, ThumbsDown, X, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useFeedback } from '@/shared/hooks/useFeedback'; // Adegua il path d'importazione
+import { useFeedback, type AnswerFeedbackRef } from '@/shared/hooks/useFeedback';
 
 interface FeedbackComponentProps {
   sourceIds: string | string[];
+  /** Risposta dell'agente a cui si riferisce il voto: salvato sul messaggio e nel report mensile. */
+  answer?: AnswerFeedbackRef | null;
+  initialVote?: 'up' | 'down' | null;
 }
 
-export const FeedbackComponent: React.FC<FeedbackComponentProps> = ({ sourceIds }) => {
+export const FeedbackComponent: React.FC<FeedbackComponentProps> = ({ sourceIds, answer, initialVote }) => {
   const {
     vote,
     loading,
@@ -17,7 +20,7 @@ export const FeedbackComponent: React.FC<FeedbackComponentProps> = ({ sourceIds 
     submitFeedback,
     openModal,
     closeModal
-  } = useFeedback(sourceIds);
+  } = useFeedback(sourceIds, { answer, initialVote });
 
   return (
     <>

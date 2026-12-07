@@ -88,6 +88,17 @@ describe("legal-agent orchestration helpers", () => {
     expect(result[1].toolResponse.output).toEqual({ error: "Errore temporaneo durante l'esecuzione del tool." });
   });
 
+  it("task 9: reports every executed tool, failures included, to the telemetry callback", async () => {
+    const tool = Object.assign(vi.fn().mockResolvedValue([{ id: "s1" }]), { __action: { name: "manual" } });
+    const onToolDone = vi.fn();
+    await executeRequestedTools(
+      [{ toolRequest: { name: "manual", input: {} } }, { toolRequest: { name: "missing", input: {} } }],
+      [tool], { userId: "u1" }, vi.fn(), onToolDone,
+    );
+    expect(onToolDone).toHaveBeenCalledWith("manual", [{ id: "s1" }], expect.any(Number));
+    expect(onToolDone).toHaveBeenCalledWith("missing", { error: "Errore temporaneo durante l'esecuzione del tool." }, expect.any(Number));
+  });
+
   it("chooses deterministic retrieval by attachments, exact case number, or skips conversational turns", async () => {
     mocks.file.mockResolvedValue([{ id: "file-1" }]);
     const context = { userId: "u1", fascicoloId: null, docs: ["file-1"], uiFilters: [], dbLimit: 5, webLimit: 2 };

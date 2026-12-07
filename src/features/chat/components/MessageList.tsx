@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Check, Copy, Scale, Globe, BookOpen } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { Typewriter } from "@/shared/components/Typewriter";
-import { type Source, type Message } from "@/interfaces/interfaces";
+import { type Source, type Message, type AnswerFeedbackContext } from "@/interfaces/interfaces";
 import { getSourceCitationLabel, isDisplayableSource } from "../utils/sourceCitationLabel";
 import { FeedbackComponent } from "@/shared/components/FeedbackComponent";
 
@@ -17,7 +17,15 @@ interface MessageListProps {
   handleSourceClick: (e: React.MouseEvent, source: Source) => void;
   /** Chiede al modello il seguito di una risposta interrotta. */
   onContinue?: () => void;
+  /** Chat o thread del fascicolo: il voto si salva sulla risposta (task 9). */
+  answerFeedbackContext?: AnswerFeedbackContext | null;
 }
+
+/** Riferimento Firestore della risposta da valutare: null finché la risposta non è salvata. */
+const answerRefFor = (msg: Message, context: AnswerFeedbackContext | null | undefined) => {
+  const messaggioId = msg.firestoreId ?? (msg.isHistorical ? msg.id : undefined);
+  return messaggioId && context ? { messaggioId, ...context } : null;
+};
 
 export const MessageList = ({
   messages,
@@ -27,7 +35,8 @@ export const MessageList = ({
   activeSourceId,
   setActiveSourceId,
   handleSourceClick,
-  onContinue
+  onContinue,
+  answerFeedbackContext
 }: MessageListProps) => {
   const [completedMessages, setCompletedMessages] = useState<Record<string, boolean>>({});
   const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
@@ -201,7 +210,12 @@ export const MessageList = ({
                       <span className="text-xs text-neutral-400 dark:text-neutral-500 font-normal">
                         Valuta questa risposta
                       </span>
-                      <FeedbackComponent sourceIds={sourceIds} />
+                      <FeedbackComponent
+                        key={answerRefFor(msg, answerFeedbackContext)?.messaggioId ?? msg.id}
+                        sourceIds={sourceIds}
+                        answer={answerRefFor(msg, answerFeedbackContext)}
+                        initialVote={msg.feedback?.voto === 'su' ? 'up' : msg.feedback?.voto === 'giu' ? 'down' : null}
+                      />
                     </motion.div>
                   )}
                   

@@ -4,7 +4,7 @@ import { toast } from "react-hot-toast";
 import { v4 as uuidv4 } from "uuid";
 import type { Timestamp } from "firebase/firestore";
 
-import type { SessionType, Source, Message, AttachedDocument, PastFascicolo, PastChat, DBThreadPayload } from "@/interfaces/interfaces";
+import type { SessionType, Source, Message, AttachedDocument, PastFascicolo, PastChat, DBThreadPayload, AnswerFeedbackContext } from "@/interfaces/interfaces";
 import { useAuth } from "@/context/useAuth";
 import { listDocumentsByUser, listFascicoliByUser, listChatsByUser, fetchChatMessages, fetchFascicoloData, fetchSingleThreadMessages } from "@/shared/services/document";
 import { getChatUrl } from "@/config/env";
@@ -514,7 +514,15 @@ export const useLegalChat = (initialData?: {
     }
   };
 
+  // Contesto per il feedback sulle risposte (task 9): chat oppure fascicolo + thread attivo.
+  const feedbackThreadId = activeThreadId || threadId;
+  const answerFeedbackContext: AnswerFeedbackContext | null =
+    sessionType === "fascicolo"
+      ? (fascicoloId && feedbackThreadId ? { fascicoloId, threadId: feedbackThreadId } : null)
+      : (chatId ? { chatId } : null);
+
   return {
+    answerFeedbackContext,
     sessionType, setSessionType, isSetupComplete, setIsSetupComplete,
     isConverting, setIsConverting, messages, setMessages,
     inputValue, setInputValue, activeSourceId, setActiveSourceId,
