@@ -26,7 +26,7 @@ export const Header: React.FC = () => {
   const navItems: (NavItem & { label: string })[] = [
     { label: "Ricerca Giurisprudenza", type: "route", target: "/ricerca" },
     { label: "Consulente Legale", type: "route", target: "/chat" },
-    { label: "Approfondimento Giuriprudenziale", type: "route", target: "/analisi" },
+    { label: "Approfondimento Giurisprudenziale", type: "route", target: "/analisi" },
     { label: "MCP", type: "route", target: "https://jurio.it/mcp-ai" },
   ];
 

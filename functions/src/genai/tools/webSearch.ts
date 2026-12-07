@@ -23,10 +23,11 @@ export const webSearch = ai.defineTool(
         .max(3000)
         .describe("The search query in Italian for legal and web research."),
       focus: z
-        .enum(["institutional", "editorial", "all"])
+        .enum(["institutional", "editorial", "primary", "all"])
         .default("all")
         .describe(
-          "Filter domains: 'institutional' for official sources, 'editorial' for legal news/blogs, 'all' for both."
+          "Filter domains: 'institutional' for official sources, 'editorial' for legal news/blogs, " +
+          "'primary' for official texts of laws and acts of public bodies (INPS, Agenzia delle Entrate...), 'all' for all."
         ),
     }),
     outputSchema: z.any(),

@@ -155,6 +155,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
         metadatiFascicolo: normalizedMetadata,
         fascicoloTitolo: isFascicolo && typeof context?.title === "string" ? context.title : null,
         continuation: continuation === true,
+        planId: String(userSnap.data()?.planId ?? "") || undefined,
       });
 
       for await (const chunk of flowStream.stream) {

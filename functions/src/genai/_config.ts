@@ -26,7 +26,7 @@ export const ai = pseudonymizeGenkit(genkitInstance);
 // ─────────────────────────────────────────────
 
 export type RagSourceType = "sentence" | "document" | "doctrine" | "distinguish" | "manual";
-export type WebFocusType = "institutional" | "editorial" | "all";
+export type WebFocusType = "institutional" | "editorial" | "primary" | "all";
 
 // ─────────────────────────────────────────────
 // CONFIGURATION (CFG)
@@ -93,6 +93,13 @@ export const CFG = {
 
   // 6. Domini Web Whitelisted
   domains: {
+    // Fonti primarie: testi ufficiali di legge (più gli atti degli enti in "practices"), per le richieste
+    // di "citare fonti primarie" (task 7).
+    primary: [
+      "normattiva.it",
+      "gazzettaufficiale.it",
+      "eur-lex.europa.eu",
+    ],
     institutional: [
       "normattiva.it",
       "gazzettaufficiale.it",
@@ -172,6 +179,8 @@ export function getWebDomains(focus: WebFocusType): string[] {
       return [...CFG.domains.institutional];
     case "editorial":
       return [...CFG.domains.editorial];
+    case "primary":
+      return [...CFG.domains.primary, ...CFG.domains.practices];
     case "all":
     default:
       return [

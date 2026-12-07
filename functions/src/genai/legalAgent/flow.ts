@@ -1,9 +1,9 @@
 import { z } from 'genkit';
-import { ai, CFG } from "../_config";
+import { ai, CFG, getWebDomains } from "../_config";
 import { buildWebSearchQuery, classifyWebSearchOutput, detectWebSearchRequest, type WebSearchOutcome } from "./_helper";
 import { DRAFTING_MAX_OUTPUT_TOKENS, getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
 import { FlowChunkPayload, ToolContext } from "./_schema";
-import { userFileSearch, internalDatabaseSearch, webSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
+import { userFileSearch, internalDatabaseSearch, webSearch, doctrineSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
 import { logSafeError } from "../../_logging";
 import { getActivePseudonymizationVault } from "../../privacy/pseudonymization";
 import { extractConversationFilters, stripExclusionClauses } from "../tools/_retrieval";
@@ -14,6 +14,10 @@ import {
   buildReviewInstruction, checkReviewFindings, detectDocumentReviewRequest, parseReviewOutput, renderReview,
   ReviewOutputSchema, type ReviewOutput,
 } from "./_review";
+import {
+  appendPlaceholderList, assessInstructions, buildInstructionChecklist, buildLimitsLine, collectTurnEvidence,
+  extractUserInstructions, fixHeadingAgreement, fixTitleAgreement, LIMITS_LABEL,
+} from "./_instructions";
 
 /** Revisione di un atto: modello pieno, ragionamento MEDIUM (con HIGH il ragionamento esauriva il limite, task 1). */
 const REVIEW_MODEL = "vertexai/gemini-3.5-flash";
@@ -214,6 +218,8 @@ export const legalAgentFlow = ai.defineFlow(
       metadatiFascicolo: z.record(z.unknown()).optional(),
       fascicoloTitolo: z.string().nullable().optional(),
       continuation: z.boolean().optional(),
+      /** Piano dell'utente: serve a spiegare se una funzione richiesta (es. ricerca approfondita) è inclusa. */
+      planId: z.string().optional(),
     }),
     outputSchema: z.object({
       risposta: z.string(),
@@ -365,6 +371,16 @@ export const legalAgentFlow = ai.defineFlow(
     if (!isContinuation && !reviewDocument && lastUserMessage && lastUserMessage.role === "user") {
       lastUserMessage.content.push({ text: orchestrationReminder });
     }
+
+    // Istruzioni esplicite dell'utente (strumenti, fonti, domande, prompt): promemoria per il modello qui,
+    // verifica sulle fonti e sul testo dopo la bozza.
+    const userInstructions = !isContinuation && !reviewDocument ? extractUserInstructions(prompt) : [];
+    const instructionChecklist = buildInstructionChecklist(userInstructions);
+    if (instructionChecklist && lastUserMessage && lastUserMessage.role === "user") {
+      lastUserMessage.content.push({ text: instructionChecklist });
+    }
+    let doctrineSearchFailed = false;
+    const primaryDomains = getWebDomains("primary");
 
     let finalResponse: any = null;
     let activeToolResponses: ToolResponseContext[] = [];
@@ -555,6 +571,31 @@ export const legalAgentFlow = ai.defineFlow(
           markStage("requestedWebSearchMs", webStart);
         }
 
+        // Dottrina e fonti primarie chieste dall'utente: se il modello non le ha cercate, le cerca il sistema.
+        const turnOutputs = () => activeToolResponses.map((tr) => tr.toolResponse?.output);
+        if (userInstructions.includes("dottrina") && !collectTurnEvidence(turnOutputs(), primaryDomains).doctrine) {
+          safeSend({ status: "Ricerca nella dottrina..." });
+          currentStage = "requestedDoctrineSearch";
+          const doctrineStart = Date.now();
+          const doctrineOutput = await doctrineSearch({ query: (stripExclusionClauses(prompt) || prompt).slice(0, 3000) }, { context: toolContext });
+          if (collectTurnEvidence([doctrineOutput], primaryDomains).doctrine) {
+            activeToolResponses = [...activeToolResponses, { toolResponse: { name: "doctrineSearch", output: doctrineOutput } }];
+          } else {
+            doctrineSearchFailed = Array.isArray(doctrineOutput) && doctrineOutput.some((item) => typeof item?.error === "string");
+          }
+          markStage("requestedDoctrineSearchMs", doctrineStart);
+        }
+        if (userInstructions.includes("fonti_primarie") && !collectTurnEvidence(turnOutputs(), primaryDomains).primary) {
+          safeSend({ status: "Ricerca delle fonti primarie..." });
+          currentStage = "requestedPrimarySearch";
+          const primaryStart = Date.now();
+          const primaryOutput = await webSearch({ query: buildWebSearchQuery(prompt, input.history), focus: "primary" }, { context: toolContext });
+          if (classifyWebSearchOutput(primaryOutput) === "results") {
+            activeToolResponses = [...activeToolResponses, { toolResponse: { name: "webSearch", output: primaryOutput } }];
+          }
+          markStage("requestedPrimarySearchMs", primaryStart);
+        }
+
         // Pertinenza bassa della ricerca interna: si prova anche il web, se non è già stato consultato nel turno.
         const confidence = internalSearchConfidence(activeToolResponses);
         const confidentScore = CFG.relevance?.confidentScore ?? 0;
@@ -679,7 +720,8 @@ export const legalAgentFlow = ai.defineFlow(
       }
     }
 
-    const titoloGenerato = await titlePromise;
+    const generatedTitle = await titlePromise;
+    const titoloGenerato = typeof generatedTitle === "string" ? fixTitleAgreement(generatedTitle) : generatedTitle;
     console.log("[legalAgentFlow] Timing", JSON.stringify({ ...stageTimes, totalMs: Date.now() - flowStart }));
     const sourceMessages = finalResponse?.messages ?? messages;
 
@@ -710,6 +752,30 @@ export const legalAgentFlow = ai.defineFlow(
       }));
     }
     
+    // Secondo controllo delle istruzioni esplicite: ciò che non è stato eseguito si dichiara nella prima riga.
+    if (!reviewDocument && !isContinuation) {
+      const turnToolOutputs = [
+        ...activeToolResponses.map((tr) => tr.toolResponse?.output),
+        ...(Array.isArray(sourceMessages) ? sourceMessages : [])
+          .filter((msg: any) => msg?.role === "tool")
+          .flatMap((msg: any) => (msg.content ?? []).map((part: any) => part?.toolResponse?.output)),
+      ];
+      const assessment = assessInstructions(userInstructions, {
+        evidence: collectTurnEvidence(turnToolOutputs, primaryDomains),
+        answer: completion.text,
+        planId: input.planId,
+        doctrineSearchFailed,
+      });
+      const limitsLine = buildLimitsLine(assessment.limits);
+      let text = fixHeadingAgreement(completion.text);
+      text = appendPlaceholderList(text);
+      if (limitsLine && !text.startsWith(LIMITS_LABEL)) text = `${limitsLine}\n\n${text}`;
+      completion = { ...completion, text };
+      if (userInstructions.length > 0) {
+        console.log("[legalAgentFlow] User instructions", JSON.stringify(assessment.outcome));
+      }
+    }
+
     // Estrazione Fonti Combinata 
     const defaultSourceType = toolContext.docs.length > 0 ? "documento_allegato" : "database_interno";
     const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses, { citedDecisions });

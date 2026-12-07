@@ -32,6 +32,11 @@ async function main() {
   for (const court of ["CORTE DI CASSAZIONE", "CONSIGLIO DI STATO", "CORTE COSTITUZIONALE"]) {
     byCourt[court] = await count(sentences.where("organo_giudicante", "==", court));
   }
+  // Giurisprudenza di merito (task 7): il caricamento admin accetta anche tribunali e corti d'appello.
+  const prefix = (value) => sentences.where("organo_giudicante", ">=", value).where("organo_giudicante", "<", `${value}\uf8ff`);
+  for (const court of ["TRIBUNALE", "CORTE D'APPELLO", "CORTE DI APPELLO", "GIUDICE DI PACE"]) {
+    byCourt[`${court}*`] = await count(prefix(court));
+  }
   const pct = (n) => (total ? `${((n / total) * 100).toFixed(1)}%` : "-");
   console.table({
     totale: { documenti: total, quota: "100%" },

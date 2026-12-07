@@ -72,7 +72,7 @@ describe("legal-agent endpoint", () => {
     const historyMessages = { orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }) };
     const chatRef = { collection: vi.fn(() => historyMessages) };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
-      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
       : { doc: () => chatRef });
     vi.mocked(legalAgentFlow.stream).mockReturnValue({
       stream: (async function* () { yield { status: "working" }; })(),
@@ -84,10 +84,10 @@ describe("legal-agent endpoint", () => {
     };
     const res = { on: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn(), writableEnded: false, end: vi.fn(), headersSent: true };
     await executeLegalAgent(req as never, res as never);
-    expect(mocks.validate).toHaveBeenCalledWith("u1", "legal_agent", { exists: true });
+    expect(mocks.validate).toHaveBeenCalledWith("u1", "legal_agent", expect.objectContaining({ exists: true }));
     expect(legalAgentFlow.stream).toHaveBeenCalledWith(expect.objectContaining({
       prompt: "question", docs: [" d1 "], filters: [], history: [], isFirstMessage: true,
-      userId: "u1", fascicoloId: null, continuation: false,
+      userId: "u1", fascicoloId: null, continuation: false, planId: "business",
     }));
     expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({
       uid: "u1", prompt: "question", parentId: "chat-1", isFirstMessage: true,
@@ -100,7 +100,7 @@ describe("legal-agent endpoint", () => {
     const historyMessages = { orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }) };
     const chatRef = { collection: vi.fn(() => historyMessages) };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
-      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
       : { doc: () => chatRef });
     const failure = new Error("Non è stato possibile generare la risposta a questa richiesta.");
     const output = Promise.reject(failure);

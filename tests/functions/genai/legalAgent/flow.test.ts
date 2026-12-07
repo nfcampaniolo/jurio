@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   file: vi.fn(),
   database: vi.fn(),
   web: vi.fn(),
+  doctrine: vi.fn(),
   readDocs: vi.fn(),
   tools: [] as Array<{ name: string }>,
   cfg: {
@@ -15,16 +16,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@functions/genai/_config", () => ({
   ai: { defineFlow: (_config: unknown, handler: unknown) => handler, generate: mocks.generate },
   CFG: mocks.cfg,
+  getWebDomains: () => ["normattiva.it", "gazzettaufficiale.it", "eur-lex.europa.eu", "inps.it"],
 }));
 vi.mock("@functions/genai/tools/index", () => ({
   userFileSearch: mocks.file,
   internalDatabaseSearch: mocks.database,
   webSearch: mocks.web,
+  doctrineSearch: mocks.doctrine,
   dynamicTools: mocks.tools,
   readAttachedDocumentsInOrder: mocks.readDocs,
 }));
 
 import chat653c from "./fixtures/chat653c_massime.json";
+import chat5924 from "./fixtures/chat5924_istanza.json";
 import {
   CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, LOW_CONFIDENCE_INTERNAL_NOTICE, LOW_CONFIDENCE_NOTICE, legalAgentFlow, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE,
 } from "@functions/genai/legalAgent/flow";
@@ -515,6 +519,84 @@ describe("legal-agent flow: confidence threshold on the internal search (chats a
 
     const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
     expect(mocks.web).not.toHaveBeenCalled();
+    expect(result.risposta).toBe("Risposta.");
+  });
+});
+
+describe("legal-agent flow: explicit user instructions (chats 5924, ca0c)", () => {
+  const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<{ risposta: string; titoloGenerato?: string }>;
+  const DOCTRINE_EMPTY = [{ message: "Nessun documento dottrinale semanticamente rilevante trovato." }];
+  // Ultima frase reale del quesito ca0c.
+  const CA0C = "Per ISEE 2027, distinguere nuove regole familiari da quelle ordinarie; come evitare perdita di mensilita e duplicazioni? Citare fonti primarie e controindicazioni verificabili, non inventare norme.";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.generate.mockReset();
+    mocks.tools.length = 0;
+  });
+
+  it("5924 without Drive: first line declares Drive, deep research, merit and doctrine; placeholders listed; title fixed", async () => {
+    // La richiesta cita "normativa": la ricerca di ripiego va sul web istituzionale (qui senza risultati).
+    mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato trovato nelle fonti web configurate." }]);
+    mocks.doctrine.mockResolvedValueOnce(DOCTRINE_EMPTY);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: chat5924.risposta, finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt: chat5924.richiesta, userId: "u1", planId: "business" }, { sendChunk: vi.fn() });
+
+    expect(mocks.doctrine).toHaveBeenCalledOnce();
+    const synthesisPrompt = JSON.stringify(mocks.generate.mock.calls[1][0].messages);
+    expect(synthesisPrompt).toContain("[ISTRUZIONI ESPLICITE DELL'UTENTE - DA RISPETTARE TUTTE]");
+    const [firstLine] = result.risposta.split("\n");
+    // Fallimento: la prima riga non dichiara Drive, giurisprudenza di merito e dottrina.
+    expect(firstLine).toMatch(/^\*\*Limiti di questa risposta:\*\* Non posso accedere al Drive/);
+    expect(firstLine).toContain("giurisprudenza di merito");
+    expect(firstLine).toContain("la risposta non contiene dottrina");
+    expect(result.risposta).toContain("### Bozza di Istanza Motivata");
+    expect(result.risposta).toMatch(/Informazioni da fornire per completare il testo:\*\*\n- Foro\n- Codice Fiscale \(2 occorrenze\)/);
+  });
+
+  it("ca0c: searches the official texts when primary sources are requested and adds them to the synthesis", async () => {
+    mocks.database.mockResolvedValueOnce([{ message: "Nessun precedente pertinente trovato." }]);
+    // Risultato web sintetico su un dominio di fonti primarie.
+    mocks.web.mockResolvedValueOnce([{ title: "Testo sintetico", link: "https://www.normattiva.it/sintetico", url: "https://www.normattiva.it/sintetico", content: "c", score: 0.7, _type: "web_search" }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt: CA0C, userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(mocks.web.mock.calls[0][0].focus).toBe("primary");
+    expect(JSON.stringify(mocks.generate.mock.calls[1][0].messages)).toContain("https://www.normattiva.it/sintetico");
+    expect(result.risposta).toBe("Risposta.");
+  });
+
+  it("ca0c: without any official text the answer opens by saying the references are not verified", async () => {
+    mocks.database.mockResolvedValueOnce([{ message: "Nessun precedente pertinente trovato." }]);
+    mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato trovato nelle fonti web configurate." }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt: CA0C, userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(result.risposta).toMatch(/^\*\*Limiti di questa risposta:\*\* Non ho reperito il testo ufficiale delle norme/);
+    expect(result.risposta.endsWith("\n\nRisposta.")).toBe(true);
+  });
+
+  it("adds nothing to a request without explicit instructions", async () => {
+    mocks.database.mockResolvedValueOnce([{ message: "Nessun precedente pertinente trovato." }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+    // Richiesta reale (653c).
+    const result = await handler({ prompt: "trovami sentenze e massime che si applicano al caso concreto", userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(mocks.doctrine).not.toHaveBeenCalled();
+    expect(mocks.web).not.toHaveBeenCalled();
+    expect(JSON.stringify(mocks.generate.mock.calls[0][0].messages)).not.toContain("ISTRUZIONI ESPLICITE");
     expect(result.risposta).toBe("Risposta.");
   });
 });
