@@ -138,11 +138,22 @@ export function findDecisionReferences(text: string): DecisionReference[] {
   return references.sort((a, b) => a.start - b.start);
 }
 
-/** Provvedimenti già citati nelle risposte precedenti senza il marcatore di citazione non verificata. */
+/**
+ * Provvedimenti già verificati nella conversazione: citati nelle risposte precedenti senza il marcatore di
+ * citazione non verificata, oppure presenti tra le fonti salvate di quelle risposte (campo `decisioni`).
+ * Senza le fonti, un "Continua" che cita un provvedimento del turno precedente lo marcherebbe come non verificato.
+ */
 export function decisionsFromHistory(history: Array<Record<string, unknown>> | undefined): Set<string> {
   const keys = new Set<string>();
   for (const message of history ?? []) {
-    if (message.role !== "model" || typeof message.content !== "string") continue;
+    if (message.role !== "model") continue;
+    if (Array.isArray(message.decisioni)) {
+      for (const value of message.decisioni) {
+        const key = decisionKeyFromCaseNumber(value);
+        if (key) keys.add(key);
+      }
+    }
+    if (typeof message.content !== "string") continue;
     const content = message.content;
     for (const ref of findDecisionReferences(content)) {
       if (content.slice(ref.end, ref.end + UNVERIFIED_CITATION_MARK.length + 2).includes(UNVERIFIED_CITATION_MARK)) continue;

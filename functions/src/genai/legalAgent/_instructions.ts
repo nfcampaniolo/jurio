@@ -225,10 +225,13 @@ export function listPlaceholders(text: string): Placeholder[] {
 
 export const PLACEHOLDER_SECTION_TITLE = "**Informazioni da fornire per completare il testo:**";
 
-/** Elenco in fondo delle informazioni mancanti, se il testo contiene segnaposto. */
-export function appendPlaceholderList(text: string): string {
-  const placeholders = listPlaceholders(text);
-  if (placeholders.length === 0 || text.includes(PLACEHOLDER_SECTION_TITLE)) return text;
+/**
+ * Elenco in fondo delle informazioni mancanti, se il testo contiene segnaposto.
+ * `before`: parte della risposta già consegnata (per un "Continua"), da cui contare anche i segnaposto precedenti.
+ */
+export function appendPlaceholderList(text: string, before = ""): string {
+  const placeholders = listPlaceholders(before ? `${before}\n${text}` : text);
+  if (placeholders.length === 0 || text.includes(PLACEHOLDER_SECTION_TITLE) || before.includes(PLACEHOLDER_SECTION_TITLE)) return text;
   const items = placeholders.map((item) => `- ${item.label}${item.count > 1 ? ` (${item.count} occorrenze)` : ""}`);
   return `${text.trimEnd()}\n\n---\n${PLACEHOLDER_SECTION_TITLE}\n${items.join("\n")}`;
 }

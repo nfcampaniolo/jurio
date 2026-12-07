@@ -1,6 +1,7 @@
 import { mentionsAttachment } from "../genai/deepAnalysisAgent/_attachments";
 import { RELEVANCE } from "../genai/_relevance";
 import { decisionKeyFromCaseNumber, findDecisionReferences, UNVERIFIED_CITATION_MARK } from "../genai/legalAgent/_citations";
+import { PLACEHOLDER_SECTION_TITLE } from "../genai/legalAgent/_instructions";
 import { detectWebSearchRequest, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE } from "../genai/legalAgent/_webRequest";
 
 /**
@@ -94,7 +95,9 @@ const TERMINAL_ENDING = /[.!?…;)\]»"”'*`_|]$/;
  * oppure un'intestazione Markdown senza corpo. Copre i messaggi salvati prima del campo `incomplete`.
  */
 export function looksInterrupted(text: string): boolean {
-  const trimmed = text.trimEnd();
+  // L'elenco dei segnaposto aggiunto dal sistema (task 7) non è la fine del testo del modello.
+  const section = text.lastIndexOf(PLACEHOLDER_SECTION_TITLE);
+  const trimmed = (section >= 0 ? text.slice(0, section).replace(/\n-{3,}\s*$/, "") : text).trimEnd();
   if (isEmptyAnswer(trimmed)) return false;
   const lastLine = trimmed.slice(trimmed.lastIndexOf("\n") + 1).trim();
   if (/^#{1,6}\s/.test(lastLine)) return true;

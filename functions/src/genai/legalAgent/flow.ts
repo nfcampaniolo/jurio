@@ -100,6 +100,17 @@ function lastUserRequest(history: Array<Record<string, unknown>> | undefined): s
   return null;
 }
 
+/** Parti della risposta già consegnate: messaggi del modello dopo l'ultima richiesta "vera" dell'utente. */
+function answerSoFar(history: Array<Record<string, unknown>> | undefined): string {
+  const parts: string[] = [];
+  for (const msg of [...(history ?? [])].reverse()) {
+    const content = typeof msg.content === "string" ? msg.content : "";
+    if (msg.role === "user" && !content.trim().startsWith(CONTINUE_PROMPT_PREFIX)) break;
+    if (msg.role === "model") parts.unshift(content);
+  }
+  return parts.join("\n");
+}
+
 /** Testo che il frontend invia (e salva come messaggio utente) quando si preme "Continua". */
 export const CONTINUE_PROMPT_PREFIX = "Continua la risposta precedente";
 
@@ -771,6 +782,9 @@ export const legalAgentFlow = ai.defineFlow(
       }));
     }
     
+    // Un testo interrotto non riceve l'elenco dei segnaposto in coda: il "Continua" deve riprendere dall'ultima parola.
+    const answerIncomplete = completion.reason !== undefined && INCOMPLETE_FINISH_REASONS.has(completion.reason);
+
     // Secondo controllo delle istruzioni esplicite: ciò che non è stato eseguito si dichiara nella prima riga.
     if (!reviewDocument && !isContinuation) {
       const turnToolOutputs = [
@@ -787,12 +801,15 @@ export const legalAgentFlow = ai.defineFlow(
       });
       const limitsLine = buildLimitsLine(assessment.limits);
       let text = fixHeadingAgreement(completion.text);
-      text = appendPlaceholderList(text);
+      if (!answerIncomplete) text = appendPlaceholderList(text);
       if (limitsLine && !text.startsWith(LIMITS_LABEL)) text = `${limitsLine}\n\n${text}`;
       completion = { ...completion, text };
       if (userInstructions.length > 0) {
         console.log("[legalAgentFlow] User instructions", JSON.stringify(assessment.outcome));
       }
+    } else if (isContinuation && !answerIncomplete) {
+      // "Continua" che completa il testo: l'elenco copre anche i segnaposto delle parti già consegnate.
+      completion = { ...completion, text: appendPlaceholderList(completion.text, answerSoFar(input.history)) };
     }
 
     // Estrazione Fonti Combinata 

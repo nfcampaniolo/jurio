@@ -38,6 +38,12 @@ describe("November 2026 cases → non-empty signals", () => {
     }
   });
 
+  it("regression: the placeholder list added by the system is not taken for an interrupted ending", () => {
+    const list = "\n\n---\n**Informazioni da fornire per completare il testo:**\n- Foro\n- Luogo, Data";
+    expect(anomaliesOf([q("redigi l'istanza"), a(`Con osservanza.${list}`, [])])).toEqual([[]]);
+    expect(anomaliesOf([q("elabora la nuova comparsa"), a(`rappresentato e difeso dall’Avv. M. S${list}`, [])])[0]).toContain("risposta_interrotta");
+  });
+
   it("3. web requested without web sources (a002, 8ebc, e294, 84ec); 8ebc 'ti ho detto sul web' with web sources is fine", () => {
     for (const request of [
       "puoi verificare la presenza di altre fonti su internet?",

@@ -130,9 +130,17 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
     const dbHistory = historySnap.docs
       .map((doc: admin.firestore.QueryDocumentSnapshot) => {
         const data = doc.data();
+        const role = String(data.role ?? "user");
+        // Numeri dei provvedimenti tra le fonti salvate: restano verificati nei turni successivi e nel "Continua".
+        const decisioni = role === "model" && Array.isArray(data.sources)
+          ? data.sources
+            .map((source: { numero_sentenza?: unknown; identificativo?: unknown } | null) => source?.numero_sentenza ?? source?.identificativo)
+            .filter((value: unknown): value is string => typeof value === "string")
+          : [];
         return {
-          role: String(data.role ?? "user"),
+          role,
           content: String(data.content ?? ""),
+          ...(decisioni.length > 0 ? { decisioni } : {}),
         };
       })
       .reverse();

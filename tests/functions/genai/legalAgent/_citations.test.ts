@@ -94,6 +94,14 @@ describe("anchorCitations rules", () => {
     expect(Array.from(decisionsFromHistory(history))).toEqual(["33796/2023"]);
   });
 
+  it("regression Continua × citations: decisions among the saved sources of earlier answers stay verified", () => {
+    // Il "Continua" cita un provvedimento del turno precedente non ancora citato nel testo già consegnato.
+    const history = [{ role: "model", content: "Testo interrotto prima delle citazioni", decisioni: ["03131/2024", "CORTE DI CASSAZIONE"] }];
+    const known = decisionsFromHistory(history);
+    expect(Array.from(known)).toEqual(["3131/2024"]);
+    expect(anchorCitations("Come chiarito da Cass. n. 3131/2024, il principio vale.", { knownDecisions: known, literalTexts: [] }).unverified).toEqual([]);
+  });
+
   it("does not add the mark twice", () => {
     const text = `Cass. n. 17543/2024 ${UNVERIFIED_CITATION_MARK}`;
     expect(anchorCitations(text, { knownDecisions: new Set(), literalTexts: [] }).text).toBe(text);

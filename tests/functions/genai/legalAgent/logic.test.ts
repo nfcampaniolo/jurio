@@ -178,4 +178,31 @@ describe("legal-agent endpoint", () => {
     expect(mocks.persist).not.toHaveBeenCalled();
     expect(mocks.refund).toHaveBeenCalledWith("u1", "legal_agent", expect.any(Date));
   });
+  it("passes the decision numbers of the saved sources with the history (Continua × citations)", async () => {
+    const docs = [
+      { data: () => ({ role: "model", content: "Risposta precedente.", sources: [{ numero_sentenza: "3131/2024" }, { identificativo: "comparsa.docx" }, {}] }) },
+      { data: () => ({ role: "user", content: "Domanda" }) },
+    ];
+    const historyMessages = {
+      orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: false, docs }),
+      doc: vi.fn(() => ({ id: "msg-1" })),
+    };
+    mocks.db.collection.mockImplementation((name: string) => name === "register"
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
+      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+    vi.mocked(legalAgentFlow.stream).mockReturnValue({
+      stream: (async function* () { yield { status: "working" }; })(),
+      output: Promise.resolve({ risposta: "answer", fonti: [] }),
+    } as never);
+    const res = { on: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn(), writableEnded: false, end: vi.fn(), headersSent: true };
+
+    await executeLegalAgent({ body: { prompt: "Continua", context: { chat_uuid: "chat-1" }, continuation: true }, on: vi.fn() } as never, res as never);
+
+    expect(legalAgentFlow.stream).toHaveBeenCalledWith(expect.objectContaining({
+      history: [
+        { role: "user", content: "Domanda" },
+        { role: "model", content: "Risposta precedente.", decisioni: ["3131/2024", "comparsa.docx"] },
+      ],
+    }));
+  });
 });

@@ -30,6 +30,7 @@ vi.mock("@functions/genai/tools/index", () => ({
 import type { AnswerTelemetry } from "@functions/genai/legalAgent/_telemetry";
 import chat653c from "./fixtures/chat653c_massime.json";
 import chat5924 from "./fixtures/chat5924_istanza.json";
+import { appendPlaceholderList, PLACEHOLDER_SECTION_TITLE } from "@functions/genai/legalAgent/_instructions";
 import {
   CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, LOW_CONFIDENCE_INTERNAL_NOTICE, LOW_CONFIDENCE_NOTICE, legalAgentFlow, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE,
 } from "@functions/genai/legalAgent/flow";
@@ -51,6 +52,26 @@ describe("legal-agent flow", () => {
     });
     expect(mocks.generate).toHaveBeenCalledOnce();
     expect(mocks.database).not.toHaveBeenCalled();
+  });
+
+  it("regression Continua × placeholders: no list on an interrupted draft, full list when the continuation completes it", async () => {
+    // Bozza reale 5924 (con segnaposto) troncata a metà; seguito sintetico.
+    const half = chat5924.risposta.slice(0, Math.floor(chat5924.risposta.length / 2));
+    mocks.generate.mockResolvedValue({ text: half, finishReason: "length", messages: [] });
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<{ risposta: string; incompleta: boolean }>;
+
+    const cut = await handler({ prompt: "grazie", userId: "u1" }, { sendChunk: vi.fn() });
+    expect(cut.incompleta).toBe(true);
+    // Fallimento: l'elenco in coda farebbe riprendere il "Continua" dopo l'elenco, non dall'ultima parola.
+    expect(cut.risposta).not.toContain(PLACEHOLDER_SECTION_TITLE);
+
+    mocks.generate.mockReset();
+    mocks.generate.mockResolvedValueOnce({ text: chat5924.risposta.slice(half.length), finishReason: "stop", messages: [] });
+    const done = await handler({
+      prompt: "Continua la risposta precedente dal punto in cui si è interrotta.", continuation: true, userId: "u1",
+      history: [{ role: "user", content: chat5924.richiesta }, { role: "model", content: half }],
+    }, { sendChunk: vi.fn() });
+    expect(done.risposta.endsWith(appendPlaceholderList(chat5924.risposta).slice(chat5924.risposta.trimEnd().length))).toBe(true);
   });
 
   it("continues automatically when the model stops at the token limit", async () => {
