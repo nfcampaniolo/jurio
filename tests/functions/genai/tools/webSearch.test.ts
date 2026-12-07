@@ -69,8 +69,37 @@ describe("GenAI web and doctrine search tools", () => {
     });
     expect(result).toEqual([{
       title: "Safe", link: "https://example.org/path", url: "https://example.org/path", content: "0123456789",
-      source: "example.org", _type: "web_search", sourceType: "web",
+      source: "example.org", score: null, _type: "web_search", sourceType: "web",
     }]);
+  });
+
+  it("keeps the Tavily relevance score and drops results below the context threshold", async () => {
+    // Risultati e punteggi sintetici.
+    vi.stubEnv("TAVILY_API_KEY", "test-key");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [
+        { title: "Pertinente", url: "https://example.org/a", content: "a", score: 0.81 },
+        { title: "Poco pertinente", url: "https://example.org/b", content: "b", score: 0.22 },
+      ] }),
+    } as Response);
+    const handler = webSearch as unknown as (input: unknown, options?: unknown) => Promise<Array<Record<string, unknown>>>;
+
+    const all = await handler({ query: "rifiuto di trascrizione", focus: "all" }, { context: { userId: "u1" } });
+    expect(all.map((r) => r.score)).toEqual([0.81, 0.22]);
+
+    const pertinent = await handler({ query: "rifiuto di trascrizione", focus: "all" }, { context: { userId: "u1", minWebScore: 0.5 } });
+    expect(pertinent.map((r) => r.title)).toEqual(["Pertinente"]);
+  });
+
+  it("says so when every web result is below the threshold", async () => {
+    vi.stubEnv("TAVILY_API_KEY", "test-key");
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true, json: async () => ({ results: [{ title: "x", url: "https://example.org/x", content: "x", score: 0.1 }] }),
+    } as Response);
+    const handler = webSearch as unknown as (input: unknown, options?: unknown) => Promise<unknown>;
+    await expect(handler({ query: "q", focus: "all" }, { context: { userId: "u1", minWebScore: 0.5 } }))
+      .resolves.toEqual([{ message: "Nessun risultato web pertinente: i risultati trovati sono sotto la soglia di pertinenza." }]);
   });
 
   it("maps non-success HTTP responses and thrown fetch failures to safe results", async () => {

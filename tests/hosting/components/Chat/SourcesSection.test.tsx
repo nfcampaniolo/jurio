@@ -128,6 +128,15 @@ describe("SourcesSection Component Suite", () => {
     expect(mockOnSourceClick).toHaveBeenCalledWith(expect.anything(), webSource);
   });
 
+  test("non mostra il punteggio fisso 85 delle fonti web salvate senza pertinenza reale", () => {
+    // Forma reale delle 13 fonti web di novembre: match_percentage 85, nessun punteggio.
+    const legacyWeb = { _type: "web_search", fonte_web: "www.cortedicassazione.it", titolo: "Pagina", link: "https://example.org/a", match_percentage: 85, score: null } as unknown as Source;
+    const scoredWeb = { _type: "web_search", fonte_web: "www.brocardi.it", titolo: "Altra pagina", link: "https://example.org/b", match_percentage: 73, score: 0.73 } as unknown as Source;
+    render(<SourcesSection {...defaultProps} messages={[createMockMessage({ id: "m1", role: "model", content: "x", sources: [legacyWeb, scoredWeb] })]} />);
+    expect(screen.queryByText("85% match")).not.toBeInTheDocument();
+    expect(screen.getByText("73% match")).toBeInTheDocument();
+  });
+
   test("gestisce il fallback di apertura nuova scheda per fonti web quando onSourceClick non è definito", () => {
     const webSource: Source = {
       _type: "web_search",

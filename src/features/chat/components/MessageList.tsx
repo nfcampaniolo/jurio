@@ -4,7 +4,7 @@ import { Check, Copy, Scale, Globe, BookOpen } from "lucide-react";
 import { toast } from "react-hot-toast";
 import { Typewriter } from "@/shared/components/Typewriter";
 import { type Source, type Message } from "@/interfaces/interfaces";
-import { getSourceCitationLabel } from "../utils/sourceCitationLabel";
+import { getSourceCitationLabel, isDisplayableSource } from "../utils/sourceCitationLabel";
 import { FeedbackComponent } from "@/shared/components/FeedbackComponent";
 
 interface MessageListProps {
@@ -151,9 +151,9 @@ export const MessageList = ({
                   )}
 
                   {/* FONTI INLINE (PILLOLE ELEGANTE) */}
-                  {msg.sources && msg.sources.length > 0 && (
+                  {msg.sources && msg.sources.some(isDisplayableSource) && (
                     <div className="flex flex-wrap gap-1.5 mt-0.5 max-w-full">
-                      {msg.sources.map((s: Source, idx: number) => {
+                      {msg.sources.filter(isDisplayableSource).map((s: Source, idx: number) => {
                         const isWeb = s._type === 'web_search';
                         const sId = s.documento_id || s._id_interno || s.url_riferimento || s.link || `inline-src-${idx}`;
                         const sTitle = isWeb 
@@ -184,7 +184,7 @@ export const MessageList = ({
                       })}
                     </div>
                   )}
-                  {msg.role === "model" && msg.content && (!msg.sources || msg.sources.length === 0) && (
+                  {msg.role === "model" && msg.content && !msg.sources?.some(isDisplayableSource) && (
                     <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300" role="note">
                       Nessuna fonte verificabile disponibile per questa risposta.
                     </p>

@@ -27,6 +27,8 @@ export interface Source {
   url_riferimento?: string | null;
   fonte?: string;
   fonte_web?: string | null;
+  /** "integrale": testo del provvedimento letto nel turno; "snippet": solo sintesi o estratto. */
+  lettura?: 'integrale' | 'snippet';
 }
 
 export interface Message {

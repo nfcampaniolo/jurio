@@ -84,11 +84,16 @@ export const webSearch = ai.defineTool(
           title?: string;
           url?: string;
           content?: string;
+          score?: number;
         }>;
       };
 
+      // Punteggio di pertinenza di Tavily rispetto alla query (0-1). Con una soglia nel contesto
+      // (Deep Analysis) i risultati meno pertinenti vengono scartati invece di riempire il limite.
+      const minWebScore = Number(options?.context?.minWebScore);
       const results = (data.results ?? [])
         .filter((result) => isSafeHttpUrl(result.url))
+        .filter((result) => !Number.isFinite(minWebScore) || (typeof result.score === "number" && result.score >= minWebScore))
         .map((result) => ({
           title: result.title || "Risultato web",
           link: result.url!,
@@ -97,6 +102,7 @@ export const webSearch = ai.defineTool(
             result.content || "Contenuto non disponibile"
           ).slice(0, CFG.maxChars.web),
           source: getHostname(result.url),
+          score: typeof result.score === "number" && Number.isFinite(result.score) ? result.score : null,
           _type: "web_search",
           sourceType: "web",
         }));
@@ -104,7 +110,9 @@ export const webSearch = ai.defineTool(
       if (results.length === 0) {
         return [
           {
-            message: "Nessun risultato trovato nelle fonti web configurate.",
+            message: Number.isFinite(minWebScore) && (data.results ?? []).length > 0
+              ? "Nessun risultato web pertinente: i risultati trovati sono sotto la soglia di pertinenza."
+              : "Nessun risultato trovato nelle fonti web configurate.",
           },
         ];
       }

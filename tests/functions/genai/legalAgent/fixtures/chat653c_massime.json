@@ -1,0 +1,27 @@
+{
+  "_nota": "Risposta reale della chat 653c (report conversazioni novembre 2026), turno \"trovami sentenze e massime che si applicano al caso concreto\".",
+  "prompt": "trovami sentenze e massime che si applicano al caso concreto",
+  "risposta": "In relazione al caso concreto, la giurisprudenza di legittimità offre i seguenti principi e massime fondamentali a supporto della strategia difensiva:\n\n### 1. Principio cardine sulla esclusione della custodia e della posizione di garanzia su beni demaniali\n* **Corte di Cassazione, Quarta Sezione Penale, Sentenza n. 17543 del 12 marzo 2024**  \n  * **Massima / Principio di diritto:** *\"La responsabilità del custode non proprietario (o l'affermazione di una posizione di garanzia per colpa omissiva) in relazione a un bene di origine o natura demaniale richiede una prova rigorosa, individualizzata e non congetturale di una consapevole presa in carico del bene e dello specifico pericolo. Il mero transito materiale, l'uso continuativo o la prossimità a un passaggio che insiste su un'area demaniale non equivalgono all'assunzione della signoria di fatto o della custodia ex art. 2051 c.c., né trasferiscono automaticamente sui privati poteri o doveri di intervento strutturale (quali l'innalzamento dei parapetti o l'eliminazione di difetti originari dell'opera pubblica). L'accatastamento (procedura Docfa) ha natura meramente fiscale e non costituisce prova della proprietà o del potere di governo della cosa.\"*\n\n### 2. Principi generali in materia di responsabilità extracontrattuale e nesso causale (art. 2051 c.c. e art. 40, comma 2, c.p.)\n* **Orientamento consolidato della Corte di Cassazione (richiamato e confermato nei giudizi di legittimità applicabili alla fattispecie):**  \n  * **Massima / Principio di diritto:** *\"L'applicazione della responsabilità oggettiva o aggravata per i danni cagionati da cose in custodia postula l'effettiva sussistenza di un potere giuridico e materiale di effettivo governo sulla cosa, tale da consentire al custode di esercitare lo ius excludendi alios e di intervenire per eliminare la fonte di pericolo. La mancanza di poteri di ingerenza giuridica o materiale sul bene — specie quando trattasi di manufatti rientranti nel demanio pubblico — recide alla radice il nesso causale tra la condotta del privato e l'evento lesivo, escludendo qualsiasi obbligo risarcitorio o posizione di garanzia.\"*",
+  "fonti": [
+    {
+      "identificativo": "3574/2026",
+      "tipo": "giurisprudenza_semantica"
+    },
+    {
+      "identificativo": "CORTE DI CASSAZIONE",
+      "tipo": "giurisprudenza_semantica"
+    },
+    {
+      "identificativo": "23556/2024",
+      "tipo": "giurisprudenza_semantica"
+    },
+    {
+      "identificativo": "17307/2024",
+      "tipo": "giurisprudenza_semantica"
+    },
+    {
+      "identificativo": "35990/2026",
+      "tipo": "giurisprudenza_semantica"
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ai, CFG } from "../_config";
-import { isSafeHttpUrl, normalizeQuery } from "./_utils";
+import { formatSentenceDate, isSafeHttpUrl, normalizeQuery } from "./_utils";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
 import { validateUserPlanAndLimits } from "../../_utils";
@@ -98,7 +98,7 @@ export const readFullText = ai.defineTool(
         caseNumber: data.numero_sentenza ?? "",
         court: data.organo_giudicante ?? "",
         sezione: data.sezione ?? "",
-        dataSentenza: data.dataSentenza ?? null,
+        dataSentenza: formatSentenceDate(data.dataSentenza),
         ecli: data.ecli ?? "",
         urn: data.urn ?? "",
         sourceUrl: isSafeHttpUrl(data.sourceUrl) ? data.sourceUrl : null,
@@ -111,6 +111,8 @@ export const readFullText = ai.defineTool(
         _score: 1,
         _type: "giurisprudenza_puntuale",
         sourceType: "case_law",
+        // Testo estratto dal PDF del provvedimento: unica fonte che si può citare tra virgolette.
+        lettura: "integrale",
       };
     } catch (error) {
       const code = error instanceof Error ? error.message : "";

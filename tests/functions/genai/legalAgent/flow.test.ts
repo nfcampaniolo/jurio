@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
@@ -7,10 +7,14 @@ const mocks = vi.hoisted(() => ({
   web: vi.fn(),
   readDocs: vi.fn(),
   tools: [] as Array<{ name: string }>,
+  cfg: {
+    limits: { historyWindow: 6 }, maxChars: { fullText: 60000 },
+    relevance: undefined as undefined | { confidentScore: number; minScore: number; minWebScore: number },
+  },
 }));
 vi.mock("@functions/genai/_config", () => ({
   ai: { defineFlow: (_config: unknown, handler: unknown) => handler, generate: mocks.generate },
-  CFG: { limits: { historyWindow: 6 }, maxChars: { fullText: 60000 } },
+  CFG: mocks.cfg,
 }));
 vi.mock("@functions/genai/tools/index", () => ({
   userFileSearch: mocks.file,
@@ -20,8 +24,9 @@ vi.mock("@functions/genai/tools/index", () => ({
   readAttachedDocumentsInOrder: mocks.readDocs,
 }));
 
+import chat653c from "./fixtures/chat653c_massime.json";
 import {
-  CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, legalAgentFlow, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE,
+  CONTINUATION_INSTRUCTION, EMPTY_GENERATION_MESSAGE, LOW_CONFIDENCE_INTERNAL_NOTICE, LOW_CONFIDENCE_NOTICE, legalAgentFlow, WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE,
 } from "@functions/genai/legalAgent/flow";
 
 describe("legal-agent flow", () => {
@@ -404,5 +409,112 @@ describe("legal-agent flow: document review (chats 42c7 / fc56)", () => {
     expect(mocks.file).toHaveBeenCalledOnce();
     expect(mocks.generate.mock.calls[0][0].output).toBeUndefined();
     expect(result.risposta).toBe("Il documento è ancora in elaborazione.");
+  });
+});
+
+describe("legal-agent flow: citations anchored to the sources of the turn (chat 653c)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.generate.mockReset();
+    mocks.tools.length = 0;
+  });
+
+  it("marks decisions not found among the sources and de-quotes maxims of decisions not read in full", async () => {
+    // Fonti del turno reale: quattro numeri, nessun testo integrale (solo sintesi). ID e sintesi sintetici.
+    mocks.database.mockResolvedValueOnce(["3574/2026", "23556/2024", "17307/2024", "35990/2026"].map((caseNumber, i) => ({
+      id: `id-${i}`, caseNumber, court: "CORTE DI CASSAZIONE", summary: "sintesi", lettura: "snippet",
+      _distance: 0.35, _type: "giurisprudenza_semantica",
+    })));
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: chat653c.risposta, finishReason: "stop", messages: [] });
+    const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<{ risposta: string; fonti: Array<{ identificativo: string }> }>;
+
+    const result = await handler({ prompt: chat653c.prompt, userId: "u1" }, { sendChunk: vi.fn() });
+
+    const synthesisPrompt = JSON.stringify(mocks.generate.mock.calls[1][0].messages);
+    expect(synthesisPrompt).toContain("[REGOLE DI CITAZIONE - VINCOLANTI]");
+    expect(synthesisPrompt).toContain("CORTE DI CASSAZIONE n. 3574/2026: SOLO SNIPPET (sintesi)");
+
+    // Fallimento: la massima tra virgolette attribuita a 17543/2024 resta com'era.
+    expect(result.risposta).toContain("n. 17543 del 12 marzo 2024 [non verificata nelle fonti]");
+    expect(result.risposta).not.toContain('*"La responsabilità del custode');
+    expect(result.risposta).not.toContain("Massima / Principio di diritto");
+    expect(result.fonti.map((f) => f.identificativo)).toEqual(["3574/2026", "23556/2024", "17307/2024", "35990/2026"]);
+  });
+});
+
+describe("legal-agent flow: confidence threshold on the internal search (chats a002 / 8ebc)", () => {
+  // Estratto reale del quesito a002, senza "art. 2043 c.c." (un riferimento normativo porterebbe la ricerca di
+  // ripiego sul web istituzionale); punteggi reali del primo turno di a002 (0,57-0,58); ID e sintesi sintetici.
+  const prompt = "La condotta, in particolare, è consistita nel rifiuto di trascrizione di un passaggio di proprietà di un bene mobile in un certo registro. Non considerare la giurisprudenza in materia di famiglia, sanitaria, o di danno da reato.";
+  const internal = (scores: number[]) => scores.map((score, i) => ({
+    id: `id-${i}`, caseNumber: `${29693 + i}/2025`, court: "CORTE DI CASSAZIONE", summary: "sintesi", lettura: "snippet",
+    _distance: 1 - score, _score: score, _type: "giurisprudenza_semantica",
+  }));
+  const handler = legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<{ risposta: string }>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.generate.mockReset();
+    mocks.tools.length = 0;
+    mocks.cfg.relevance = { confidentScore: 0.6, minScore: 0.55, minWebScore: 0.5 };
+  });
+  afterEach(() => {
+    mocks.cfg.relevance = undefined;
+  });
+
+  it("passes the user's exclusions to the search and, with low scores, also searches the web", async () => {
+    mocks.database.mockResolvedValueOnce(internal([0.58, 0.57]));
+    mocks.web.mockResolvedValueOnce([{ message: "Nessun risultato web pertinente: i risultati trovati sono sotto la soglia di pertinenza." }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta sintetica.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
+
+    const context = mocks.database.mock.calls[0][1].context;
+    expect(context.requestFilters.excludedAreas).toHaveLength(5);
+    expect(mocks.web).toHaveBeenCalledOnce();
+    expect(mocks.web.mock.calls[0][0].query).not.toMatch(/famiglia|danno da reato/);
+    expect(mocks.web.mock.calls[0][1].context.minWebScore).toBe(0.5);
+    expect(JSON.stringify(mocks.generate.mock.calls[1][0].messages)).toContain("[PERTINENZA BASSA]");
+    // Fallimento: risposta senza la dichiarazione in apertura.
+    expect(result.risposta.startsWith(LOW_CONFIDENCE_NOTICE)).toBe(true);
+  });
+
+  it("adds pertinent web results to the synthesis and does not add the notice", async () => {
+    mocks.database.mockResolvedValueOnce(internal([0.58]));
+    mocks.web.mockResolvedValueOnce([{ title: "Pagina sintetica", link: "https://example.org/p", url: "https://example.org/p", content: "c", score: 0.8, _type: "web_search" }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta con fonte web.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
+
+    expect(JSON.stringify(mocks.generate.mock.calls[1][0].messages)).toContain("Pagina sintetica");
+    expect(result.risposta).toBe("Risposta con fonte web.");
+  });
+
+  it("states only the internal result when the web search is not available (e.g. no web quota)", async () => {
+    mocks.database.mockResolvedValueOnce(internal([0.53]));
+    mocks.web.mockResolvedValueOnce([{ error: "Servizio di ricerca web non raggiungibile." }]);
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
+    expect(result.risposta).toBe(`${LOW_CONFIDENCE_INTERNAL_NOTICE}\n\nRisposta.`);
+  });
+
+  it("does not search the web when the internal results are above the threshold", async () => {
+    mocks.database.mockResolvedValueOnce(internal([0.69, 0.61]));
+    mocks.generate
+      .mockResolvedValueOnce({ text: "", messages: [] })
+      .mockResolvedValueOnce({ text: "Risposta.", finishReason: "stop", messages: [] });
+
+    const result = await handler({ prompt, userId: "u1" }, { sendChunk: vi.fn() });
+    expect(mocks.web).not.toHaveBeenCalled();
+    expect(result.risposta).toBe("Risposta.");
   });
 });

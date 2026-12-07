@@ -16,7 +16,10 @@ vi.mock("@functions/_deps", () => ({
     })),
   }),
 }));
-vi.mock("@functions/genai/_config", () => ({ ai: { defineFlow: (_config: unknown, handler: unknown) => handler, generate: mocks.generate } }));
+vi.mock("@functions/genai/_config", () => ({
+  ai: { defineFlow: (_config: unknown, handler: unknown) => handler, generate: mocks.generate },
+  CFG: { relevance: { confidentScore: 0.6, minScore: 0.55, minWebScore: 0.5 } },
+}));
 vi.mock("@functions/genai/tools/index", () => ({
   internalDatabaseSearch: mocks.internalSearch, doctrineSearch: mocks.doctrineSearch,
   webSearch: mocks.webSearch, userFileSearch: mocks.userFileSearch,
@@ -142,6 +145,34 @@ describe("deep-analysis flows", () => {
     expect(mocks.internalSearch).toHaveBeenCalledTimes(1);
     expect(mocks.doctrineSearch).not.toHaveBeenCalled();
     expect(mocks.webSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the agent's retrieval criteria: exclusions of the request and a web relevance threshold (a002)", async () => {
+    // Quesito reale della Deep Analysis sul rifiuto di trascrizione (stesso testo delle chat a002 e 8ebc).
+    const prompt = "La questione riguarda la qualificazione di una condotta omissiva illecita ai sensi dell'art. 2043 c.c. quale illecito istantaneo, permanente, o istantaneo con effetti permanenti. La condotta, in particolare, è consistita nel rifiuto di trascrizione di un passaggio di proprietà di un bene mobile in un certo registro. Trova precedenti sia in materia di beni mobili registrati, per i quali la trascrizione nel registro ha un valore dichiarativo, rende il passaggio di proprietà opponibile ai terzi, sia relativi a beni mobili non registrati, per i quali si tratta di un registro rilevante ad altri fini. Non considerare la giurisprudenza in materia di famiglia, sanitaria, o di danno da reato.";
+    mocks.generate
+      .mockResolvedValueOnce({ output: {
+        internalDatabaseSearch: { searchType: "semantic", query: "rifiuto di trascrizione illecito permanente" },
+        doctrineSearch: null,
+        webSearch: null,
+      } })
+      .mockResolvedValueOnce({ output: {
+        inquadramento: { qualificazioneGiuridica: "Q", fattispecieEstratta: "F", normeRiferimento: [] },
+        mappaDialettica: { orientamentoFavorevole: null, orientamentoContrario: null, puntiAperti: [] },
+      } });
+    mocks.internalSearch.mockResolvedValue([]);
+    mocks.webSearch.mockResolvedValue([]);
+    const handler = researchAnalysisFlow as unknown as (input: unknown) => Promise<unknown>;
+
+    await handler({
+      prompt, docs: [], userId: "u1",
+      config: { confidenceLevel: 80, sourceWeb: true, sourceInternalDB: true, sourceDoctrine: false, webLimit: 5 },
+    });
+
+    const internalContext = mocks.internalSearch.mock.calls[0][1].context;
+    expect(internalContext.requestFilters.excludedAreas).toHaveLength(5);
+    expect(internalContext.dbLimit).toBeUndefined(); // il numero di provvedimenti lo decide la soglia di pertinenza
+    expect(mocks.webSearch.mock.calls[0][1].context.minWebScore).toBe(0.5);
   });
 
   it("runs web search when enabled even if the planner omits it", async () => {

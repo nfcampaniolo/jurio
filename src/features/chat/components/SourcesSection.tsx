@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { BookOpen, Search } from "lucide-react";
 import type { Message, Source } from "@/interfaces/interfaces";
-import { getSourceCitationLabel } from "../utils/sourceCitationLabel";
+import { getSourceCitationLabel, isDisplayableSource } from "../utils/sourceCitationLabel";
 
 interface SourcesSectionProps {
   messages: Message[];
@@ -17,7 +17,7 @@ export const SourcesSection: React.FC<SourcesSectionProps> = ({
   onSourceClick,
 }) => {
   const uniqueSources = useMemo(() => {
-    const allSources = messages.flatMap(m => m.sources || []);
+    const allSources = messages.flatMap(m => m.sources || []).filter(isDisplayableSource);
     const sourcesMap = new Map<string, Source>();
 
     allSources.forEach(source => {
@@ -75,7 +75,13 @@ export const SourcesSection: React.FC<SourcesSectionProps> = ({
               ? (source.fonte_web || source.fonte || 'Web') 
               : getSourceCitationLabel(source, "");
                 
-            const scoreValue = source.match_percentage || source.relevance || (source._matchCount ? Math.min(Math.round(source._matchCount * 12), 98) : (isWeb ? 95 : 85));
+            // Web: si mostra solo il punteggio di pertinenza reale (campo score); le fonti salvate prima
+            // avevano un 85 fisso che non misurava nulla.
+            const scoreValue = isWeb
+              ? (typeof source.score === 'number'
+                  ? source.match_percentage ?? Math.round(source.score * 100)
+                  : typeof source.relevance === 'number' ? source.relevance : null)
+              : source.match_percentage || source.relevance || (source._matchCount ? Math.min(Math.round(source._matchCount * 12), 98) : 85);
             const relevanceScore = scoreValue ? `${scoreValue}% match` : "";
             const displayTitle = isWeb ? source.titolo : (source.numero_sentenza ? `Sentenza n. ${source.numero_sentenza}` : source.title);
 
@@ -120,12 +126,14 @@ export const SourcesSection: React.FC<SourcesSectionProps> = ({
                   {displayTitle}
                 </h4>
                 
-                <div className="h-0.75 w-full bg-(--color-border) rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-(--color-text) transition-all duration-500" 
-                    style={{ width: `${Number(scoreValue) || 0}%` }}
-                  />
-                </div>
+                {scoreValue !== null && (
+                  <div className="h-0.75 w-full bg-(--color-border) rounded-full overflow-hidden">
+                    <div 
+                      className="h-full bg-(--color-text) transition-all duration-500" 
+                      style={{ width: `${Number(scoreValue) || 0}%` }}
+                    />
+                  </div>
+                )}
               </div>
             );
           })

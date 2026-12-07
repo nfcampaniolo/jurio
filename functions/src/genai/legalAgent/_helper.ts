@@ -1,5 +1,7 @@
 import { CFG } from "../_config";
 import { logSafeError } from "../../_logging";
+import { formatSentenceDate } from "../tools/_utils";
+import { decisionKeyFromCaseNumber } from "./_citations";
 import { ToolContext, ExecutionProfile } from "./_schema";
 import { userFileSearch, internalDatabaseSearch, webSearch } from "../tools/index";
 import {
@@ -305,7 +307,8 @@ export function extractAndFormatSources(
   messages: any[],
   rawOutputs: any[] = [],
   defaultDeterministicType: string = "documento_allegato",
-  toolResponses: any[] = []
+  toolResponses: any[] = [],
+  options: { citedDecisions?: Set<string> } = {}
 ) {
   const fontiUniche = new Map<string, unknown>();
 
@@ -330,6 +333,9 @@ export function extractAndFormatSources(
       if (key && !fontiUniche.has(key)) {
         if (!fonte._type) fonte._type = defaultType;
         fontiUniche.set(key, fonte);
+      } else if (key && fonte.lettura === "integrale") {
+        // Stesso provvedimento reperito dalla ricerca e poi letto per intero: vale la lettura integrale.
+        (fontiUniche.get(key) as Record<string, unknown>).lettura = "integrale";
       }
     }
   };
@@ -375,7 +381,8 @@ export function extractAndFormatSources(
     logSafeError("LEGAL_AGENT_SOURCE_PARSING_FAILED", parseError);
   }
 
-  return Array.from(fontiUniche.values())
+  const cited = options.citedDecisions ?? new Set<string>();
+  const formatted = Array.from(fontiUniche.values())
     .map((f: any) => {
       let rawScore = f.score ?? null;
       if (rawScore === null) {
@@ -385,22 +392,29 @@ export function extractAndFormatSources(
 
       const isExactMatch = f._type === "giurisprudenza_puntuale" || f._type === "giurisprudenza_normativa";
 
-      let matchPercentage = 85;
+      // Un risultato web senza punteggio di pertinenza non ne riceve uno fittizio (prima era sempre 85).
+      let matchPercentage: number | null = f._type === "web_search" ? null : 85;
       if (isExactMatch) {
         matchPercentage = 100;
       } else if (rawScore !== null) {
         matchPercentage = Math.max(0, Math.min(100, Math.round(rawScore * 100)));
       }
 
+      const isCaseLaw = typeof f._type === "string" && f._type.startsWith("giurisprudenza_");
+      const dataProvvedimento = formatSentenceDate(f.dataSentenza ?? f.data ?? f.date);
+      const numero = f.numero_sentenza || f.caseNumber || null;
+      // Provvedimento senza numero, data ed ECLI: il solo organo non permette di riconoscerlo né di citarlo.
+      if (isCaseLaw && !numero && !dataProvvedimento && !f.ecli) return null;
+
       const identificativo =
         f.nome_file ||
         f.fileName ||
         f.name ||
         f.titolo ||
-        f.numero_sentenza ||
-        f.caseNumber ||
+        numero ||
+        f.ecli ||
         (f.organo_giudicante || f.court
-          ? `${f.organo_giudicante || f.court}${(f.dataSentenza || f.data) ? ` del ${f.dataSentenza || f.data}` : ""}`
+          ? `${f.organo_giudicante || f.court}${dataProvvedimento ? ` del ${dataProvvedimento}` : ""}`
           : null) ||
         f.fonte ||
         f.source ||
@@ -418,11 +432,15 @@ export function extractAndFormatSources(
         match_percentage: matchPercentage,
         organo_giudicante: f.organo_giudicante ?? f.court ?? null,
         sezione: f.sezione ?? null,
-        data_pubblicazione: f.dataSentenza ?? f.data ?? f.date ?? null,
+        data_pubblicazione: dataProvvedimento,
         fonte_web: f.fonte ?? f.source ?? null,
         url_riferimento: f.link ?? f.urn ?? f.url ?? f.sourceUrl ?? null,
+        // "integrale": testo del provvedimento estratto nel turno; "snippet": solo sintesi o estratto.
+        lettura: f.lettura === "integrale" ? "integrale" : "snippet",
+        citata: Boolean(numero && cited.has(decisionKeyFromCaseNumber(String(numero)) ?? "")),
       };
     })
+    .filter((f: any) => f !== null)
     .filter((f: any) =>
       Boolean(f.identificativo) &&
       (
@@ -435,8 +453,14 @@ export function extractAndFormatSources(
         f.match_percentage >= 60
       )
     )
-    .sort((a: any, b: any) => b.match_percentage - a.match_percentage)
-    .slice(0, CFG.limits.maxDbLimit);
+    // Prima i provvedimenti citati nella risposta, così non restano fuori dall'elenco per il limite.
+    .sort((a: any, b: any) => Number(b.citata) - Number(a.citata) || (b.match_percentage ?? 0) - (a.match_percentage ?? 0));
+
+  const citedCount = formatted.filter((f: any) => f.citata).length;
+  const baseLimit = Number.isFinite(CFG.limits?.maxDbLimit) ? CFG.limits.maxDbLimit : formatted.length;
+  const maxLimit = Number.isFinite(CFG.limits?.maxSources) ? CFG.limits.maxSources : Math.max(baseLimit, citedCount);
+  const limit = Math.min(Math.max(baseLimit, citedCount), maxLimit);
+  return formatted.slice(0, limit).map(({ citata: _citata, ...fonte }: any) => fonte);
 }
 
 // ─────────────────────────────────────────────

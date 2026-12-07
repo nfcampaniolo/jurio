@@ -102,6 +102,62 @@ describe("internal GenAI search tools", () => {
     expect(mocks.increment).toHaveBeenCalledWith("sentences", ["near"]);
   });
 
+  it("drops decisions identified only by the court and returns the Italian date and the snippet status", async () => {
+    // Dati sintetici; la data è un Timestamp alla mezzanotte italiana (23:00 UTC del giorno prima).
+    const timestamp = { toDate: () => new Date("2024-03-11T23:00:00Z") };
+    const docs = [
+      { id: "only-court", distance: 0.2, data: () => ({ organo_giudicante: "CORTE DI CASSAZIONE", numero_sentenza: "", summary: "x" }) },
+      { id: "dated", distance: 0.25, data: () => ({ organo_giudicante: "CORTE DI CASSAZIONE", numero_sentenza: "", dataSentenza: timestamp, summary: "y" }) },
+      { id: "numbered", distance: 0.3, data: () => ({ organo_giudicante: "CORTE DI CASSAZIONE", numero_sentenza: "3574/2026", summary: "z" }) },
+    ];
+    const nearest = { get: vi.fn().mockResolvedValue({ empty: false, docs }) };
+    mocks.db.collection.mockReturnValue({ where: vi.fn().mockReturnThis(), findNearest: vi.fn(() => nearest) });
+    const handler = internalDatabaseSearch as unknown as (input: unknown, options?: unknown) => Promise<Array<Record<string, unknown>>>;
+
+    const results = await handler({ searchType: "semantic", query: "custodia" }, { context: { userId: "u1", dbLimit: 5 } });
+
+    expect(results.map((r) => r.id)).toEqual(["dated", "numbered"]);
+    expect(results[0]).toMatchObject({ dataSentenza: "12/03/2024", lettura: "snippet" });
+    expect(mocks.increment).toHaveBeenCalledWith("sentences", ["dated", "numbered"]);
+  });
+
+  it("applies the request filters: date range before the vector search, exclusions and score floor after it", async () => {
+    // Quesito reale della chat 5cb6 con esclusione sintetica; documenti e date sintetici.
+    const dataSentenza = { toDate: () => new Date("2019-05-09T22:00:00Z") };
+    const docs = [
+      { id: "excluded-area", distance: 0.3, data: () => ({ numero_sentenza: "1/2019", dataSentenza, area: "Diritto dell'Esecuzione Penale e Ordinamento Penitenziario", summary: "x" }) },
+      { id: "kept", distance: 0.35, data: () => ({ numero_sentenza: "2/2019", dataSentenza, area: "Diritto Bancario, Finanziario e delle Assicurazioni", summary: "y" }) },
+      { id: "no-date", distance: 0.36, data: () => ({ numero_sentenza: "4/2019", summary: "w" }) },
+      { id: "below-floor", distance: 0.5, data: () => ({ numero_sentenza: "3/2019", dataSentenza, summary: "z" }) },
+    ];
+    const nearest = { get: vi.fn().mockResolvedValue({ empty: false, docs }) };
+    const query = { where: vi.fn().mockReturnThis(), findNearest: vi.fn(() => nearest) };
+    mocks.db.collection.mockReturnValue(query);
+    const handler = internalDatabaseSearch as unknown as (input: unknown, options?: unknown) => Promise<Array<Record<string, unknown>>>;
+
+    const results = await handler(
+      { searchType: "semantic", query: "sentenze in ambito bancario ante 2021. Non considerare la giurisprudenza penitenziaria." },
+      { context: { userId: "u1", dbLimit: 5, minScore: 0.55 } },
+    );
+
+    expect(results.map((r) => r.id)).toEqual(["kept"]);
+    expect(query.where).toHaveBeenCalledWith("dataSentenza", "<", new Date("2021-01-01T00:00:00+01:00"));
+    expect(query.findNearest).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+    // La frase di esclusione non entra nella query vettoriale.
+    expect(mocks.embed).toHaveBeenCalledWith("u1", "sentenze in ambito bancario ante 2021.");
+  });
+
+  it("explains which criteria left no result", async () => {
+    const nearest = { get: vi.fn().mockResolvedValue({ empty: false, docs: [
+      { id: "cds", distance: 0.3, data: () => ({ numero_sentenza: "4619/2025", organo_giudicante: "CONSIGLIO DI STATO", materia: "Amministrativo" }) },
+    ] }) };
+    mocks.db.collection.mockReturnValue({ where: vi.fn().mockReturnThis(), findNearest: vi.fn(() => nearest) });
+    const handler = internalDatabaseSearch as unknown as (input: unknown, options?: unknown) => Promise<unknown>;
+    await expect(handler({ searchType: "semantic", query: "affidamento" }, {
+      context: { userId: "u1", requestFilters: { excludedAreas: [], jurisdiction: "civile" } },
+    })).resolves.toEqual([{ message: "Nessun precedente pertinente trovato con i criteri richiesti (giurisdizione civile)." }]);
+  });
+
   it("maps legal-reference records and reports empty exact/semantic searches", async () => {
     mocks.makeKeys.mockReturnValue(["cc:art:1"]);
     const doc = { id: "law-1", data: () => ({ numero_sentenza: "3/24", sourceUrl: "javascript:alert(1)" }) };

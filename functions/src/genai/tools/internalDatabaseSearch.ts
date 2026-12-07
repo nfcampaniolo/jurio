@@ -1,8 +1,12 @@
 import { z } from "zod";
 import { ai, CFG } from "../_config";
-import { getSafeLimit, normalizeQuery, passesUiFilters, isSafeHttpUrl, getDistance, applyUiFilters, variantiNumeroSentenza } from "./_utils";
+import { getSafeLimit, normalizeQuery, passesUiFilters, isSafeHttpUrl, getDistance, applyUiFilters, variantiNumeroSentenza, formatSentenceDate, isIdentifiableSentence } from "./_utils";
 import { safeIncrementRagCounter, mapToObject, createResearchEmbedding} from "./_helper";
 import { makeRiferimentiNormativiKeys } from "../../_riferimenti_normativi";
+import {
+  describeRequestFilters, extractRequestFilters, hasRequestFilters, mergeRequestFilters, passesRequestFilters,
+  romeDayStart, stripExclusionClauses, type RequestFilters,
+} from "./_retrieval";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
 
@@ -115,6 +119,9 @@ export const internalDatabaseSearch = ai.defineTool(
             caseNumber: data.numero_sentenza ?? "",
             court: data.organo_giudicante ?? "",
             sezione: data.sezione ?? "",
+            dataSentenza: formatSentenceDate(data.dataSentenza),
+            // Solo sintesi/massima generate in fase di caricamento: non è il testo del provvedimento.
+            lettura: "snippet",
             ecli: data.ecli ?? "",
             urn: data.urn ?? "",
             summary: data.summary || data.massima || "",
@@ -166,7 +173,7 @@ export const internalDatabaseSearch = ai.defineTool(
           snapshot.docs.map((doc) => doc.id)
         );
 
-        return snapshot.docs.map((doc) => {
+        return snapshot.docs.filter((doc) => isIdentifiableSentence(doc.data())).map((doc) => {
           const data = doc.data();
           return {
             ...mapToObject(doc, keys),
@@ -174,6 +181,9 @@ export const internalDatabaseSearch = ai.defineTool(
             caseNumber: data.numero_sentenza ?? "",
             court: data.organo_giudicante ?? "",
             sezione: data.sezione ?? "",
+            dataSentenza: formatSentenceDate(data.dataSentenza),
+            // Solo sintesi/massima generate in fase di caricamento: non è il testo del provvedimento.
+            lettura: "snippet",
             summary: data.summary || data.massima || "",
             tipoMassima: data.tipo_massima ?? null,
             sourceUrl: isSafeHttpUrl(data.sourceUrl) ? data.sourceUrl : null,
@@ -196,15 +206,35 @@ export const internalDatabaseSearch = ai.defineTool(
         ];
       }
 
-      const queryVector = await createResearchEmbedding(userId, finalQuery);
+      // Criteri della richiesta (date, giurisdizione, esclusioni): dal contesto (testo dell'utente) e dalla query.
+      const requestFilters = mergeRequestFilters(
+        context?.requestFilters as RequestFilters | undefined,
+        extractRequestFilters(finalQuery)
+      );
+      const filtered = hasRequestFilters(requestFilters);
+      // Le frasi di esclusione avvicinerebbero l'embedding proprio alle materie escluse.
+      const embeddingQuery = stripExclusionClauses(finalQuery) || finalQuery;
+      const minScore = Number.isFinite(context?.minScore) ? Number(context.minScore) : CFG.relevance?.minScore ?? 0;
+
+      const queryVector = await createResearchEmbedding(userId, embeddingQuery);
 
       let baseQuery = db.collection("sentences") as FirebaseFirestore.Query;
       baseQuery = applyUiFilters(baseQuery, uiFilters);
+      // Intervallo di date applicato prima della ricerca vettoriale (indice dataSentenza + embedding), solo se
+      // non ci sono filtri UI: altre combinazioni potrebbero non avere un indice. Altrimenti si filtra dopo.
+      const hasUiFilters = Array.isArray(uiFilters) && uiFilters.length > 0;
+      if (!hasUiFilters && requestFilters.dateFrom) {
+        baseQuery = baseQuery.where("dataSentenza", ">=", romeDayStart(requestFilters.dateFrom));
+      }
+      if (!hasUiFilters && requestFilters.dateBefore) {
+        baseQuery = baseQuery.where("dataSentenza", "<", romeDayStart(requestFilters.dateBefore));
+      }
 
       const vectorQuery = (baseQuery as any).findNearest({
         vectorField: "embedding",
         queryVector,
-        limit: Math.min(Math.max(safeLimit * 2, MAX_VECTOR_FETCH), 50),
+        // Con criteri da verificare dopo la ricerca servono più candidati.
+        limit: filtered ? 50 : Math.min(Math.max(safeLimit * 2, MAX_VECTOR_FETCH), 50),
         distanceMeasure: "COSINE",
         distanceThreshold: CFG.ragDistance.sentence,
         distanceResultField: "__ragDistance",
@@ -221,6 +251,7 @@ export const internalDatabaseSearch = ai.defineTool(
       }
 
       const results = snapshot.docs
+        .filter((doc: any) => isIdentifiableSentence(doc.data()) && passesRequestFilters(doc.data(), requestFilters))
         .map((doc: any) => {
           const data = doc.data();
           const rawDistance = getDistance(doc, queryVector);
@@ -230,17 +261,39 @@ export const internalDatabaseSearch = ai.defineTool(
             caseNumber: data.numero_sentenza ?? "",
             court: data.organo_giudicante ?? "",
             sezione: data.sezione ?? "",
+            dataSentenza: formatSentenceDate(data.dataSentenza),
+            // Solo sintesi/massima generate in fase di caricamento: non è il testo del provvedimento.
+            lettura: "snippet",
             summary: data.summary || data.massima || "",
             tipoMassima: data.tipo_massima ?? null,
             sourceUrl: isSafeHttpUrl(data.sourceUrl) ? data.sourceUrl : null,
             _distance: rawDistance,
             _score: Math.max(0, 1 - rawDistance),
+            ecli: data.ecli ?? "",
             _type: "giurisprudenza_semantica",
             sourceType: "case_law",
           };
         })
-        .filter((item: any) => item._distance <= CFG.ragDistance.sentence)
+        .filter((item: any) => item._distance <= CFG.ragDistance.sentence && item._score >= minScore)
         .slice(0, safeLimit);
+
+      console.log("[internalDatabaseSearch] Semantic", JSON.stringify({
+        candidates: snapshot.docs.length,
+        returned: results.length,
+        maxScore: results.length > 0 ? Number(results[0]._score.toFixed(3)) : null,
+        filters: filtered ? describeRequestFilters(requestFilters) : null,
+        excludedClauseRemoved: embeddingQuery !== finalQuery,
+      }));
+
+      if (results.length === 0) {
+        return [
+          {
+            message: filtered
+              ? `Nessun precedente pertinente trovato con i criteri richiesti (${describeRequestFilters(requestFilters)}).`
+              : "Nessun precedente semanticamente rilevante trovato.",
+          },
+        ];
+      }
 
       await safeIncrementRagCounter(
         "sentences",
@@ -318,6 +371,7 @@ export const analyzeDistinguishingFacts = ai.defineTool(
       }
 
       const results = snapshot.docs
+        .filter((doc: any) => isIdentifiableSentence(doc.data()))
         .map((doc: any) => {
           const data = doc.data();
           const distance = getDistance(doc, queryVector);
@@ -327,6 +381,9 @@ export const analyzeDistinguishingFacts = ai.defineTool(
             caseNumber: data.numero_sentenza ?? "",
             court: data.organo_giudicante ?? "",
             sezione: data.sezione ?? "",
+            dataSentenza: formatSentenceDate(data.dataSentenza),
+            // Solo sintesi/massima generate in fase di caricamento: non è il testo del provvedimento.
+            lettura: "snippet",
             caseFacts:
               data.fattispecie_rilevante ||
               "Fatti non separati - deducibili dalla massima",

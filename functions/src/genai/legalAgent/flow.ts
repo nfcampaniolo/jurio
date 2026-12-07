@@ -6,6 +6,10 @@ import { FlowChunkPayload, ToolContext } from "./_schema";
 import { userFileSearch, internalDatabaseSearch, webSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
 import { logSafeError } from "../../_logging";
 import { getActivePseudonymizationVault } from "../../privacy/pseudonymization";
+import { extractConversationFilters, stripExclusionClauses } from "../tools/_retrieval";
+import {
+  anchorCitations, buildCitationRules, collectTurnCitationSources, decisionsFromHistory,
+} from "./_citations";
 import {
   buildReviewInstruction, checkReviewFindings, detectDocumentReviewRequest, parseReviewOutput, renderReview,
   ReviewOutputSchema, type ReviewOutput,
@@ -138,14 +142,40 @@ function webSearchInstruction(outcome: WebSearchOutcome | null): string {
   return `\n\n[RICERCA WEB RICHIESTA DALL'UTENTE]: La ricerca web non ha prodotto risultati utilizzabili. Inizia la risposta con la frase esatta: "${notice}" Poi, se ci sono altri dati reperiti, usali dichiarandone la provenienza.${common}`;
 }
 
-function buildSynthesisInstruction(toolResponses: ToolResponseContext[], webOutcome: WebSearchOutcome | null = null): string {
+export const LOW_CONFIDENCE_NOTICE =
+  "Non ho trovato precedenti con pertinenza sufficiente né nell'archivio interno né sul web: le eventuali pronunce citate sono solo affini al quesito e vanno verificate.";
+export const LOW_CONFIDENCE_INTERNAL_NOTICE =
+  "Non ho trovato precedenti con pertinenza sufficiente nell'archivio interno: le eventuali pronunce citate sono solo affini al quesito e vanno verificate.";
+const LOW_CONFIDENCE_INSTRUCTION =
+  "\n\n[PERTINENZA BASSA] I provvedimenti dell'archivio interno hanno pertinenza bassa rispetto al quesito: non presentarli come precedenti sul punto e dichiara all'inizio che non risultano precedenti specifici.";
+
+const INTERNAL_SEARCH_NAMES = new Set(["internalDatabaseSearch", "ricerca in banca dati interna"]);
+
+/** Punteggio massimo dei provvedimenti restituiti dalla ricerca interna; searched=false se non è stata eseguita. */
+export function internalSearchConfidence(toolResponses: ToolResponseContext[]): { searched: boolean; maxScore: number | null } {
+  let searched = false;
+  let maxScore: number | null = null;
+  for (const tr of toolResponses) {
+    if (!INTERNAL_SEARCH_NAMES.has(tr.toolResponse?.name ?? "")) continue;
+    searched = true;
+    const output = tr.toolResponse?.output;
+    for (const item of Array.isArray(output) ? output : [output]) {
+      const score = (item as { _score?: unknown } | null)?._score;
+      if (typeof score === "number" && Number.isFinite(score)) maxScore = Math.max(maxScore ?? 0, score);
+    }
+  }
+  return { searched, maxScore };
+}
+
+function buildSynthesisInstruction(toolResponses: ToolResponseContext[], webOutcome: WebSearchOutcome | null = null, lowConfidence = false): string {
   const toolResultsContext = toolResponses.map((tr) => {
     const name = tr.toolResponse?.name || "archivio";
     const output = tr.toolResponse?.output;
     const content = typeof output === "string" ? output : JSON.stringify(output, null, 2);
     return `--- DATI REPERITI DA [${name}] ---\n${content}`;
   }).join("\n\n");
-  return `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.${webSearchInstruction(webOutcome)}`;
+  const citationRules = buildCitationRules(collectTurnCitationSources(toolResponses.map((tr) => tr.toolResponse?.output)));
+  return `[DATI REPERITI DAGLI ARCHIVI/TOOL]:\n${toolResultsContext}${citationRules}\n\n[ISTRUZIONE DI SINTESI]: Rispondi in modo chiaro e strutturato basandoti ESCLUSIVAMENTE sui dati reperiti. Cita nel testo le fonti pertinenti con i riferimenti riconoscibili presenti nei risultati (organo, numero, titolo o URL); se i risultati non contengono fonti verificabili, dichiaralo e non presentare conclusioni non supportate come certe. Fornisci una motivazione sintetica quando utile, senza esporre ragionamenti interni. Non menzionare i nomi dei tool o passaggi tecnici.${webSearchInstruction(webOutcome)}${lowConfidence ? LOW_CONFIDENCE_INSTRUCTION : ""}`;
 }
 
 /** Solo metadati (nessun contenuto utente): motivo di chiusura, durata, token e numero di fonti. */
@@ -250,6 +280,11 @@ export const legalAgentFlow = ai.defineFlow(
       docs: Array.isArray(input.docs) ? input.docs : [],
       dbLimit: profile.dbLimit,
       webLimit: profile.webLimit,
+      // Date, giurisdizione ed esclusioni scritte dall'utente valgono per ogni ricerca interna del turno.
+      requestFilters: extractConversationFilters(
+        requestText,
+        (input.history ?? []).filter((msg) => msg.role === "user").map((msg) => String(msg.content ?? ""))
+      ),
     };
     // Richiesta esplicita di ricerca web: la esegue il sistema in questo turno, non la decide il modello.
     const webRequested = !isContinuation && detectWebSearchRequest(prompt);
@@ -337,6 +372,8 @@ export const legalAgentFlow = ai.defineFlow(
 
     let currentStage = "turn1";
     let webOutcome: WebSearchOutcome | null = null;
+    // Ricerca interna poco pertinente: null = non valutata; altrimenti esito della ricerca web automatica.
+    let lowConfidence: { webOutcome: WebSearchOutcome | null } | null = null;
     let completion: { text: string; reason: string | undefined } = { text: "", reason: undefined };
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
@@ -518,6 +555,32 @@ export const legalAgentFlow = ai.defineFlow(
           markStage("requestedWebSearchMs", webStart);
         }
 
+        // Pertinenza bassa della ricerca interna: si prova anche il web, se non è già stato consultato nel turno.
+        const confidence = internalSearchConfidence(activeToolResponses);
+        const confidentScore = CFG.relevance?.confidentScore ?? 0;
+        const webAlreadyUsed = activeToolResponses.some((tr) => tr.toolResponse?.name === "webSearch" || tr.toolResponse?.name === "ricerca web");
+        if (!isConversational && confidence.searched && (confidence.maxScore ?? 0) < confidentScore && !webAlreadyUsed) {
+          safeSend({ status: "Pertinenza bassa: ricerca anche sul web..." });
+          currentStage = "lowConfidenceWebSearch";
+          const autoWebStart = Date.now();
+          const autoWebOutput = await webSearch(
+            { query: buildWebSearchQuery(stripExclusionClauses(prompt) || prompt, input.history), focus: "all" },
+            { context: { ...toolContext, minWebScore: CFG.relevance?.minWebScore } }
+          );
+          const autoWebOutcome = classifyWebSearchOutput(autoWebOutput);
+          if (autoWebOutcome === "results") {
+            activeToolResponses = [...activeToolResponses, { toolResponse: { name: "webSearch", output: autoWebOutput } }];
+          }
+          lowConfidence = { webOutcome: autoWebOutcome };
+          markStage("lowConfidenceWebSearchMs", autoWebStart);
+        }
+        console.log("[legalAgentFlow] Retrieval confidence", JSON.stringify({
+          searched: confidence.searched,
+          maxScore: confidence.maxScore === null ? null : Number(confidence.maxScore.toFixed(3)),
+          threshold: confidentScore,
+          autoWeb: lowConfidence?.webOutcome ?? null,
+        }));
+
         if (activeToolResponses.length === 0 && initialTextChunks.length > 0) {
           safeSend({ text: initialTextChunks.join("") });
         }
@@ -528,7 +591,7 @@ export const legalAgentFlow = ai.defineFlow(
           const synthesisStart = Date.now();
           let synthesisMessages: any[] = messages;
           const runSynthesis = (toolResponses: ToolResponseContext[], thinkingLevel: typeof profile.thinkingLevel, streamText: boolean) => {
-            synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses, webOutcome) }] }];
+            synthesisMessages = [...messages, { role: "user" as const, content: [{ text: buildSynthesisInstruction(toolResponses, webOutcome, lowConfidence !== null) }] }];
             return generateWithQuotaRetry(() => ai.generate({
               model: profile.synthesisModel,
               messages: synthesisMessages,
@@ -602,6 +665,12 @@ export const legalAgentFlow = ai.defineFlow(
       throw new Error(msg);
     }
 
+    // Pertinenza bassa: dichiarata in apertura se nemmeno il web ha dato fonti pertinenti.
+    if (lowConfidence && lowConfidence.webOutcome !== "results") {
+      const notice = lowConfidence.webOutcome === "error" ? LOW_CONFIDENCE_INTERNAL_NOTICE : LOW_CONFIDENCE_NOTICE;
+      if (!completion.text.startsWith(notice)) completion = { ...completion, text: `${notice}\n\n${completion.text}` };
+    }
+
     // Garanzia deterministica: una ricerca web richiesta e rimasta senza risultati è sempre dichiarata.
     if (webOutcome === "empty" || webOutcome === "error") {
       const notice = webOutcome === "empty" ? WEB_NO_RESULTS_NOTICE : WEB_ERROR_NOTICE;
@@ -613,10 +682,37 @@ export const legalAgentFlow = ai.defineFlow(
     const titoloGenerato = await titlePromise;
     console.log("[legalAgentFlow] Timing", JSON.stringify({ ...stageTimes, totalMs: Date.now() - flowStart }));
     const sourceMessages = finalResponse?.messages ?? messages;
+
+    // Ancoraggio delle citazioni: numeri di provvedimenti e massime virgolettate verificati sulle fonti del turno.
+    // La revisione dell'atto ha un testo impaginato dal codice e non cita giurisprudenza.
+    let citedDecisions = new Set<string>();
+    if (!reviewDocument) {
+      const toolOutputs = [
+        ...activeToolResponses.map((tr) => tr.toolResponse?.output),
+        ...(Array.isArray(sourceMessages) ? sourceMessages : [])
+          .filter((msg: any) => msg?.role === "tool")
+          .flatMap((msg: any) => (msg.content ?? []).map((part: any) => part?.toolResponse?.output)),
+        rawOutputs,
+      ];
+      const citationSources = collectTurnCitationSources(toolOutputs);
+      const check = anchorCitations(completion.text, {
+        knownDecisions: new Set([...citationSources.decisions.keys(), ...decisionsFromHistory(input.history)]),
+        literalTexts: citationSources.literalTexts,
+      });
+      completion = { ...completion, text: check.text };
+      citedDecisions = new Set(check.verified);
+      console.log("[legalAgentFlow] Citation check", JSON.stringify({
+        sources: citationSources.decisions.size,
+        fullRead: Array.from(citationSources.decisions.values()).filter((d) => d.status === "integrale").length,
+        verified: check.verified.length,
+        unverified: check.unverified.length,
+        dequoted: check.dequoted,
+      }));
+    }
     
     // Estrazione Fonti Combinata 
     const defaultSourceType = toolContext.docs.length > 0 ? "documento_allegato" : "database_interno";
-    const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses);
+    const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses, { citedDecisions });
 
     return {
       // Un testo vuoto non arriva qui: viene trasformato in EmptyGenerationError nel blocco di generazione.

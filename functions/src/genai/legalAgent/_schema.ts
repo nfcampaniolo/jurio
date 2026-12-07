@@ -1,3 +1,5 @@
+import type { RequestFilters } from "../tools/_retrieval";
+
 export interface FlowChunkPayload {
   status?: string;
   text?: string;
@@ -10,6 +12,10 @@ export interface ToolContext {
   docs: string[];
   dbLimit: number;
   webLimit: number;
+  /** Criteri espressi dall'utente nella richiesta (date, giurisdizione, esclusioni). */
+  requestFilters?: RequestFilters;
+  /** Punteggio Tavily minimo: i risultati web sotto soglia vengono scartati. */
+  minWebScore?: number;
 }
 
 export interface ExecutionProfile {

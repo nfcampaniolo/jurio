@@ -194,7 +194,7 @@ const normalizeKey = (value: string) =>
  * scambia per due persone. Due persone diverse con le stesse parole invertite (es. "Marco Paolo" e
  * "Paolo Marco") verrebbero unificate: caso raro, accettato per evitare false discordanze.
  */
-const nameIdentityKey = (value: string) => normalizeKey(value).split(" ").sort().join(" ");
+const nameIdentityKey = (value: string) => normalizeKey(value).split(" ").sort((left, right) => left.localeCompare(right)).join(" ");
 
 /** Vero se il valore di un campo "nome" sembra davvero un nome (e non "attore", "sì", una frase…). */
 function looksLikeName(value: string): boolean {

@@ -221,6 +221,40 @@ export function serializeFirestoreDate(value: any): string {
   return "";
 }
 
+/**
+ * Data di un provvedimento come "gg/mm/aaaa" nel fuso italiano. Le date salvate come Timestamp alla
+ * mezzanotte italiana cadono il giorno prima in UTC: formattarle in UTC sposterebbe la data di un giorno.
+ */
+export function formatSentenceDate(value: unknown): string | null {
+  let date: Date | null = null;
+  const candidate = value as { toDate?: () => Date } | null | undefined;
+  if (candidate && typeof candidate.toDate === "function") {
+    try {
+      date = candidate.toDate();
+    } catch {
+      date = null;
+    }
+  } else if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === "string" && value.trim()) {
+    if (/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value.trim())) return value.trim();
+    date = new Date(value);
+  }
+  if (!date || Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(date);
+}
+
+/**
+ * Vero se un provvedimento è identificabile dall'utente: numero, data o ECLI. Un risultato con il solo
+ * organo ("CORTE DI CASSAZIONE") non si può citare né riconoscere, quindi non va né al modello né tra le fonti.
+ */
+export function isIdentifiableSentence(data: { numero_sentenza?: unknown; dataSentenza?: unknown; ecli?: unknown }): boolean {
+  const hasText = (value: unknown) => typeof value === "string" && value.trim().length > 0;
+  return hasText(data.numero_sentenza) || hasText(data.ecli) || formatSentenceDate(data.dataSentenza) !== null;
+}
+
 export function normalizePrecedenti(value: unknown): any[] {
   if (!Array.isArray(value)) {
     return [];

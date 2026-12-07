@@ -1,5 +1,6 @@
 import { z } from 'genkit';
-import { ai } from "../_config";
+import { ai, CFG } from "../_config";
+import { extractRequestFilters, type RequestFilters } from "../tools/_retrieval";
 import { buildConceptMap, sanitizeConceptMapForSynthesis, mergeConceptMaps } from "./_helper";
 import { validaFonti, extractResearchSources, extractKnownSourceIds } from "./_utils";
 import { DeepAnalysisConfigSchema, ResearchSource, ConceptMapSchema, ResearchOutputWithConceptMapSchema, InquadramentoSchema, MappaDialetticaSchema, ResearchMappingSchema, ReportSintesiSchema} from "./_schema";
@@ -356,6 +357,10 @@ async function collectResearchSources(params: {
     userId,
     docs,
     webLimit,
+    // Stessi criteri e soglie dell'agente: date, giurisdizione ed esclusioni del quesito; i provvedimenti
+    // sotto CFG.relevance.minScore sono scartati dallo strumento, i risultati web sotto minWebScore qui.
+    requestFilters: extractRequestFilters(directive ? `${prompt}\n${directive}` : prompt),
+    minWebScore: CFG?.relevance?.minWebScore,
     confidenceLevel,
     sourceWeb,
     sourceInternalDB,
@@ -481,6 +486,8 @@ function executeResearchTool(
     sourceInternalDB: boolean;
     sourceDoctrine: boolean;
     requiredTools: string[];
+    requestFilters?: RequestFilters;
+    minWebScore?: number;
   }
 ): Promise<unknown> {
   switch (search.name) {

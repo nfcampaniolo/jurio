@@ -91,7 +91,7 @@ function wordBag(text: string): string {
     .replace(/[^\p{L}\p{N}{}_ ]+/gu, " ")
     .split(/\s+/)
     .filter((word) => word && !FORM_ONLY_WORDS.has(word))
-    .sort()
+    .sort((left, right) => left.localeCompare(right))
     .join(" ");
 }
 
