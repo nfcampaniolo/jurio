@@ -133,6 +133,17 @@ export function dayKeyRome(d = new Date()): string {
 // USAGE TRAKING
 // ============================================================================
 
+/** Status HTTP con cui handleApiError risponde a un errore (usato anche dal tracciamento d'uso dell'add-in Word). */
+export function apiErrorStatus(err: unknown): number {
+  const msg = err instanceof Error ? err.message : "Internal error";
+  if (msg === "NOT_FOUND" || msg.includes("not found")) return 404;
+  if (msg === "FORBIDDEN" || msg.includes("Accesso alla") || msg.includes("negato")) return 403;
+  if (msg === "TOO_MANY_REQUESTS" || msg.includes("quota_exceeded") || msg === "rate_limited" || msg.includes("Limite")) return 429;
+  if (msg.includes("AI_TEMPORARILY_UNAVAILABLE")) return 503;
+  if (msg.includes("ToolLoop")) return 422;
+  return 500;
+}
+
 function handleApiError(res: Response, err: unknown): void {
   const msg = err instanceof Error ? err.message : "Internal error";
   logSafeError("API_REQUEST_FAILED", err);
@@ -146,33 +157,30 @@ function handleApiError(res: Response, err: unknown): void {
     return;
   }
 
-  if (msg === "NOT_FOUND" || msg.includes("not found")) {
-    res.status(404).json({ error: "Not Found", details: msg });
-    return;
+  switch (apiErrorStatus(err)) {
+    case 404:
+      res.status(404).json({ error: "Not Found", details: msg });
+      return;
+    case 403:
+      res.status(403).json({ error: "Forbidden", details: msg });
+      return;
+    case 429:
+      res.status(429).json({ error: "Too Many Requests", details: "Limite di utilizzo superato." });
+      return;
+    case 503:
+      res.set("Retry-After", "10");
+      res.status(503).json({
+        error: "AI temporarily unavailable",
+        details:
+          "Il servizio IA è temporaneamente sovraccarico. Analisi e fonti sono salvate; riprova a generare la sintesi tra poco.",
+      });
+      return;
+    case 422:
+      res.status(422).json({ error: "ToolLoop", details: msg });
+      return;
+    default:
+      res.status(500).json({ error: "Process failed", details: msg });
   }
-  if (msg === "FORBIDDEN" || msg.includes("Accesso alla") || msg.includes("negato")) {
-    res.status(403).json({ error: "Forbidden", details: msg });
-    return;
-  }
-  if (msg === "TOO_MANY_REQUESTS" || msg.includes("quota_exceeded") || msg === "rate_limited" || msg.includes("Limite")) {
-    res.status(429).json({ error: "Too Many Requests", details: "Limite di utilizzo superato." });
-    return;
-  }
-  if (msg.includes("AI_TEMPORARILY_UNAVAILABLE")) {
-    res.set("Retry-After", "10");
-    res.status(503).json({
-      error: "AI temporarily unavailable",
-      details:
-        "Il servizio IA è temporaneamente sovraccarico. Analisi e fonti sono salvate; riprova a generare la sintesi tra poco.",
-    });
-    return;
-  }
-  if (msg.includes("ToolLoop")) {
-    res.status(422).json({ error: "ToolLoop", details: msg });
-    return;
-  }
-
-  res.status(500).json({ error: "Process failed", details: msg });
 }
 
 export async function withSecureApiEndpoint(

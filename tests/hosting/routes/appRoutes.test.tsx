@@ -93,10 +93,6 @@ vi.mock("@/features/prompt/PromptBuilder", () => ({
   default: () => <div data-testid="page-prompt-builder">Prompt Builder</div>,
 }));
 
-vi.mock("@/features/guide/components/SupportoWord", () => ({
-  default: () => <div data-testid="page-supporto-word">Supporto Word</div>,
-}));
-
 vi.mock("@/features/profile/UserUsage", () => ({
   default: () => <div data-testid="page-user-usage">User Usage</div>,
 }));

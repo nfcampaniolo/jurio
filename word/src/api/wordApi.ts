@@ -3,16 +3,35 @@ import { fetchWithSecurity } from "../firebase/functions";
 import { WORD_AGENT_URL } from "../config/env";
 import { httpErrorMessage } from "../tools/sse";
 
+/**
+ * Piattaforma Office (PC, Mac, OfficeOnline, ...) per il tracciamento d'uso lato server (word_usage).
+ * Nessun dato dell'utente o del documento; assente se Office non è pronto.
+ */
+export function officePlatform(): string | undefined {
+  try {
+    const platform =
+      typeof Office === "undefined" ? undefined : Office.context?.diagnostics?.platform;
+    return typeof platform === "string" && platform ? platform : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function withClient(body: Record<string, unknown>): Record<string, unknown> {
+  const client = officePlatform();
+  return client ? { ...body, client } : body;
+}
+
 /** Chiamata JSON (azioni senza AI: usage, prompts, search). Lancia un Error leggibile in caso di errore. */
 export async function postWordAgent<T>(body: Record<string, unknown>): Promise<T> {
-  const response: Response = await fetchWithSecurity(WORD_AGENT_URL, body);
+  const response: Response = await fetchWithSecurity(WORD_AGENT_URL, withClient(body));
   if (!response.ok) throw new Error(await httpErrorMessage(response));
   return (await response.json()) as T;
 }
 
 /** Avvia un'azione AI: la risposta è uno stream SSE da leggere con readSseStream. */
 export function startWordAgentStream(body: Record<string, unknown>): Promise<Response> {
-  return fetchWithSecurity(WORD_AGENT_URL, body);
+  return fetchWithSecurity(WORD_AGENT_URL, withClient(body));
 }
 
 export type PianoWord = "essential" | "word" | "business" | "prova" | "admin" | "nessuno";

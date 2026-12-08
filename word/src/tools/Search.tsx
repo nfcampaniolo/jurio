@@ -1,7 +1,6 @@
 // Search.tsx
 /// <reference types="office-js" />
 import React, { useEffect, useRef, useState } from "react";
-import { fetchWithSecurity } from "../firebase/functions";
 import { Fonte } from "./types";
 import { isWordEnvironment } from "./utils";
 import { useMemoryState } from "./memoryState";
@@ -9,7 +8,6 @@ import { AiQuotaNote } from "../components/AiQuota";
 import { usePlan } from "../plan/PlanContext";
 import FonteCard from "./FonteCard";
 import { readSseStream } from "./sse";
-import { WORD_AGENT_URL } from "../config/env";
 import { Comment16Regular, TextQuote16Regular } from "@fluentui/react-icons";
 import { AutoTextarea, RESULT_MAX_ROWS, RESULT_MIN_ROWS } from "../components/AutoTextarea";
 import {
@@ -20,7 +18,7 @@ import {
   useSavedPrompts,
 } from "../components/SavedInstructions";
 import { InformationRequest, Risposte, risposteDelGiro } from "../components/InformationRequest";
-import { DocumentoUsato, InformazioneFornita, RichiestaInformazioni } from "../api/wordApi";
+import { DocumentoUsato, InformazioneFornita, RichiestaInformazioni, startWordAgentStream } from "../api/wordApi";
 import { DocumentPicker } from "../components/DocumentPicker";
 import { DocumentiUsati } from "../components/DocumentiUsati";
 
@@ -184,7 +182,7 @@ const Search: React.FC = () => {
       const { promptId: modello, testoLibero } = await risolviIstruzioni(istruzioniForm, writingPrompts.save);
       if (daSalvare) setStatusMessage("Analisi della richiesta...");
 
-      const response = await fetchWithSecurity(WORD_AGENT_URL, {
+      const response = await startWordAgentStream({
         action: "research",
         contesto: contesto,
         promptIndirizzamento: modello ? "" : testoLibero,

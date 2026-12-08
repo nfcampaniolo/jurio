@@ -30,6 +30,7 @@ import {
   leggiDocumentiUtente,
   verificaDocumenti,
 } from "./_documents";
+import { outcomeOfError, wordUsageRecorder } from "./_usage";
 
 const db = getDb();
 
@@ -318,8 +319,11 @@ function openSse(res: Response): void {
 async function streamFlowResponse<T, Output>(
   startFlow: () => { stream: AsyncIterable<T>; output: Promise<Output> },
   res: Response,
-  isClientDisconnected: () => boolean
+  isClientDisconnected: () => boolean,
+  /** Chiamata prima di chiudere lo stream, con l'esito (es. tracciamento d'uso). Non deve lanciare. */
+  beforeEnd: (failed: boolean) => Promise<void> = async () => {}
 ): Promise<void> {
+  let failed = false;
   try {
     const flowStream = startFlow();
     for await (const chunk of flowStream.stream) {
@@ -336,10 +340,12 @@ async function streamFlowResponse<T, Output>(
   } catch (err) {
     // Gli header SSE sono già inviati: l'errore va comunicato come evento, non come status HTTP.
     logSafeError("WORD_AGENT_STREAM_FAILED", err);
+    failed = true;
     if (!res.writableEnded && !isClientDisconnected()) {
       res.write(`data: ${JSON.stringify({ error: { message: STREAM_ERROR_MESSAGE } })}\n\n`);
     }
   } finally {
+    await beforeEnd(failed);
     if (!res.writableEnded) {
       res.write("data: [DONE]\n\n");
       res.end();
@@ -351,31 +357,32 @@ async function streamFlowResponse<T, Output>(
 // Azioni senza AI
 // ─────────────────────────────────────────────
 
-async function handleDataAction(action: DataAction, body: Record<string, unknown>, uid: string, res: Response) {
+interface DataReply {
+  status: number;
+  body: unknown;
+}
+
+async function handleDataAction(action: DataAction, body: Record<string, unknown>, uid: string): Promise<DataReply> {
   if (action === "usage") {
     const { planId } = await loadUser(uid);
     const limiteMensile = WORD_AI_MONTHLY_LIMITS[planId] ?? null;
     const usateMese = await readMonthlyFeatureCount(uid, WORD_AI_MONTHLY_FEATURE);
-    res.status(200).json({ piano: wordPlanTier(planId), ai: { limiteMensile, usateMese } });
-    return;
+    return { status: 200, body: { piano: wordPlanTier(planId), ai: { limiteMensile, usateMese } } };
   }
 
   if (action === "writing_prompts" || action === "playbooks") {
     const type = action === "playbooks" ? PLAYBOOK_PROMPT_TYPE : WRITING_PROMPT_TYPE;
-    res.status(200).json(await listWordPrompts(uid, type));
-    return;
+    return { status: 200, body: await listWordPrompts(uid, type) };
   }
 
   if (action === "save_writing_prompt" || action === "save_playbook") {
     const type = action === "save_playbook" ? PLAYBOOK_PROMPT_TYPE : WRITING_PROMPT_TYPE;
-    res.status(201).json(await saveWordPrompt(uid, type, body));
-    return;
+    return { status: 201, body: await saveWordPrompt(uid, type, body) };
   }
 
   if (action === "documents") {
     await loadUser(uid);
-    res.status(200).json({ documenti: await elencaDocumenti(uid), max: MAX_DOCUMENTI });
-    return;
+    return { status: 200, body: { documenti: await elencaDocumenti(uid), max: MAX_DOCUMENTI } };
   }
 
   if (action === "transcribe") {
@@ -388,8 +395,7 @@ async function handleDataAction(action: DataAction, body: Record<string, unknown
     if (!isSupportedWav(wav)) throw new BadRequest("Formato audio non supportato.");
     const { userSnap } = await loadUser(uid);
     await validateUserPlanAndLimits(uid, "word_dictation", userSnap);
-    res.status(200).json({ testo: await transcribeDictation(wav) });
-    return;
+    return { status: 200, body: { testo: await transcribeDictation(wav) } };
   }
 
   // search
@@ -401,7 +407,7 @@ async function handleDataAction(action: DataAction, body: Record<string, unknown
   const { userSnap } = await loadUser(uid);
   await validateUserPlanAndLimits(uid, "research", userSnap);
   const esito = await searchJurioDatabase({ mode: mode as SearchMode, query, userId: uid, limit: 10 });
-  res.status(200).json(esito);
+  return { status: 200, body: esito };
 }
 
 // ─────────────────────────────────────────────
@@ -558,9 +564,14 @@ export async function executeWordAgent(req: Request, res: Response): Promise<any
         return;
       }
 
+      // Tracciamento d'uso (word_usage): l'esito si registra sempre PRIMA di inviare la risposta.
+      const usage = wordUsageRecorder(uid, action, body.client);
+
       try {
         if (isDataAction(action)) {
-          await handleDataAction(action, body, uid, res);
+          const reply = await handleDataAction(action, body, uid);
+          await usage.record("ok");
+          res.status(reply.status).json(reply.body);
           return;
         }
 
@@ -580,6 +591,7 @@ export async function executeWordAgent(req: Request, res: Response): Promise<any
             return null;
           });
           if (richiesta) {
+            await usage.record("ok");
             openSse(res);
             res.write(`data: ${JSON.stringify({ result: { esito: "domande", ...richiesta } })}\n\n`);
             res.write("data: [DONE]\n\n");
@@ -595,6 +607,7 @@ export async function executeWordAgent(req: Request, res: Response): Promise<any
             await consumeMonthlyFeature(uid, WORD_AI_MONTHLY_FEATURE, limiteMensile);
           } catch (err) {
             if ((err as { code?: string })?.code !== "monthly_quota_exceeded") throw err;
+            await usage.record("rejected");
             res.status(429).json({ error: "monthly_ai_quota", details: MONTHLY_AI_QUOTA_MESSAGE });
             return;
           }
@@ -602,12 +615,17 @@ export async function executeWordAgent(req: Request, res: Response): Promise<any
 
         // 5. Stream SSE
         openSse(res);
-        await streamFlowResponse(prepared.start, res, () => clientDisconnected);
+        await streamFlowResponse(prepared.start, res, () => clientDisconnected, (failed) =>
+          usage.record(failed ? "error" : "ok")
+        );
       } catch (err) {
         if (err instanceof BadRequest) {
+          await usage.record("rejected");
           res.status(err.status).json({ error: "Bad Request", details: err.message });
           return;
         }
+        // Risposta inviata da withSecureApiEndpoint (handleApiError): stesso status, quindi stesso esito.
+        await usage.record(outcomeOfError(err, res.headersSent));
         throw err;
       }
     },

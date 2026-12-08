@@ -126,6 +126,15 @@ export const routes = [
   },
 
   {
+    path: '/caso-studio/add-in-word-revisione-contratto',
+    title: 'Revisione di un Contratto con l\'Add-in Word di Jurio | Jurio',
+    description:
+      'Caso d\'uso dell\'add-in Jurio per Microsoft Word: revisione con semaforo, commenti a margine, riscrittura delle clausole e citazioni giurisprudenziali in un contratto di locazione abitativa a canone concordato.',
+    changefreq: 'monthly',
+    priority: '0.7'
+  },
+
+  {
     path: '/caso-studio/configurazione-claude-mcp',
     title: 'Integrazione MCP su Claude.ai: Porta la Giurisprudenza sull\'AI | Jurio',
     description:

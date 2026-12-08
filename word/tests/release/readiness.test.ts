@@ -228,6 +228,14 @@ describe("Hosting", () => {
     expect(webpack).toMatch(/filename: "404\.html"/);
   });
 
+  it("jurio.it/supporto-word porta al sito dell'add-in, e il sito non rimanda a quella pagina (niente giro a vuoto)", () => {
+    const appHosting = (firebaseJson.hosting as { target: string; redirects?: { source: string; destination: string; type: number }[] }[])
+      .find((h) => h.target === "app");
+    expect(appHosting?.redirects).toContainEqual({ source: "/supporto-word", destination: urlProd, type: 301 });
+    expect(read("../public/index.html")).not.toContain('href="/supporto-word"');
+    expect(read("src/site/index.html")).not.toContain("supporto-word");
+  });
+
   it("i bundle di produzione hanno l'hash nel nome (cache lunga senza versioni vecchie)", () => {
     expect(read("webpack.config.js")).toMatch(/\[name\]\.\[contenthash/);
   });

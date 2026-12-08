@@ -29,6 +29,8 @@ const mocks = vi.hoisted(() => ({
   askStream: { stream: vi.fn() },
   caseLawStream: { stream: vi.fn() },
   corsWord: vi.fn(),
+  recordCall: vi.fn(),
+  apiErrorStatus: vi.fn(),
 }));
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
 vi.mock("@functions/_logging", () => ({ logSafeError: vi.fn() }));
@@ -38,6 +40,11 @@ vi.mock("@functions/_utils", () => ({
   corsHandlerWordAddin: mocks.corsWord,
   consumeMonthlyFeature: mocks.consumeMonthly,
   readMonthlyFeatureCount: mocks.readMonthly,
+  apiErrorStatus: mocks.apiErrorStatus,
+}));
+vi.mock("@functions/_serviceUsage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@functions/_serviceUsage")>()),
+  recordServiceCall: mocks.recordCall,
 }));
 vi.mock("@functions/genai/wordAgent/flow", () => ({
   valutaInformazioniMancanti: mocks.valuta,
@@ -146,6 +153,8 @@ describe("Word-agent endpoint", () => {
     mocks.readMonthly.mockResolvedValue(0);
     mocks.valuta.mockResolvedValue(null);
     mocks.verifica.mockImplementation(async (_uid: string, ids: string[]) => ids.map((id) => ({ id, nome: `${id}.pdf` })));
+    mocks.recordCall.mockResolvedValue(undefined);
+    mocks.apiErrorStatus.mockReturnValue(500);
   });
 
   it("usa il CORS dedicato all'add-in Word", async () => {
@@ -916,6 +925,76 @@ describe("Word-agent endpoint", () => {
       await executeWordAgent(req({ action: "search", ...payload }) as never, res as never);
       expect(res.status).toHaveBeenCalledWith(status);
       expect(mocks.search).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("tracciamento d'uso (word_usage, come mcp_usage)", () => {
+    const recorded = () => mocks.recordCall.mock.calls.map(([spec, call]) => ({ spec, call }));
+    const lastCall = () => recorded().at(-1)!.call as { uid: string; client: string; name: string; outcome: string; durationMs: number };
+
+    it("azione senza AI riuscita: una chiamata registrata, con piattaforma Office, prima della risposta", async () => {
+      const res = makeRes();
+      await executeWordAgent(req({ action: "usage", client: "Mac" }) as never, res as never);
+      expect(recorded()).toHaveLength(1);
+      expect(recorded()[0].spec).toEqual({ perUser: "word_usage", daily: "word_usage_daily", namesField: "actions", warning: "WORD_USAGE_RECORD_FAILED" });
+      expect(lastCall()).toMatchObject({ uid: "u1", client: "mac", name: "usage", outcome: "ok" });
+      expect(mocks.recordCall.mock.invocationCallOrder[0]).toBeLessThan(res.json.mock.invocationCallOrder[0]);
+    });
+
+    it("piattaforma fuori elenco o assente → unknown (nessuna chiave arbitraria)", async () => {
+      await executeWordAgent(req({ action: "usage", client: "../evil.key" }) as never, makeRes() as never);
+      await executeWordAgent(req({ action: "usage" }) as never, makeRes() as never);
+      expect(recorded().map((r) => (r.call as { client: string }).client)).toEqual(["unknown", "unknown"]);
+    });
+
+    it("stream AI completato: esito ok registrato prima della chiusura dello stream", async () => {
+      mocks.askStream.stream.mockReturnValue(okStream({ risposta: "r", fonti: [] }));
+      const res = makeRes();
+      await executeWordAgent(req({ action: "ask", domanda: "x", client: "OfficeOnline" }) as never, res as never);
+      expect(lastCall()).toMatchObject({ client: "officeonline", name: "ask", outcome: "ok" });
+      expect(mocks.recordCall.mock.invocationCallOrder[0]).toBeLessThan(res.end.mock.invocationCallOrder[0]);
+    });
+
+    it("errore del flow dopo l'apertura dello stream → esito error", async () => {
+      mocks.reviewStream.stream.mockReturnValue({
+        stream: (async function* () {
+          yield { message: { status: "reviewing" } };
+          throw new Error("flow failed");
+        })(),
+        output: new Promise(() => {}),
+      });
+      await executeWordAgent(req({ action: "review", chunks: ["text"] }) as never, makeRes() as never);
+      expect(recorded()).toHaveLength(1);
+      expect(lastCall()).toMatchObject({ name: "review", outcome: "error" });
+    });
+
+    it("tetto AI mensile raggiunto → esito rejected", async () => {
+      withPlan("personale");
+      mocks.consumeMonthly.mockRejectedValue(Object.assign(new Error("monthly_quota_exceeded"), { code: "monthly_quota_exceeded" }));
+      await executeWordAgent(req({ action: "review", chunks: ["t"] }) as never, makeRes() as never);
+      expect(lastCall()).toMatchObject({ name: "review", outcome: "rejected" });
+    });
+
+    it("input non valido (400) → esito rejected", async () => {
+      await executeWordAgent(req({ action: "search", mode: "nope", query: "x" }) as never, makeRes() as never);
+      expect(lastCall()).toMatchObject({ name: "search", outcome: "rejected" });
+    });
+
+    it("errore lanciato: 4xx di handleApiError → rejected, 5xx → error; l'errore resta rilanciato", async () => {
+      mocks.validate.mockRejectedValueOnce(new Error("TOO_MANY_REQUESTS"));
+      mocks.apiErrorStatus.mockReturnValueOnce(429);
+      await expect(executeWordAgent(req({ action: "ask", domanda: "x" }) as never, makeRes() as never)).rejects.toThrow("TOO_MANY_REQUESTS");
+      expect(lastCall().outcome).toBe("rejected");
+
+      mocks.consumeMonthly.mockRejectedValueOnce(new Error("firestore down"));
+      withPlan("personale");
+      await expect(executeWordAgent(req({ action: "ask", domanda: "x" }) as never, makeRes() as never)).rejects.toThrow("firestore down");
+      expect(lastCall().outcome).toBe("error");
+    });
+
+    it("azione non valida: nessuna registrazione (nessun nome d'azione da contare)", async () => {
+      await executeWordAgent(req({ action: "__proto__" }) as never, makeRes() as never);
+      expect(mocks.recordCall).not.toHaveBeenCalled();
     });
   });
 });

@@ -3,16 +3,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FascicoloSelector } from "./FascicoloSelector";
 import { DocumentInputArea } from "./DocumentInputArea";
-import { PastFascicolo, fetchWithSecurity } from "../firebase/functions";
+import { PastFascicolo } from "../firebase/functions";
 import { isWordEnvironment } from "./utils";
 import { readSseStream } from "./sse";
-import { WORD_AGENT_URL } from "../config/env";
 import { ArrowSwap16Regular, Comment16Regular } from "@fluentui/react-icons";
 import { AiQuotaNote } from "../components/AiQuota";
 import { AutoTextarea, RESULT_MAX_ROWS, RESULT_MIN_ROWS } from "../components/AutoTextarea";
 import { DocumentPicker } from "../components/DocumentPicker";
 import { DocumentiUsati } from "../components/DocumentiUsati";
-import { DocumentoUsato } from "../api/wordApi";
+import { DocumentoUsato, startWordAgentStream } from "../api/wordApi";
 import { usePlan } from "../plan/PlanContext";
 
 const Redrafting: React.FC = () => {
@@ -67,7 +66,7 @@ const Redrafting: React.FC = () => {
         ...(docs.length > 0 ? { docs } : {}),
       };
 
-      const response = await fetchWithSecurity(WORD_AGENT_URL, payload);
+      const response = await startWordAgentStream(payload);
 
       await readSseStream<{ risultato?: string; documentiUsati?: DocumentoUsato[]; avvisiDocumenti?: string[] }>(response, {
         onStatus: setStatusMessage,

@@ -10,6 +10,7 @@
       "highlighted": false,
       "durationDays": 30,
       "stripePriceId": "price_1Twjno2Z5ZVHjnRK9ltkSqYF",
+      "tagline": "La ricerca giurisprudenziale avanzata, anche nei tuoi client AI.",
       "features": [
         {
           "name": "Accesso Illimitato alla Giurisprudenza",
@@ -22,12 +23,12 @@
           "included": true
         },
         {
-          "name": "Add-in per Microsoft Word",
-          "description": "Usa ricerca e AI direttamente in Word mentre scrivi.",
-          "included": false
+          "name": "Add-in per Microsoft Word (base)",
+          "description": "Gli strumenti AI in Word, con 10 richieste al mese.",
+          "included": true
         },
         {
-          "name": "Integrazione con Vibe tramite MCP",
+          "name": "Integrazione con Client AI tramite MCP",
           "description": "Scambio dati bidirezionale e sicuro con i canvas.",
           "included": true
         },
@@ -54,19 +55,65 @@
       ]
     },
     {
+      "id": "word_m",
+      "name": "Legal Integration",
+      "price": 12,
+      "initial_price": 24,
+      "currency": "EUR",
+      "cta": "Registrati",
+      "highlighted": true,
+      "badge": "Consigliato",
+      "durationDays": 30,
+      "stripePriceId": "price_1Uir6I2Z5ZVHjnRKCmS9UfOl",
+      "tagline": "L'AI giuridica dentro Microsoft Word, mentre scrivi.",
+      "features": [
+        {
+          "name": "Tutte le funzioni Essential",
+          "description": "Giurisprudenza, ricerca intelligente e integrazione MCP.",
+          "included": true
+        },
+        {
+          "name": "Add-in per Microsoft Word completo",
+          "description": "Redazione con fonti, revisione con semaforo, riscrittura e chat con il documento, senza tetto mensile.",
+          "included": true
+        },
+        {
+          "name": "Analisi dei Tuoi Documenti",
+          "description": "Carica atti e pareri: l'AI li analizza e li usa come fonte in Word.",
+          "included": true
+        },
+        {
+          "name": "Dettatura in Word",
+          "description": "Detta il testo direttamente nel documento.",
+          "included": true
+        },
+        {
+          "name": "Archivio Privato dello Studio",
+          "description": "Organizza documenti in un archivio cloud riservato.",
+          "included": false
+        },
+        {
+          "name": "AI per Fascicoli e Redazione",
+          "description": "L'AI analizza i tuoi fascicoli e suggerisce contenuti.",
+          "included": false
+        }
+      ]
+    },
+    {
       "id": "business_m",
       "name": "Business",
       "price": 24.4,
       "initial_price": 48.8,
       "currency": "EUR",
       "cta": "Registrati",
-      "highlighted": true,
+      "highlighted": false,
       "durationDays": 30,
-      "stripePriceId": "price_1TwjpA2Z5ZVHjnRK5Z6wwsO6",
+      "stripePriceId": "price_1TwjpZ2Z5ZVHjnRKXwsPM2dX",
+      "tagline": "Tutto lo studio in un unico ambiente: archivio, fascicoli e agente legale.",
       "features": [
         {
-          "name": "Tutte le funzioni Essential",
-          "description": "Include tutto ciò che è presente nel piano base.",
+          "name": "Tutte le funzioni Legal Integration",
+          "description": "Include tutto ciò che è presente nel piano Legal Integration.",
           "included": true
         },
         {
@@ -108,6 +155,7 @@
       "highlighted": false,
       "durationDays": 365,
       "stripePriceId": "price_1Twjfb2Z5ZVHjnRKl8E0ulgh",
+      "tagline": "La ricerca giurisprudenziale avanzata, anche nei tuoi client AI.",
       "features": [
         {
           "name": "Accesso Illimitato alla Giurisprudenza",
@@ -120,12 +168,12 @@
           "included": true
         },
         {
-          "name": "Add-in per Microsoft Word",
-          "description": "Usa ricerca e AI direttamente in Word mentre scrivi.",
-          "included": false
+          "name": "Add-in per Microsoft Word (base)",
+          "description": "Gli strumenti AI in Word, con 10 richieste al mese.",
+          "included": true
         },
         {
-          "name": "Integrazione con Vibe tramite MCP",
+          "name": "Integrazione con Client AI tramite MCP",
           "description": "Scambio dati bidirezionale e sicuro con i canvas.",
           "included": true
         },
@@ -152,19 +200,65 @@
       ]
     },
     {
+      "id": "word",
+      "name": "Legal Integration",
+      "price": 120,
+      "initial_price": 240,
+      "currency": "EUR",
+      "cta": "Registrati",
+      "highlighted": true,
+      "badge": "Consigliato",
+      "durationDays": 365,
+      "stripePriceId": "price_1Uir4w2Z5ZVHjnRK272uRXEG",
+      "tagline": "L'AI giuridica dentro Microsoft Word, mentre scrivi.",
+      "features": [
+        {
+          "name": "Tutte le funzioni Essential",
+          "description": "Giurisprudenza, ricerca intelligente e integrazione MCP.",
+          "included": true
+        },
+        {
+          "name": "Add-in per Microsoft Word completo",
+          "description": "Redazione con fonti, revisione con semaforo, riscrittura e chat con il documento, senza tetto mensile.",
+          "included": true
+        },
+        {
+          "name": "Analisi dei Tuoi Documenti",
+          "description": "Carica atti e pareri: l'AI li analizza e li usa come fonte in Word.",
+          "included": true
+        },
+        {
+          "name": "Dettatura in Word",
+          "description": "Detta il testo direttamente nel documento.",
+          "included": true
+        },
+        {
+          "name": "Archivio Privato dello Studio",
+          "description": "Organizza documenti in un archivio cloud riservato.",
+          "included": false
+        },
+        {
+          "name": "AI per Fascicoli e Redazione",
+          "description": "L'AI analizza i tuoi fascicoli e suggerisce contenuti.",
+          "included": false
+        }
+      ]
+    },
+    {
       "id": "business",
       "name": "Business",
       "price": 244,
       "initial_price": 585.6,
       "currency": "EUR",
       "cta": "Registrati",
-      "highlighted": true,
+      "highlighted": false,
       "durationDays": 365,
       "stripePriceId": "price_1TwjpA2Z5ZVHjnRK5Z6wwsO6",
+      "tagline": "Tutto lo studio in un unico ambiente: archivio, fascicoli e agente legale.",
       "features": [
         {
-          "name": "Tutte le funzioni Essential",
-          "description": "Include tutto ciò che è presente nel piano base.",
+          "name": "Tutte le funzioni Legal Integration",
+          "description": "Include tutto ciò che è presente nel piano Legal Integration.",
           "included": true
         },
         {

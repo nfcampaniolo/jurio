@@ -6,6 +6,7 @@
  *  production  → sito Hosting "jurio-word" del progetto jurio-it, dominio word.jurio.it
  *
  * webAppUrl è la web app dello stesso progetto Firebase: l'accesso al pannello avviene lì (/word-login).
+ * firebaseProject: progetto in cui l'ambiente viene pubblicato (controllato prima del deploy da scripts/check-dist-target.js).
  * appCheckDebugToken: il dev server locale serve il token debug di App Check (mai nei file compilati).
  * Ogni ambiente ha un manifest con Id e nome propri, così più versioni possono convivere in Word.
  * L'Id di produzione NON va mai cambiato: identifica l'add-in presso Microsoft 365 e AppSource.
@@ -18,6 +19,7 @@ const TARGETS = {
     manifestId: "4af9267c-9f67-4718-959c-c067da039f14",
     displayName: "Jurio (locale)",
     webAppUrl: "https://jurio-it-dev.web.app",
+    firebaseProject: null, // solo dev server locale: mai pubblicato
     appCheckDebugToken: true,
   },
   staging: {
@@ -26,6 +28,7 @@ const TARGETS = {
     manifestId: "4944363c-f307-4c56-b0fa-a709bb4d45eb",
     displayName: "Jurio (dev)",
     webAppUrl: "https://jurio-it-dev.web.app",
+    firebaseProject: "jurio-it-dev",
     appCheckDebugToken: false,
   },
   production: {
@@ -34,6 +37,7 @@ const TARGETS = {
     manifestId: "313c349a-4e6d-4c23-bfa5-0c4fd0649d79",
     displayName: "Jurio",
     webAppUrl: "https://jurio.it",
+    firebaseProject: "jurio-it",
     appCheckDebugToken: false,
   },
 };

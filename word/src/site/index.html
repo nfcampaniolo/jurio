@@ -233,7 +233,33 @@
       h2 { font-size: 21px; }
       section { padding-bottom: 36px; margin-bottom: 36px; }
     }
+    /* Figure della guida (file in word/assets/, serviti da /assets/) */
+    .shot { margin: 24px 0 0; }
+    .shot img {
+      display: block; width: 100%; height: auto; aspect-ratio: 2940 / 1912; object-fit: cover; object-position: right center;
+      border: 1px solid var(--border); border-radius: 10px; background: var(--surface);
+    }
+    .shot a { display: block; cursor: zoom-in; }
+    .shot figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; font-style: italic; }
+    .shot-placeholder {
+      display: flex; align-items: center; justify-content: center; aspect-ratio: 2940 / 1912; padding: 16px;
+      border: 2px dashed var(--border); border-radius: 10px; color: var(--muted); font-size: 14px; text-align: center;
+    }
   </style>
+  <script>
+    // Immagine non ancora caricata: riquadro col nome del file in locale e in dev, figura nascosta in produzione.
+    function jurioFotoMancante(img) {
+      var fig = img.closest("figure");
+      if (/^(localhost|127\.0\.0\.1)$|-dev\./.test(location.hostname)) {
+        var box = document.createElement("div");
+        box.className = "shot-placeholder";
+        box.textContent = "Immagine da caricare: word" + img.getAttribute("src");
+        img.replaceWith(box);
+      } else if (fig) {
+        fig.remove();
+      }
+    }
+  </script>
 </head>
 <body>
   <header class="topbar">
@@ -242,7 +268,7 @@
         <img src="/android-chrome-192x192.png" alt="" />
         Jurio __ENV_BADGE__
       </div>
-      <a href="https://jurio.it/supporto-word">Supporto</a>
+      <a href="#problemi">Supporto</a>
     </div>
   </header>
 
@@ -322,6 +348,10 @@
                 <li>Seleziona <span class="ui">Sfoglia</span>, scegli il manifest scaricato e conferma con <span class="ui">Carica</span>.</li>
               </ol>
               <p class="note">Se l'opzione di caricamento non è disponibile, l'organizzazione l'ha disattivata: rivolgiti all'amministratore e segui la procedura per lo studio.</p>
+              <figure class="shot">
+                <img src="/assets/guida-installazione.webp" alt="Finestra di Word sul web per caricare il componente aggiuntivo dal manifest" loading="lazy" onerror="jurioFotoMancante(this)">
+                <figcaption>Word sul web: Carica il mio componente aggiuntivo, con il manifest selezionato.</figcaption>
+              </figure>
             </div>
           </details>
 
@@ -382,6 +412,14 @@
           <li>La schermata iniziale distingue gli strumenti di ricerca, inclusi nel piano, da quelli con intelligenza artificiale, con il numero di richieste disponibili nel mese.</li>
           <li>Per la dettatura vocale, autorizza il microfono al primo utilizzo.</li>
         </ol>
+        <figure class="shot">
+          <a href="/assets/guida-autorizza.webp" target="_blank" rel="noopener"><img src="/assets/guida-autorizza.webp" alt="Scheda Home di Word con il pulsante Apri Jurio e il menu Componenti aggiuntivi con Jurio" width="2750" height="1447" loading="lazy" onerror="jurioFotoMancante(this)"></a>
+          <figcaption>Il pulsante Apri Jurio nella scheda Home; Jurio compare anche in Componenti aggiuntivi.</figcaption>
+        </figure>
+        <figure class="shot">
+          <a href="/assets/guida-pannello.webp" target="_blank" rel="noopener"><img src="/assets/guida-pannello.webp" alt="Pannello Jurio aperto accanto al documento, con lo strumento Chiedi al documento" width="2940" height="1912" loading="lazy" onerror="jurioFotoMancante(this)"></a>
+          <figcaption>Il pannello aperto accanto al documento, qui con lo strumento Chiedi al documento.</figcaption>
+        </figure>
         <p class="note">Jurio non modifica il documento senza la tua conferma: ogni inserimento, commento o sostituzione richiede un'azione esplicita.</p>
       </section>
 
@@ -422,7 +460,7 @@
   <footer>
     <div class="footer-inner">
       <span>© Jurio · Componente aggiuntivo per Microsoft Word</span>
-      <span><a href="https://jurio.it/supporto-word">Supporto</a> · <a href="https://jurio.it/contatti">Contatti</a></span>
+      <span><a href="#problemi">Supporto</a> · <a href="https://jurio.it/contatti">Contatti</a></span>
     </div>
   </footer>
   <script>

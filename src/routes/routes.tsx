@@ -79,7 +79,6 @@ const FascicoloSetupPage = lazy(
 );
 
 const PromptBuilder = lazy(() => import("@/features/prompt/PromptBuilder"));
-const SupportoWord = lazy(() => import("@/features/guide/components/SupportoWord"));
 const WordLogin = lazy(() => import("@/features/word/WordLogin"));
 const UserUsage = lazy(() => import("@/features/profile/UserUsage"));
 
@@ -115,11 +114,6 @@ export const appRoutes: RouteObject[] = [
   {
     path: "/sessione-attiva",
     element: <Session />,
-  },
-
-  {
-    path: "/supporto-word",
-    element: <SupportoWord />,
   },
 
   {

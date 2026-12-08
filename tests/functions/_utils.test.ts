@@ -77,6 +77,7 @@ import {
   requireUidFromAuthHeader,
   validateUserPlanAndLimits,
   withSecureApiEndpoint,
+  apiErrorStatus,
 } from "@functions/_utils";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -400,6 +401,8 @@ describe("functions/src/_utils", () => {
       if (status === 503) {
         expect(res.set).toHaveBeenCalledWith("Retry-After", "10");
       }
+      // Stessa mappa usata dal tracciamento d'uso dell'add-in Word.
+      expect(apiErrorStatus(new Error(message))).toBe(status);
     });
 
     it("returns a generic internal error for non-Error throws", async () => {

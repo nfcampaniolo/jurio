@@ -21,6 +21,9 @@ vi.mock("@/features/guide/components/ApprofondimentoGiurisprudenziale", () => ({
 vi.mock("@/features/guide/components/AnalisiDocumenti", () => ({
   default: () => <div data-testid="guida-analisi-documenti">Analisi Documenti</div>,
 }));
+vi.mock("@/features/guide/components/AddInWord", () => ({
+  default: () => <div data-testid="guida-add-in-word">Add-in Word</div>,
+}));
 vi.mock("@/features/guide/components/Accesso", () => ({
   default: () => <div data-testid="guida-accesso">Accesso</div>,
 }));
@@ -72,6 +75,7 @@ vi.mock("@/features/guide/components/ConfigurazioneOpenAI", () => ({
 
 /* ---------- subject under test ---------- */
 import { guideContent } from "@/features/guide/hooks/guideContent";
+import { guideNavigation } from "@/features/guide/hooks/guideConfig";
 
 describe("Guide Content Registry Suite", () => {
   beforeEach(() => {
@@ -85,6 +89,7 @@ describe("Guide Content Registry Suite", () => {
     ["consulente-legale", "guida-consulente-legale"],
     ["analisi", "guida-approfondimento"],
     ["analisi-documenti", "guida-analisi-documenti"],
+    ["add-in-word", "guida-add-in-word"],
     ["accesso", "guida-accesso"],
     ["prova-gratuita", "guida-prova-gratuita"],
     ["gestione-piano", "guida-gestione-piano"],
@@ -103,8 +108,8 @@ describe("Guide Content Registry Suite", () => {
   ];
 
   describe("Integrità del Registro delle Rotte", () => {
-    test("contiene esattamente le 20 sezioni censite", () => {
-      expect(Object.keys(guideContent)).toHaveLength(21);
+    test("contiene esattamente le 22 sezioni censite", () => {
+      expect(Object.keys(guideContent)).toHaveLength(22);
     });
 
     test("tutti gli slug rispettano il pattern kebab-case minuscolo", () => {
@@ -117,6 +122,17 @@ describe("Guide Content Registry Suite", () => {
     test("ogni entry è un elemento React valido", () => {
       Object.entries(guideContent).forEach(([, element]) => {
         expect(React.isValidElement(element)).toBe(true);
+      });
+    });
+
+    test("ogni voce del menu della guida ha una pagina (nessun link a 'Pagina non trovata')", () => {
+      const slugs = guideNavigation
+        .flatMap((section) => [section.href, ...section.items.map((item) => item.href)])
+        .filter((href): href is string => Boolean(href))
+        .map((href) => (href === "/guida" ? "introduzione" : href.replace("/guida/", "")));
+
+      slugs.forEach((slug) => {
+        expect(guideContent[slug], `manca il contenuto per /guida/${slug}`).toBeDefined();
       });
     });
 

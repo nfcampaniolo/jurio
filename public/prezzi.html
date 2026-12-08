@@ -1053,7 +1053,8 @@
        LOGICA DINAMICA E RECUPERO DATI
        ===================================================== -->
   <script>
-    const DATA_URL = "https://storage.googleapis.com/jurio-it.firebasestorage.app/plansConfig.json";
+    // Servito da Firebase Hosting insieme al sito (public/plansConfig.json): il file su Storage non è leggibile senza App Check.
+    const DATA_URL = "/plansConfig.json";
     
     // Oggetto di Fallback Completo
     const fallbackPlansConfig = {
@@ -1314,7 +1315,7 @@
           if (remoteData.team) {
             activeData.team = remoteData.team;
           }
-          console.info("Jurio: Piani caricati da Storage.");
+          console.info("Jurio: Piani caricati da plansConfig.json.");
         }
       } catch (error) {
         console.warn("Jurio: Utilizzo dei piani di fallback.", error);

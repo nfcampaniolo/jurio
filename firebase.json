@@ -17,6 +17,13 @@
       ],
       "cleanUrls": true,
       "trailingSlash": false,
+      "redirects": [
+        {
+          "source": "/supporto-word",
+          "destination": "https://word.jurio.it",
+          "type": 301
+        }
+      ],
       "rewrites": [
         {
           "source": "/.well-known/**",
@@ -47,6 +54,7 @@
     },
     {
       "target": "word",
+      "predeploy": ["node word/scripts/check-dist-target.js"],
       "public": "word/dist",
       "ignore": [
         "**/.*",

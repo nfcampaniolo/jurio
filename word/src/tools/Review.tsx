@@ -1,12 +1,12 @@
 // Review.tsx
 /// <reference types="office-js" />
 import React, { useState, useEffect, useRef } from "react";
-import { fetchWithSecurity } from "../firebase/functions";
+import { startWordAgentStream } from "../api/wordApi";
 import { TesiReview } from "./types";
 import { isWordEnvironment, formattaTitoloFonte, spezzaTesto } from "./utils";
 import { DocumentInputArea } from "./DocumentInputArea";
 import { readSseStream } from "./sse";
-import { WORD_AGENT_URL, giurisprudenzaUrl } from "../config/env";
+import { giurisprudenzaUrl } from "../config/env";
 import { ArrowUpRight12Regular, Comment16Regular } from "@fluentui/react-icons";
 import { useMemoryState } from "./memoryState";
 import {
@@ -197,7 +197,7 @@ const Review: React.FC = () => {
         ...(promptId ? { promptId } : {}),
       };
 
-      const response = await fetchWithSecurity(WORD_AGENT_URL, payload);
+      const response = await startWordAgentStream(payload);
 
       await readSseStream<{ tesi?: TesiReview[] }>(response, {
         onStatus: (statusText) => {

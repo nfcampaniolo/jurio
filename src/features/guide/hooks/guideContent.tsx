@@ -4,6 +4,7 @@ import InterfacceNavigazione from '@/features/guide/components/InterfacceNavigaz
 import RicercaSemantica from '@/features/guide/components/RicercaSemantica';
 import ConsulenteLegale from '@/features/guide/components/ConsulenteLegale';
 import AnalisiDocumenti from '@/features/guide/components/AnalisiDocumenti';
+import AddInWord from '@/features/guide/components/AddInWord';
 import Accesso from '@/features/guide/components/Accesso';
 import ApprofondimentoGiurisprudenziale from '@/features/guide/components/ApprofondimentoGiurisprudenziale';
 import ProvaGratuita from '@/features/guide/components/ProvaGratuita';
@@ -28,6 +29,7 @@ export const guideContent: Record<string, React.ReactNode> = {
   "consulente-legale": <ConsulenteLegale />,
   "analisi": <ApprofondimentoGiurisprudenziale />,
   "analisi-documenti": <AnalisiDocumenti />,
+  "add-in-word": <AddInWord />,
   "accesso": <Accesso />,
   "prova-gratuita": <ProvaGratuita />,
   "gestione-piano": <GestionePiano />,
