@@ -99,6 +99,15 @@ export const routes = [
   },
 
   {
+    path: '/caso-studio/ricerca-giurisprudenziale-licenziamento-disciplinare-proporzionalita',
+    title: 'Licenziamento Disciplinare: Ricerca Giurisprudenziale con AI | Jurio',
+    description:
+      'Scopri come cercare sentenze sulla proporzionalità del licenziamento disciplinare con Jurio attraverso la descrizione della fattispecie e la ricerca semantica.',
+    changefreq: 'monthly',
+    priority: '0.7'
+  },
+
+  {
     path: '/caso-studio/consulente-legale-ai',
     title: 'Consulente Legale AI | Jurio',
     description:
@@ -207,7 +216,7 @@ export const routes = [
   },
   
   {
-    path: '/blog/fideiussioni-bancarie-schema-abi-sezioni-unite-24825-2026.html',
+    path: '/blog/fideiussioni-bancarie-schema-abi-sezioni-unite-24825-2026',
     title: 'Fideiussione Specifica e Clausole ABI: Cassazione SS.UU. 24825/2026 | Jurio',
     description:
       'Analisi di Cassazione SS.UU. n. 24825/2026: onere della prova sulle garanzie a valle dello schema ABI e interruzione dei termini di decadenza ex art. 1957 c.c.',
@@ -216,7 +225,7 @@ export const routes = [
   },
 
   {
-    path: '/blog/art-103-cpp-avvocato-indagato-sezioni-unite.html',
+    path: '/blog/art-103-cpp-avvocato-indagato-sezioni-unite',
     title: 'Art. 103 c.p.p. e Avvocato Indagato: Rimessione alle Sezioni Unite | Jurio',
     description:
       'La Sesta sezione penale rimette alle Sezioni Unite il contrasto giurisprudenziale sull’estensione delle garanzie difensive e dei limiti di perquisizione quando il legale è indagato.',
@@ -225,7 +234,7 @@ export const routes = [
   },
 
   {
-    path: '/blog/curatore-speciale-minori-stranieri-tutore-consolare-sezioni-unite-24044-2026.html',
+    path: '/blog/curatore-speciale-minori-stranieri-tutore-consolare-sezioni-unite-24044-2026',
     title: 'Curatore Speciale e Minori Stranieri: Cassazione SS.UU. 24044/2026 | Jurio',
     description:
       'Analisi di Cassazione SS.UU. n. 24044/2026: presupposti di nomina del curatore speciale e raccordo con le funzioni del tutore consolare nei procedimenti minorili.',
@@ -234,7 +243,7 @@ export const routes = [
   },
 
   {
-    path: '/blog/cittadinanza-minore-bipolide-sezioni-unite-24045-2026.html',
+    path: '/blog/cittadinanza-minore-bipolide-sezioni-unite-24045-2026',
     title: 'Cittadinanza e Minore Bipolide: Cassazione SS.UU. 24045/2026 | Jurio',
     description:
       'Analisi di Cassazione SS.UU. n. 24045/2026: il figlio minore con doppia cittadinanza fin dalla nascita non perde lo status italiano per effetto della naturalizzazione del genitore.',
@@ -243,7 +252,7 @@ export const routes = [
   },
 
   {
-    path: '/blog/incapacita-naturale-licenziamento-240-giorni.html',
+    path: '/blog/incapacita-naturale-licenziamento-240-giorni',
     title: 'Incapacità Naturale e Licenziamento: Cassazione SS.UU. 23486/2026 | Jurio',
     description:
       'Impugnazione del licenziamento e lavoratore incapace: l\'analisi della sentenza delle Sezioni Unite n. 23486/2026 nel dialogo tra Cassazione e Corte Costituzionale.',
@@ -252,7 +261,7 @@ export const routes = [
   },
 
   {
-    path: '/blog/riduzione-orario-scolastico-disabili-discriminazione-cassazione-23363-2026.html',
+    path: '/blog/riduzione-orario-scolastico-disabili-discriminazione-cassazione-23363-2026',
     title: 'Riduzione Orario Scolastico Disabili: Cassazione SS.UU. 23363/2026 | Jurio',
     description:
       'Analisi di Cassazione SS.UU. n. 23363/2026: discriminazione, diritto incomprimibile all\'istruzione per gli alunni con disabilità e ruolo vincolante del PEI.',
@@ -270,7 +279,7 @@ export const routes = [
 },
  
 {
-  path: '/blog/accesso_difensivo_nominativo_agente_accertatore_tar_lazio_14477.html',
+  path: '/blog/accesso-difensivo-nominativo-agente-accertatore',
   title: 'Accesso Difensivo e Nominativo dell\'Agente Accertatore: TAR Lazio n. 14477 | Jurio',
   description:
     'Analisi della decisione del TAR Lazio n. 14477: il diritto di difesa prevale sulla riservatezza e le generalità dell\'agente di Polizia Locale non sono coperte da anonimato.',
@@ -278,7 +287,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/intercettazioni-captatore-informatico-cassazione-29131-2026.html',
+  path: '/blog/intercettazioni-captatore-informatico-cassazione-29131-2026',
   title: 'Intercettazioni con Captatore Informatico: Cassazione 29131/2026 | Jurio',
   description:
     'Analisi di Cassazione n. 29131/2026: trojan, omissis nei decreti, sospensione delle operazioni e attivazione a singhiozzo, con i limiti di utilizzabilità delle intercettazioni.',
@@ -286,7 +295,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/appalti_terzo_classificato_inversione_procedimentale_tar_catania.html',
+  path: '/blog/appalti-terzo-classificato-inversione-procedimentale-tar-catania',
   title: 'Terzo Classificato e Inversione Procedimentale: TAR Catania 2398/2026 | Jurio',
   description:
     'Analisi di TAR Catania n. 2398/2026: nelle gare con inversione procedimentale, il terzo classificato può limitarsi a censurare il primo? L\'onere di impugnazione.',
@@ -294,7 +303,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/omessa_comunicazione_variazioni_patrimoniali_dissociazione_mafiosa.html',
+  path: '/blog/omessa-comunicazione-variazioni-patrimoniali-dissociazione-mafiosa',
   title: 'Variazioni Patrimoniali e Dissociazione Mafiosa: Cassazione | Jurio',
   description:
     'Il condannato per mafia che si dissocia deve ancora comunicare i propri acquisti alla Guardia di Finanza? La Cassazione fissa i confini tra benefici di pena e obblighi di trasparenza.',
@@ -302,7 +311,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/scomputo-oneri-urbanizzazione-cessione-aree-consiglio-stato.html',
+  path: '/blog/scomputo-oneri-urbanizzazione-cessione-aree-consiglio-stato',
   title: 'Scomputo Oneri di Urbanizzazione e Cessione di Aree: Consiglio di Stato | Jurio',
   description:
     'Il Consiglio di Stato riforma la lettura del T.A.R. e ammette lo scomputo degli oneri convenzionali a fronte della cessione gratuita di aree.',
@@ -310,7 +319,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/lieve-entita-stupefacenti-decreto-sicurezza-2026.html',
+  path: '/blog/lieve-entita-stupefacenti-decreto-sicurezza-2026',
   title: 'Spaccio di Lieve Entità e Decreto Sicurezza 2026: Occasionalità e Abitualità | Jurio',
   description:
     'Come cambia il fatto di lieve entità (art. 73 co. 5 d.P.R. 309/1990) con la nuova clausola di esclusione per condotte continuative e abituali: la prima lettura della Cassazione.',
@@ -318,7 +327,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/pas-fotovoltaico-opere-connesse-tar-campania.html',
+  path: '/blog/pas-fotovoltaico-opere-connesse-tar-campania',
   title: 'PAS Fotovoltaico e Opere Connesse: TAR Campania 4767/2026 | Jurio',
   description:
     'Analisi di TAR Campania n. 4767/2026: la PAS per impianti fotovoltaici consente l\'esproprio per le opere connesse? Lettura dell\'art. 8 d.lgs. 190/2024.',
@@ -326,7 +335,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/restituzione-termine-persona-offesa-art-175-cpp.html',
+  path: '/blog/restituzione-termine-persona-offesa-art-175-cpp',
   title: 'Restituzione nel Termine della Persona Offesa: Art. 175 c.p.p. | Jurio',
   description:
     'Restituzione nel termine per la costituzione di parte civile: l\'evoluzione giurisprudenziale dall\'estraneità formale al ruolo di parte in senso tecnico della persona offesa.',
@@ -334,7 +343,7 @@ export const routes = [
   priority: '0.7'
 },
 {
-  path: '/blog/bonifiche-ambientali-responsabilita-inquinamento-storico.html',
+  path: '/blog/bonifiche-ambientali-responsabilita-inquinamento-storico',
   title: 'Bonifiche e Inquinamento Storico: Consiglio di Stato 5712/2026 | Jurio',
   description:
     'Analisi di Consiglio di Stato n. 5712/2026 sull\'ex cokeria di Avenza: il principio «chi inquina paga» e la responsabilità per l\'inquinamento storico.',

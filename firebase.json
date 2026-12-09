@@ -22,6 +22,26 @@
           "source": "/supporto-word",
           "destination": "https://word.jurio.it",
           "type": 301
+        },
+        {
+          "source": "/blog/accesso_difensivo_nominativo_agente_accertatore_tar_lazio_14477?(.html)",
+          "destination": "/blog/accesso-difensivo-nominativo-agente-accertatore",
+          "type": 301
+        },
+        {
+          "source": "/blog/appalti_terzo_classificato_inversione_procedimentale_tar_catania?(.html)",
+          "destination": "/blog/appalti-terzo-classificato-inversione-procedimentale-tar-catania",
+          "type": 301
+        },
+        {
+          "source": "/blog/omessa_comunicazione_variazioni_patrimoniali_dissociazione_mafiosa?(.html)",
+          "destination": "/blog/omessa-comunicazione-variazioni-patrimoniali-dissociazione-mafiosa",
+          "type": 301
+        },
+        {
+          "source": "/casi-di-studio",
+          "destination": "/casi-studio",
+          "type": 301
         }
       ],
       "rewrites": [

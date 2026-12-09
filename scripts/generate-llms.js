@@ -17,7 +17,7 @@ const pricingRoutes = uniqueRoutes.filter(
 
 const caseStudyRoutes = uniqueRoutes.filter(
   route =>
-    route.path === '/casi-di-studio' ||
+    route.path === '/casi-studio' ||
     route.path.startsWith('/caso-studio/')
 );
 

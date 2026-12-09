@@ -145,9 +145,21 @@ body .reveal.is-visible {
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
 }
 
-@media (max-width: 720px) {
-    .ist-topbar-courts {
+/* Schermi medi: resta solo l'elenco delle corti, a destra.
+   Schermi piccoli: la barra non ha più contenuto e scompare. */
+@media (max-width: 1100px) {
+    .ist-topbar .ist-topbar-claim {
         display: none !important;
+    }
+
+    .ist-topbar .container {
+        justify-content: flex-end;
+    }
+}
+
+@media (max-width: 720px) {
+    .ist-topbar {
+        display: none;
     }
 }
 
