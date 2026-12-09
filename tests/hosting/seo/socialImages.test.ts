@@ -24,6 +24,8 @@ const pagine = [
   "casi-studio.html",
 ];
 
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function leggi(pagina: string): string {
   return fs.readFileSync(path.join(PUBLIC, pagina), "utf8");
 }
@@ -32,7 +34,7 @@ function leggi(pagina: string): string {
 function meta(html: string, chiave: string): string[] {
   const tag = html.match(/<meta\b[^>]*>/g) ?? [];
   return tag
-    .filter((t) => new RegExp(`\\b(?:property|name)="${chiave.replace(/[:.]/g, "\\$&")}"`).test(t))
+    .filter((t) => new RegExp(`\\b(?:property|name)="${escapeRegExp(chiave)}"`).test(t))
     .map((t) => (t.match(/\bcontent="([^"]*)"/) ?? [])[1] ?? "");
 }
 

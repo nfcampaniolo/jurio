@@ -32,7 +32,7 @@ export async function readDocumentText(): Promise<string> {
 }
 
 /** Caratteri dopo i quali la citazione si attacca senza spazio (inizio paragrafo, spazi, aperture). */
-const NO_SPACE_AFTER = /(^|[\s(\[{«"“'‘/-])$/;
+const NO_SPACE_AFTER = /(^|[\s([{«"“'‘/-])$/;
 
 /**
  * Inserisce la citazione subito dopo la selezione (non la sostituisce), con link alla scheda Jurio.

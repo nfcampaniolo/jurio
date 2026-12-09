@@ -10,6 +10,8 @@ import path from "node:path";
 const ROOT = process.cwd();
 const PUBLIC = path.join(ROOT, "public");
 
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 const pagine = [
   ...["blog", "tecnologia", "caso-studio"].flatMap((dir) =>
     fs
@@ -26,7 +28,7 @@ const pagine = [
 const rotteApp = [...fs.readFileSync(path.join(ROOT, "src/routes/routes.tsx"), "utf8").matchAll(/path:\s*"([^"]+)"/g)]
   .map((m) => m[1])
   .filter((p) => p !== "*")
-  .map((p) => new RegExp("^" + p.replace(/\/:\w+\?/g, "(/[^/]+)?").replace(/:\w+/g, "[^/]+") + "$"));
+  .map((p) => new RegExp("^" + escapeRegExp(p).replace(/\/:\w+\\\?/g, "(/[^/]+)?").replace(/:\w+/g, "[^/]+") + "$"));
 
 const guida = new Set(
   [...fs.readFileSync(path.join(ROOT, "src/features/guide/hooks/guideConfig.ts"), "utf8").matchAll(/href:\s*"([^"]+)"/g)].map(
@@ -41,7 +43,8 @@ const redirect = (
   }[]
 )
   .find((h) => h.target === "app")!
-  .redirects!.map((r) => new RegExp("^" + r.source.replace(/[.]/g, "\\.").replace(/\?\(\\\.html\)/, "(\\.html)?") + "$"));
+  // Glob di Firebase: tutto letterale tranne l'estensione opzionale "?(.html)".
+  .redirects!.map((r) => new RegExp("^" + escapeRegExp(r.source).replace("\\?\\(\\.html\\)", "(\\.html)?") + "$"));
 
 /** File servito per un percorso, con cleanUrls; null se è una rotta dell'app; undefined se non esiste. */
 function risolvi(p: string): string | null | undefined {
@@ -60,28 +63,26 @@ function ids(file: string): Set<string> {
   return idCache.get(file)!;
 }
 
-/** HTML senza script eseguibili (restano i JSON-LD). */
-function corpo(pagina: string): string {
-  return fs
-    .readFileSync(path.join(PUBLIC, pagina), "utf8")
-    .replace(/<script\b(?![^>]*ld\+json)[^>]*>[\s\S]*?<\/script>/g, "");
+/** Pagina analizzata come DOM: il contenuto degli script resta testo e non produce elementi. */
+function documento(pagina: string): Document {
+  return new DOMParser().parseFromString(fs.readFileSync(path.join(PUBLIC, pagina), "utf8"), "text/html");
 }
 
 describe.each(pagine)("%s", (pagina) => {
-  const html = corpo(pagina);
+  const doc = documento(pagina);
   const file = path.join(PUBLIC, pagina);
 
   it("ogni immagine ha un testo alternativo e, se locale, il file esiste", () => {
-    for (const tag of html.match(/<img\b[^>]*>/g) ?? []) {
-      expect(tag, "alt mancante").toMatch(/\balt="[^"]*\S[^"]*"/);
-      const src = tag.match(/\bsrc="([^"]+)"/)?.[1] ?? "";
+    for (const img of doc.querySelectorAll("img")) {
+      expect(img.getAttribute("alt")?.trim(), `alt mancante: ${img.outerHTML}`).toBeTruthy();
+      const src = img.getAttribute("src") ?? "";
       const locale = src.match(/^(?:https:\/\/jurio\.it)?(\/[^?#]*)/)?.[1];
       if (locale) expect(fs.existsSync(path.join(PUBLIC, locale)), src).toBe(true);
     }
   });
 
   it("ogni link interno porta a una pagina esistente, con l'ancora presente", () => {
-    for (const [, href] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
+    for (const href of [...doc.querySelectorAll("a[href]")].map((a) => a.getAttribute("href")!)) {
       if (/^(mailto:|tel:|javascript:)/.test(href)) continue;
       if (href.startsWith("#")) {
         if (href.length > 1) expect(ids(file).has(href.slice(1)), `${href} senza id`).toBe(true);
