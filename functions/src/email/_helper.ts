@@ -7,6 +7,15 @@ import { htmlToText } from "./_layout";
 
 const db = getDb();
 
+/**
+ * Conservazione dei documenti `mail` (contengono destinatari e testo delle email).
+ * Firestore li cancella da solo tramite la policy TTL sul campo `expireAt` della collection `mail`.
+ */
+export const MAIL_RETENTION_DAYS = 90;
+
+/** Le risposte alle email del ciclo di vita arrivano al team (aiutano anche la reputazione del dominio). */
+export const LIFECYCLE_REPLY_TO = "contatti@jurio.it";
+
 export async function getAuthEmailAndName(
   uid: string,
   context: string
@@ -47,6 +56,7 @@ export async function dispatchMailAndNotification({
   const mailData: any = {
     message: plainText ? { subject, html, text: plainText } : { subject, html },
     from,
+    expireAt: Timestamp.fromMillis(Date.now() + MAIL_RETENTION_DAYS * 24 * 60 * 60 * 1000),
   };
 
   if (replyTo) mailData.replyTo = replyTo;

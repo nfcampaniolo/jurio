@@ -534,6 +534,27 @@ export const renewalRemindersCron = onSchedule(
   }
 );
 
+// Percorso di prova MCP: "collega Jurio" (giorno 1, se non collegato) e "la prova sta per finire" (giorno 5).
+// Stesse regole dei rinnovi: invii idempotenti, nessun retry automatico.
+export const trialJourneyCron = onSchedule(
+  {
+    schedule: "0 10 * * *",
+    timeZone: "Europe/Rome",
+    timeoutSeconds: 300,
+    memory: "256MiB",
+  },
+  async () => {
+    try {
+      const { sendTrialJourneyEmails } = await import("./schedules/trialJourney.logic.js");
+      const summary = await sendTrialJourneyEmails();
+      console.log(`✅ Percorso di prova: ${JSON.stringify(summary)}`);
+    } catch (error) {
+      logSafeError("TRIAL_JOURNEY_CRON_FAILED", error);
+      throw error;
+    }
+  }
+);
+
 export const tasksDowngrade = onRequest(async (req, res) => {
   const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
   return executeTasksDowngrade(req, res);

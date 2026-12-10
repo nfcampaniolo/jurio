@@ -1,7 +1,7 @@
-import { FieldPath, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getDb } from "../_deps";
-import { logSafeError, logSafeWarning } from "../_logging";
-import { usageDayKey } from "../_serviceUsage";
+import { logSafeError } from "../_logging";
+import { countMcpCalls30d, DAY_MS, isCommsOptOut } from "./_lifecycle";
 import { enqueueRenewalReminderEmail } from "../email/plans/logic";
 import type { RenewalStep } from "../email/_interfaces";
 import { isMonthlyPlan, isPaidPlan, PAID_PROVIDERS } from "../subscriptions/_catalog";
@@ -18,7 +18,7 @@ import { isMonthlyPlan, isPaidPlan, PAID_PROVIDERS } from "../subscriptions/_cat
  * Ogni promemoria parte una volta per scadenza: register.renewalEmails["<step>_<expireSec>"].
  */
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { countMcpCalls30d };
 /** Oltre questa finestra dopo la scadenza non si scrive più (evita invii arretrati al primo deploy). */
 const AFTER_WINDOW_DAYS = 21;
 const BEFORE_WINDOW_DAYS = 14;
@@ -68,26 +68,6 @@ function expireSecOf(data: FirebaseFirestore.DocumentData): number | null {
   return null;
 }
 
-/** Chiamate MCP degli ultimi 30 giorni, per mostrare all'utente quanto usa Jurio dal suo assistente AI. */
-export async function countMcpCalls30d(uid: string, nowMs: number): Promise<number> {
-  try {
-    const fromKey = usageDayKey(new Date(nowMs - 30 * DAY_MS));
-    const snap = await getDb()
-      .collection("mcp_usage").doc(uid).collection("days")
-      .where(FieldPath.documentId(), ">=", fromKey)
-      .get();
-    let total = 0;
-    snap.forEach((doc) => {
-      const calls = doc.data()?.calls;
-      if (typeof calls === "number" && calls > 0) total += calls;
-    });
-    return total;
-  } catch (error) {
-    logSafeWarning("RENEWAL_MCP_USAGE_READ_FAILED", error);
-    return 0;
-  }
-}
-
 export interface RenewalRunSummary {
   candidates: number;
   sent: Record<RenewalStep, number>;
@@ -131,7 +111,7 @@ export async function sendRenewalReminders(now: Date = new Date()): Promise<Rene
     try {
       // Chi ha disattivato le comunicazioni dal profilo non riceve promemoria
       const userSnap = await db.collection("users").doc(uid).get();
-      if (userSnap.data()?.consents?.comms === false) {
+      if (isCommsOptOut(userSnap.data())) {
         summary.skippedOptOut++;
         continue;
       }

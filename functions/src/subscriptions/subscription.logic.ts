@@ -8,7 +8,7 @@ import { corsHandlerDomain, requireAppCheck, consumePerMinuteFeature, consumeDai
 import { JURIO_USAGE_LIMITS } from "../_constants";
 import { getDb, getAdminAuth } from "../_deps";
 import { GetRegisterResponse, GetPriceRequestBody, GetPriceResponse, ApplyCouponRequestBody, ApplyCouponResponse } from "./_interfaces";
-import { enqueueWelcomeEmail, enqueueTrialEmail } from "../email/comms/logic";
+import { enqueueWelcomeEmail } from "../email/comms/logic";
 import { scheduleDowngradeTask } from "../schedules/schedule.logic"
 import { logSafeError } from "../_logging";
 
@@ -78,7 +78,6 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
     if (out.created) {
       Promise.allSettled([
         enqueueWelcomeEmail({ uid }),
-        enqueueTrialEmail({ uid })
       ]).catch(emailErr => {
         logSafeError("REGISTRATION_EMAIL_ENQUEUE_FAILED", emailErr);
       });

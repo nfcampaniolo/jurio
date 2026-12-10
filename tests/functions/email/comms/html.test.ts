@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   generateRequestEmail,
-  generateTrialEmail,
   generateWelcomeEmail,
+  CLAUDE_PLUGIN_URL,
 } from "../../../../functions/src/email/comms/html";
 
 describe("comms email HTML", () => {
@@ -10,32 +10,20 @@ describe("comms email HTML", () => {
     vi.clearAllMocks();
   });
 
-  it("compone l'email di benvenuto col nome e le funzionalità principali", () => {
-    // Arrange
-    const name = "Ada";
-
+  it("compone il benvenuto centrato sul collegamento MCP, con prova e link tracciati", () => {
     // Act
-    const result = generateWelcomeEmail(name);
+    const result = generateWelcomeEmail("Ada <b>");
 
     // Assert
-    expect(result).toContain("<title>Benvenuto in Jurio!</title>");
-    expect(result).toContain(`Ciao ${name}, benvenuto in <strong>Jurio</strong>!`);
-    expect(result).toContain("Ricerca giurisprudenziale veloce");
-    expect(result).toContain("disiscriverti qui");
-  });
-
-  it("compone la conferma di attivazione della prova gratuita", () => {
-    // Arrange
-    const name = "Ada";
-
-    // Act
-    const result = generateTrialEmail(name);
-
-    // Assert
-    expect(result).toContain("<title>Periodo di prova attivato | Jurio</title>");
-    expect(result).toContain(`Ciao ${name},`);
-    expect(result).toContain("periodo di prova gratuito di 7 giorni");
-    expect(result).toContain("Nessun addebito automatico");
+    expect(result).toContain("<title>Benvenuto in Jurio</title>");
+    expect(result).toContain("Ciao Ada &lt;b&gt;, benvenuto in <strong>Jurio</strong>!");
+    expect(result).toContain("7 giorni di accesso completo");
+    expect(result).toContain("https://jurio.it/mcp</h2>");
+    expect(result).toContain(CLAUDE_PLUGIN_URL);
+    expect(result).toContain("https://jurio.it/mcp-ai?utm_source=email&amp;utm_medium=lifecycle&amp;utm_campaign=welcome");
+    expect(result).toContain("Cerca su Jurio sentenze della Cassazione");
+    expect(result).toContain("Nessun rinnovo automatico");
+    expect(result).toContain("preferenze email");
   });
 
   it("include i dati del ticket e mantiene integralmente messaggi fino a 300 caratteri", () => {

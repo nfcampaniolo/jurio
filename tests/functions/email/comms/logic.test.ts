@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   userGet: vi.fn(),
   dispatch: vi.fn().mockResolvedValue(undefined),
   welcomeHtml: vi.fn((name: string) => `<welcome>${name}</welcome>`),
-  trialHtml: vi.fn((name: string) => `<trial>${name}</trial>`),
   requestHtml: vi.fn((name: string, id: string, subject: string, message: string) =>
     `<request>${name}|${id}|${subject}|${message}</request>`),
   db: { collection: vi.fn(() => ({ doc: vi.fn(() => ({ get: mocks.userGet })) })) },
@@ -22,13 +21,11 @@ vi.mock("../../../../functions/src/email/_helper", async (importOriginal) => ({
 }));
 vi.mock("../../../../functions/src/email/comms/html", () => ({
   generateWelcomeEmail: mocks.welcomeHtml,
-  generateTrialEmail: mocks.trialHtml,
   generateRequestEmail: mocks.requestHtml,
 }));
 
 import {
   enqueueContactEmail,
-  enqueueTrialEmail,
   enqueueWelcomeEmail,
 } from "../../../../functions/src/email/comms/logic";
 
@@ -38,8 +35,7 @@ describe("comms email logic", () => {
   });
 
   describe.each([
-    ["enqueueWelcomeEmail", enqueueWelcomeEmail, "Benvenuto in Jurio", "account", "Benvenuto su Jurio!", "Siamo felici di averti a bordo. Inizia subito a esplorare la piattaforma.", mocks.welcomeHtml],
-    ["enqueueTrialEmail", enqueueTrialEmail, "La tua prova gratuita di Jurio è attiva", "billing", "Periodo di Prova Attivo", "Hai iniziato il tuo periodo di prova gratuito. Goditi tutte le funzionalità premium!", mocks.trialHtml],
+    ["enqueueWelcomeEmail", enqueueWelcomeEmail, "Benvenuto in Jurio: la tua prova di 7 giorni è attiva", "account", "Benvenuto su Jurio!", "La tua prova di 7 giorni è attiva. Collega Jurio al tuo assistente AI per cercare la giurisprudenza direttamente in chat.", mocks.welcomeHtml],
   ])("%s", (_name, enqueue, subject, type, title, message, htmlGenerator) => {
     it("usa il nome ripulito e invia email e notifica", async () => {
       // Arrange
@@ -55,8 +51,9 @@ describe("comms email logic", () => {
       expect(htmlGenerator).toHaveBeenCalledWith("Ada Lovelace");
       expect(mocks.dispatch).toHaveBeenCalledWith({
         to: "user@example.com",
+        replyTo: "contatti@jurio.it",
         subject,
-        html: `<${type === "account" ? "welcome" : "trial"}>Ada Lovelace</${type === "account" ? "welcome" : "trial"}>`,
+        html: "<welcome>Ada Lovelace</welcome>",
         notifications: {
           user: "uid-1",
           title,
@@ -142,7 +139,7 @@ describe("comms email logic", () => {
     mocks.dispatch.mockRejectedValueOnce(new Error("queue error"));
 
     // Act
-    const dispatchResult = enqueueTrialEmail({ uid: "uid-4" });
+    const dispatchResult = enqueueWelcomeEmail({ uid: "uid-4" });
 
     // Assert
     await expect(dispatchResult).rejects.toThrow("queue error");

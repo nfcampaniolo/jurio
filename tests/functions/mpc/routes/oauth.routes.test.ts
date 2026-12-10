@@ -11,12 +11,16 @@ const mocks = vi.hoisted(() => {
   const clientGet = vi.fn();
   const clientSet = vi.fn();
   const tokenSet = vi.fn();
+  const recordFirstMcpConnection = vi.fn().mockResolvedValue("sent");
   return {
-    collection, db, codeGet, codeDelete, clientGet, clientSet, tokenSet,
+    collection, db, codeGet, codeDelete, clientGet, clientSet, tokenSet, recordFirstMcpConnection,
   };
 });
 
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
+vi.mock("@functions/schedules/trialJourney.logic", () => ({
+  recordFirstMcpConnection: mocks.recordFirstMcpConnection,
+}));
 const functionRequire = createRequire(resolve(process.cwd(), "functions/src/mpc/routes/oauth.routes.ts"));
 const firestoreModule = functionRequire("firebase-admin/firestore");
 let oauthRouter: typeof import("@functions/mpc/routes/oauth.routes").oauthRouter;
@@ -287,6 +291,10 @@ describe("oauthRouter", () => {
       expect(res.status).toHaveBeenCalledWith(200);
       expect(token).toMatchObject({ token_type: "Bearer", expires_in: 30 * 24 * 60 * 60 });
       expect(token.access_token).toMatch(/^[a-f0-9]{64}$/);
+      // Dopo il salvataggio del token, prima della risposta: registra il primo collegamento
+      expect(mocks.recordFirstMcpConnection).toHaveBeenCalledWith("user-1", "claude");
+      expect(mocks.recordFirstMcpConnection.mock.invocationCallOrder[0])
+        .toBeGreaterThan(mocks.tokenSet.mock.invocationCallOrder[0]);
     });
 
     it("supports legacy codes without a challenge and reports persistence errors", async () => {
@@ -310,6 +318,8 @@ describe("oauthRouter", () => {
       expect(failure.status).toHaveBeenCalledWith(500);
       expect(failure.json).toHaveBeenCalledWith({ error: "server_error" });
       expect(consoleError).toHaveBeenCalledOnce();
+      // Se il token non viene salvato non si registra nessun collegamento
+      expect(mocks.recordFirstMcpConnection).toHaveBeenCalledOnce();
     });
   });
 });

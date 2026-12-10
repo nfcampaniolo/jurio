@@ -53,10 +53,25 @@ describe("email helper", () => {
       expect(mocks.mailDoc).toHaveBeenCalledOnce();
       expect(mocks.batchSet).toHaveBeenCalledWith(
         { id: "mail-id" },
-        { message: { subject: "Oggetto", html: "<p>Test</p>", text: "Test" }, from: "Jurio Support <info@jurio.it>", to: "utente@example.com" },
+        { message: { subject: "Oggetto", html: "<p>Test</p>", text: "Test" }, from: "Jurio Support <info@jurio.it>", expireAt: expect.anything(), to: "utente@example.com" },
       );
       expect(mocks.batchCommit).toHaveBeenCalledOnce();
       expect(serverTimestampSpy).not.toHaveBeenCalled();
+    });
+
+    it("fa scadere il documento mail dopo 90 giorni", async () => {
+      // Arrange
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-10T10:00:00Z"));
+
+      // Act
+      await helper.dispatchMailAndNotification({ to: "utente@example.com", subject: "Oggetto", html: "<p>x</p>" });
+
+      // Assert
+      const mailData = mocks.batchSet.mock.calls[0][1] as { expireAt: Timestamp };
+      expect(helper.MAIL_RETENTION_DAYS).toBe(90);
+      expect(mailData.expireAt.toDate().toISOString()).toBe("2027-03-10T10:00:00.000Z");
+      vi.useRealTimers();
     });
 
     it("usa il testo esplicito e il reply-to quando forniti", async () => {
@@ -72,7 +87,7 @@ describe("email helper", () => {
       // Assert
       expect(mocks.batchSet).toHaveBeenCalledWith({ id: "mail-id" }, {
         message: { subject: "Oggetto", html: "<p>Html</p>", text: "Testo scritto a mano" },
-        from: "Jurio Support <info@jurio.it>",
+        from: "Jurio Support <info@jurio.it>", expireAt: expect.anything(),
         replyTo: "contatti@jurio.it",
         to: "utente@example.com",
       });
@@ -85,7 +100,7 @@ describe("email helper", () => {
       // Assert
       expect(mocks.batchSet).toHaveBeenCalledWith({ id: "mail-id" }, {
         message: { subject: "Solo notifica", html: "" },
-        from: "Jurio Support <info@jurio.it>",
+        from: "Jurio Support <info@jurio.it>", expireAt: expect.anything(),
         to: "utente@example.com",
       });
     });
@@ -109,6 +124,7 @@ describe("email helper", () => {
       expect(mocks.batchSet).toHaveBeenNthCalledWith(1, { id: "mail-id" }, {
         message: { subject: "Aggiornamento", html: "<p>Corpo</p>", text: "Corpo" },
         from: "Support <support@example.com>",
+        expireAt: expect.anything(),
         to: ["a@example.com", "b@example.com"],
         cc: "c@example.com",
         bcc: "d@example.com",

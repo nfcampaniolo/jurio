@@ -12,7 +12,6 @@ const mocks = vi.hoisted(() => {
   const txSet = vi.fn();
   const txUpdate = vi.fn();
   const enqueueWelcome = vi.fn();
-  const enqueueTrial = vi.fn();
   const schedule = vi.fn();
   const collection = vi.fn();
   const db = { collection, runTransaction: vi.fn() };
@@ -22,7 +21,7 @@ const mocks = vi.hoisted(() => {
   return {
     getUser,
     secure, cors, appCheck, validate, minute, daily, refGet, txGet, txSet, txUpdate,
-    enqueueWelcome, enqueueTrial, schedule, collection, db, timestampNow, timestampFromMillis,
+    enqueueWelcome, schedule, collection, db, timestampNow, timestampFromMillis,
   };
 });
 
@@ -37,7 +36,6 @@ vi.mock("@functions/_utils", () => ({
 }));
 vi.mock("@functions/email/comms/logic", () => ({
   enqueueWelcomeEmail: mocks.enqueueWelcome,
-  enqueueTrialEmail: mocks.enqueueTrial,
 }));
 vi.mock("@functions/schedules/schedule.logic", () => ({ scheduleDowngradeTask: mocks.schedule }));
 vi.mock("firebase-admin/firestore", () => ({
@@ -59,7 +57,6 @@ describe("subscription endpoints", () => {
     mocks.timestampNow.mockReturnValue({ toMillis: () => 1_000_000 });
     mocks.timestampFromMillis.mockImplementation((millis: number) => ({ toMillis: () => millis }));
     mocks.enqueueWelcome.mockResolvedValue(undefined);
-    mocks.enqueueTrial.mockResolvedValue(undefined);
     mocks.schedule.mockResolvedValue(undefined);
     mocks.getUser.mockResolvedValue({ email: "user@example.test", emailVerified: true });
     mocks.refGet.mockResolvedValue({ exists: true, data: () => ({ price: 12, currency: "eur" }), get: () => undefined });
@@ -97,6 +94,9 @@ describe("subscription endpoints", () => {
     }));
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ created: true, uid: "user-1" }));
+    // Un'unica email di benvenuto (che include la prova) alla creazione dell'account
+    expect(mocks.enqueueWelcome).toHaveBeenCalledOnce();
+    expect(mocks.enqueueWelcome).toHaveBeenCalledWith({ uid: "user-1" });
   });
 
   it("blocks trial activation for a new account whose email is not verified", async () => {

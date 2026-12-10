@@ -246,6 +246,7 @@ describe("countMcpCalls30d", () => {
 
     // Act / Assert
     await expect(countMcpCalls30d("uid", NOW)).resolves.toBe(0);
+    expect(warn).toHaveBeenCalledWith("LIFECYCLE_MCP_USAGE_READ_FAILED", { errorType: "Error" });
     warn.mockRestore();
   });
 });

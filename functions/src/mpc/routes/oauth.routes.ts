@@ -271,6 +271,11 @@ oauthRouter.post("/token", async (req, res) => {
       resource: codeData.resource || resource || MCP_RESOURCE,
     });
 
+    // Primo collegamento dell'utente: email "Jurio è collegato". Caricata solo qui per non
+    // appesantire l'avvio del server MCP; non lancia mai, quindi non può far fallire il login.
+    const { recordFirstMcpConnection } = await import("../../schedules/trialJourney.logic.js");
+    await recordFirstMcpConnection(String(codeData.user), clientName);
+
     res.status(200).json({
       access_token: accessToken,
       token_type: "Bearer",

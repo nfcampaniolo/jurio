@@ -121,3 +121,20 @@ export interface EnqueueRenewalReminderArgs {
   /** Chiamate agli strumenti MCP negli ultimi 30 giorni (0 se nessuna o non disponibile). */
   mcpCalls30d: number;
 }
+
+export type TrialJourneyStep = "trial_connect" | "trial_ending";
+
+export interface EnqueueMcpConnectedArgs {
+  uid: string;
+  /** Client OAuth normalizzato (es. "claude", "chatgpt"); "unknown" se non dichiarato. */
+  client: string;
+  /** Scadenza della prova, se l'utente è in prova. */
+  trialExpireMs: number | null;
+}
+
+export interface EnqueueTrialEndingArgs {
+  uid: string;
+  expireMs: number;
+  mcpCalls: number;
+  mcpConnected: boolean;
+}

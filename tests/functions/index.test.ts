@@ -44,6 +44,7 @@ const mocks = vi.hoisted(() => {
     "executeTasksDowngrade",
     "computeAndSaveWeeklyStats",
     "sendRenewalReminders",
+    "sendTrialJourneyEmails",
     "computeAndSaveMonthlyUsage",
     "computeAndSaveMonthlyActivityReports",
     "executePayWithStripeCreateCheckoutSession",
@@ -170,6 +171,9 @@ vi.mock("../../functions/src/schedules/tasks.logic", () => ({
   computeAndSaveWeeklyStats: mocks.handlers.computeAndSaveWeeklyStats,
   computeAndSaveMonthlyUsage: mocks.handlers.computeAndSaveMonthlyUsage,
 }));
+vi.mock("../../functions/src/schedules/trialJourney.logic", () => ({
+  sendTrialJourneyEmails: mocks.handlers.sendTrialJourneyEmails,
+}));
 vi.mock("../../functions/src/schedules/renewal.logic", () => ({
   sendRenewalReminders: mocks.handlers.sendRenewalReminders,
 }));
@@ -255,7 +259,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(51);
+    expect(exportedRegistrations).toHaveLength(52);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -386,6 +390,31 @@ describe("functions/src/index", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining("\"candidates\":2"));
     await expect(second).rejects.toBe(failure);
     expect(errorLog).toHaveBeenCalledWith("RENEWAL_REMINDERS_CRON_FAILED", { errorType: "Error" });
+  });
+
+  it("schedules the trial journey daily at 10, runs it, logs the summary and rethrows failures", async () => {
+    // Arrange
+    const registration = functions.trialJourneyCron as unknown as {
+      options: Record<string, unknown>;
+      handler: (event: unknown) => Promise<void>;
+    };
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failure = new Error("journey failed");
+    mocks.handlers.sendTrialJourneyEmails
+      .mockResolvedValueOnce({ trials: 4, sent: { trial_connect: 1, trial_ending: 1 } })
+      .mockRejectedValueOnce(failure);
+
+    // Act
+    await registration.handler({});
+    const second = registration.handler({});
+
+    // Assert
+    expect(registration.options).toMatchObject({ schedule: "0 10 * * *", timeZone: "Europe/Rome" });
+    expect(registration.options).not.toHaveProperty("retryCount");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("\"trials\":4"));
+    await expect(second).rejects.toBe(failure);
+    expect(errorLog).toHaveBeenCalledWith("TRIAL_JOURNEY_CRON_FAILED", { errorType: "Error" });
   });
 
   it("runs the weekly aggregation and logs the successful document count", async () => {
