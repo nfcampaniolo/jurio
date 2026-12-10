@@ -67,6 +67,13 @@
           }
         },
         {
+          "source": "/email/disiscrizione",
+          "function": {
+            "functionId": "emailUnsubscribe",
+            "region": "europe-west1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/app.html"
         }

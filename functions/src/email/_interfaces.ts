@@ -57,6 +57,8 @@ export interface DispatchMailArgs {
   from?: string;
   /** Indirizzo a cui arrivano le risposte (l'estensione firestore-send-email lo passa come Reply-To). */
   replyTo?: string;
+  /** Header aggiuntivi (es. List-Unsubscribe): l'estensione firestore-send-email li passa al messaggio. */
+  headers?: Record<string, string>;
   subject: string;
   html: string;
   /** Versione testo; se assente viene ricavata dall'HTML. */
@@ -142,3 +144,10 @@ export interface EnqueueTrialEndingArgs {
   mcpCalls: number;
   mcpConnected: boolean;
 }
+
+export type MarketingStep = "word_upsell" | "winback_customer" | "winback_trial";
+
+export type EnqueueMarketingArgs =
+  | { uid: string; step: "word_upsell"; used: number; limit: number }
+  | { uid: string; step: "winback_customer"; previousPlanId: string }
+  | { uid: string; step: "winback_trial" };

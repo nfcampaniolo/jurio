@@ -575,6 +575,39 @@ export const leadsDigestCron = onSchedule(
   }
 );
 
+export const marketingEmailsCron = onSchedule(
+  {
+    schedule: "0 11 * * *",
+    timeZone: "Europe/Rome",
+    timeoutSeconds: 300,
+    memory: "256MiB",
+    secrets: ["EMAIL_LINK_SECRET"],
+  },
+  async () => {
+    try {
+      const { sendMarketingEmails } = await import("./schedules/marketing.logic.js");
+      const summary = await sendMarketingEmails();
+      console.log(`✅ Email promozionali: ${JSON.stringify(summary)}`);
+    } catch (error) {
+      logSafeError("MARKETING_EMAILS_CRON_FAILED", error);
+      throw error;
+    }
+  }
+);
+
+// Disiscrizione dalle email promozionali (rewrite di hosting /email/disiscrizione)
+export const emailUnsubscribe = onRequest(
+  {
+    timeoutSeconds: 30,
+    memory: "256MiB",
+    secrets: ["EMAIL_LINK_SECRET"],
+  },
+  async (req, res) => {
+    const { executeEmailUnsubscribe } = await import("./email/unsubscribe.logic.js");
+    return executeEmailUnsubscribe(req, res);
+  }
+);
+
 export const tasksDowngrade = onRequest(async (req, res) => {
   const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
   return executeTasksDowngrade(req, res);

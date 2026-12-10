@@ -46,6 +46,8 @@ const mocks = vi.hoisted(() => {
     "sendRenewalReminders",
     "sendTrialJourneyEmails",
     "sendLeadsDigest",
+    "sendMarketingEmails",
+    "executeEmailUnsubscribe",
     "computeAndSaveMonthlyUsage",
     "computeAndSaveMonthlyActivityReports",
     "executePayWithStripeCreateCheckoutSession",
@@ -175,6 +177,12 @@ vi.mock("../../functions/src/schedules/tasks.logic", () => ({
 vi.mock("../../functions/src/schedules/leadsDigest.logic", () => ({
   sendLeadsDigest: mocks.handlers.sendLeadsDigest,
 }));
+vi.mock("../../functions/src/schedules/marketing.logic", () => ({
+  sendMarketingEmails: mocks.handlers.sendMarketingEmails,
+}));
+vi.mock("../../functions/src/email/unsubscribe.logic", () => ({
+  executeEmailUnsubscribe: mocks.handlers.executeEmailUnsubscribe,
+}));
 vi.mock("../../functions/src/schedules/trialJourney.logic", () => ({
   sendTrialJourneyEmails: mocks.handlers.sendTrialJourneyEmails,
 }));
@@ -238,6 +246,7 @@ const requestDispatches: Array<[keyof typeof functions, keyof typeof mocks.handl
   ["shareAllTeamDocuments", "executeShareAllTeamDocuments"],
   ["listCloudFiles", "executeListCloudFiles"],
   ["downloadCloudFile", "executeDownloadCloudFile"],
+  ["emailUnsubscribe", "executeEmailUnsubscribe"],
 ];
 
 describe("functions/src/index", () => {
@@ -263,7 +272,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(53);
+    expect(exportedRegistrations).toHaveLength(55);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -443,6 +452,43 @@ describe("functions/src/index", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining("\"leads\":3"));
     await expect(second).rejects.toBe(failure);
     expect(errorLog).toHaveBeenCalledWith("LEADS_DIGEST_CRON_FAILED", { errorType: "Error" });
+  });
+
+  it("schedules marketing emails at 11 with the link secret, runs them, logs the summary and rethrows failures", async () => {
+    // Arrange
+    const registration = functions.marketingEmailsCron as unknown as {
+      options: Record<string, unknown>;
+      handler: (event: unknown) => Promise<void>;
+    };
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failure = new Error("marketing failed");
+    mocks.handlers.sendMarketingEmails
+      .mockResolvedValueOnce({ candidates: 5, sent: { word_upsell: 1, winback_customer: 0, winback_trial: 2 } })
+      .mockRejectedValueOnce(failure);
+
+    // Act
+    await registration.handler({});
+    const second = registration.handler({});
+
+    // Assert
+    expect(registration.options).toMatchObject({
+      schedule: "0 11 * * *",
+      timeZone: "Europe/Rome",
+      secrets: ["EMAIL_LINK_SECRET"],
+    });
+    expect(registration.options).not.toHaveProperty("retryCount");
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("\"candidates\":5"));
+    await expect(second).rejects.toBe(failure);
+    expect(errorLog).toHaveBeenCalledWith("MARKETING_EMAILS_CRON_FAILED", { errorType: "Error" });
+  });
+
+  it("gives the unsubscribe endpoint the link secret and small resources", () => {
+    // Arrange
+    const registration = functions.emailUnsubscribe as unknown as { options: Record<string, unknown> };
+
+    // Act / Assert
+    expect(registration.options).toEqual({ timeoutSeconds: 30, memory: "256MiB", secrets: ["EMAIL_LINK_SECRET"] });
   });
 
   it("runs the weekly aggregation and logs the successful document count", async () => {

@@ -46,6 +46,7 @@ export async function dispatchMailAndNotification({
   cc,
   from = "Jurio Support <info@jurio.it>",
   replyTo,
+  headers,
   subject,
   html,
   text,
@@ -63,6 +64,7 @@ export async function dispatchMailAndNotification({
   };
 
   if (replyTo) mailData.replyTo = replyTo;
+  if (headers && Object.keys(headers).length > 0) mailData.headers = headers;
   if (to) mailData.to = to;
   if (bcc) mailData.bcc = bcc;
   if (cc) mailData.cc = cc;

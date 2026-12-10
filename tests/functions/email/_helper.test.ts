@@ -93,6 +93,21 @@ describe("email helper", () => {
       });
     });
 
+    it("passa gli header aggiuntivi all'estensione solo se ce ne sono", async () => {
+      // Act
+      await helper.dispatchMailAndNotification({
+        to: "utente@example.com",
+        headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+        subject: "Con header",
+        html: "<p>Html</p>",
+      });
+      await helper.dispatchMailAndNotification({ to: "utente@example.com", headers: {}, subject: "Senza header", html: "<p>Html</p>" });
+
+      // Assert
+      expect(mocks.batchSet.mock.calls[0][1]).toMatchObject({ headers: { "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+      expect(mocks.batchSet.mock.calls[1][1]).not.toHaveProperty("headers");
+    });
+
     it("non aggiunge il testo quando l'HTML è vuoto", async () => {
       // Act
       await helper.dispatchMailAndNotification({ to: "utente@example.com", subject: "Solo notifica", html: "" });
