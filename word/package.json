@@ -63,7 +63,7 @@
     "mini-css-extract-plugin": "^2.10.2",
     "office-addin-cli": "^2.0.3",
     "office-addin-debugging": "^7.0.1",
-    "office-addin-dev-certs": "^2.0.3",
+    "office-addin-dev-certs": "^3.0.1",
     "office-addin-lint": "^4.0.1",
     "office-addin-manifest": "^3.0.1",
     "office-addin-prettier-config": "^2.0.1",
