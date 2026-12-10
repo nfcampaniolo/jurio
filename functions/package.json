@@ -17,7 +17,7 @@
   "dependencies": {
     "@genkit-ai/firebase": "^1.31.0",
     "@genkit-ai/google-genai": "^1.42.0",
-    "@google-cloud/speech": "^7.5.0",
+    "@google-cloud/speech": "^8.2.1",
     "@google-cloud/tasks": "^6.2.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "busboy": "^1.6.0",
