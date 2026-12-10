@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 import { getDb, getAdmin, sanitize, getAdminAuth, getAdminStorage } from "../_deps";
-import { calculateReportData } from "../email/_helper";
+import { calculateReportData, WORD_AI_MINUTES } from "../email/_helper";
 import { enqueueMonthlyUsageEmail, enqueueDowngradeEmail } from "../email/plans/logic";
 import { SEZIONI_CASSAZIONE_CIVILE, SEZIONI_CASSAZIONE_PENALE } from "../_constants";
 import { logSafeError } from "../_logging";
@@ -163,10 +163,32 @@ export async function computeAndSaveMonthlyUsage() {
 
   // 3. Aggregazione dei dati in memoria
   const usageByUser: Record<string, Record<string, number>> = {};
+  // Canali esterni (stessa sottocollezione "days"): chiamate MCP e azioni AI dell'add-in Word per utente
+  const mcpCallsByUser: Record<string, number> = {};
+  const wordActionsByUser: Record<string, Record<string, number>> = {};
 
   daysSnapshot.forEach((doc) => {
+    const path = doc.ref.path;
+    if (path.startsWith('mcp_usage/') || path.startsWith('word_usage/')) {
+      const channelUid = doc.ref.parent.parent?.id;
+      if (!channelUid) return;
+      const data = doc.data();
+      if (path.startsWith('mcp_usage/')) {
+        const calls = typeof data.calls === 'number' && data.calls > 0 ? data.calls : 0;
+        mcpCallsByUser[channelUid] = (mcpCallsByUser[channelUid] || 0) + calls;
+      } else {
+        const actions = data.actions && typeof data.actions === 'object' ? data.actions as Record<string, unknown> : {};
+        const target = wordActionsByUser[channelUid] ??= {};
+        for (const action of Object.keys(WORD_AI_MINUTES)) {
+          const n = actions[action];
+          if (typeof n === 'number' && n > 0) target[action] = (target[action] || 0) + n;
+        }
+      }
+      return;
+    }
+
     // Sicurezza: controlla che siamo effettivamente sotto usage/
-    if (!doc.ref.path.startsWith('usage/')) return;
+    if (!path.startsWith('usage/')) return;
 
     const data = doc.data();
     const count = typeof data.count === 'number' ? data.count : 0;
@@ -197,6 +219,12 @@ export async function computeAndSaveMonthlyUsage() {
     target[service] ??= { utilizzi_totali: 0, utenti_attivi: 0 };
     target[service].utilizzi_totali += count;
     target[service].utenti_attivi += 1;
+  };
+
+  // Totali per canale (senza admin): quanti usano Jurio da un assistente AI o da Word
+  const channelTotals = {
+    mcp: { chiamate: 0, utenti_attivi: 0 },
+    word: { azioni_ai: 0, utenti_attivi: 0 },
   };
 
   // 4. Salvataggio in batch in register/{uid}/usage/{YYYY_MM}
@@ -233,7 +261,16 @@ export async function computeAndSaveMonthlyUsage() {
     currentBatch.set(usageDocRef, payload, { merge: true });
 
     // 4.4 Prepariamo i dati per l'email sfruttando la funzione pura
-    const reportData = calculateReportData(servicesRecord, meseDescrittivo);
+    const reportData = calculateReportData(servicesRecord, meseDescrittivo, {
+      mcpCalls: mcpCallsByUser[uid] || 0,
+      wordActions: wordActionsByUser[uid] || {},
+    });
+    if (planId !== "admin") {
+      const mcpCalls = mcpCallsByUser[uid] || 0;
+      const wordCount = Object.values(wordActionsByUser[uid] || {}).reduce((sum, n) => sum + n, 0);
+      if (mcpCalls > 0) { channelTotals.mcp.chiamate += mcpCalls; channelTotals.mcp.utenti_attivi += 1; }
+      if (wordCount > 0) { channelTotals.word.azioni_ai += wordCount; channelTotals.word.utenti_attivi += 1; }
+    }
     
     // Accodiamo l'email solo se l'utente ha usato effettivamente qualcosa
     if (reportData.totalTimeSavedMinutes > 0 || reportData.haFattoPrompting || reportData.interazioniCount > 0) {
@@ -274,11 +311,13 @@ export async function computeAndSaveMonthlyUsage() {
     guida_lettura: [
       "'servizi' somma gli utilizzi di tutti gli utenti registrati; 'senza_admin' esclude gli utenti con piano admin (test e manutenzione: il servizio 'admin' è la manutenzione); 'per_piano' divide per piano attuale dell'utente al momento del report.",
       "Gli utilizzi di legal_agent sono riconciliati con le risposte salvate nel report delle conversazioni ('riconciliazione_legal_agent').",
+      "'canali_senza_admin' conta le chiamate MCP e le azioni AI dell'add-in Word degli utenti registrati (esclusi gli admin); sono già incluse nei contatori 'research', 'research_agent' e 'review_agent' di 'servizi'.",
     ],
     utenti_registrati_processati: utentiProcessati,
     utilizzi_totali: totalOf(globalUsageByService),
     servizi: serviziOrdinatiPerUtilizzo,
     senza_admin: { utilizzi_totali: totalOf(usageWithoutAdmin), servizi: sortedServices(usageWithoutAdmin) },
+    canali_senza_admin: channelTotals,
     per_piano: Object.fromEntries(Object.keys(usageByPlan).sort((a, b) => a.localeCompare(b)).map((plan) => [
       plan, { utilizzi_totali: totalOf(usageByPlan[plan]), servizi: sortedServices(usageByPlan[plan]) },
     ])),

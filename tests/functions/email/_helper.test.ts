@@ -197,11 +197,40 @@ describe("email helper", () => {
         analisi: { count: 6, timeSavedMinutes: 60 },
         sintesi: { count: 4, timeSavedMinutes: 60 },
         deepAnalysis: { count: 2, timeSavedMinutes: 90 },
+        mcp: { count: 0, timeSavedMinutes: 0 },
+        word: { count: 0, timeSavedMinutes: 0 },
         totalTimeSavedMinutes: 245,
       });
     });
 
-    it("usa valori zero per gli utilizzi assenti e ignora prompting non positivo", () => {
+    it("separa MCP e Word dai contatori di ricerca e revisione senza contarli due volte", () => {
+      // Arrange: 30 "research" = 25 chiamate MCP + 5 ricerche sul sito; 4 research_agent = 3 da Word + 1 dal sito
+      const rawUsage = { research: 30, research_agent: 4, review_agent: 2 };
+
+      // Act
+      const result = helper.calculateReportData(rawUsage, "novembre 2026", {
+        mcpCalls: 25,
+        wordActions: { research: 3, review: 2, redraft: 1, ask: 4, case_law: 1, documents: 9 },
+      });
+
+      // Assert
+      expect(result.ricerca).toEqual({ count: 6, timeSavedMinutes: 42 });
+      expect(result.analisi).toEqual({ count: 0, timeSavedMinutes: 0 });
+      expect(result.mcp).toEqual({ count: 25, timeSavedMinutes: 175 });
+      // 3×7 + 2×10 + 1×15 + 4×3 + 1×7 = 75; le azioni senza AI (documents) non contano
+      expect(result.word).toEqual({ count: 11, timeSavedMinutes: 75 });
+      expect(result.totalTimeSavedMinutes).toBe(42 + 175 + 75);
+    });
+
+    it("non scende mai sotto zero se i contatori dei canali superano quelli dei limiti", () => {
+      const result = helper.calculateReportData({ research: 2 }, "novembre 2026", { mcpCalls: 5, wordActions: { review: 3 } });
+
+      expect(result.ricerca.count).toBe(0);
+      expect(result.analisi.count).toBe(0);
+      expect(result.mcp?.count).toBe(5);
+    });
+
+    it("usa valori zero per gli utilizzi assenti e ignora valori non positivi", () => {
       // Arrange
       const rawUsage = { prompting: 0, legal_agent: 0, research: -1 };
 
@@ -213,11 +242,13 @@ describe("email helper", () => {
         mese: "ottobre 2026",
         haFattoPrompting: false,
         interazioniCount: 0,
-        ricerca: { count: -1, timeSavedMinutes: -7 },
+        ricerca: { count: 0, timeSavedMinutes: 0 },
         analisi: { count: 0, timeSavedMinutes: 0 },
         sintesi: { count: 0, timeSavedMinutes: 0 },
         deepAnalysis: { count: 0, timeSavedMinutes: 0 },
-        totalTimeSavedMinutes: -7,
+        mcp: { count: 0, timeSavedMinutes: 0 },
+        word: { count: 0, timeSavedMinutes: 0 },
+        totalTimeSavedMinutes: 0,
       });
     });
   });

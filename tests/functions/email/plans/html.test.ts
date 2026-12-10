@@ -235,4 +235,47 @@ describe("plans email HTML", () => {
     expect(daysUntil(capodanno, capodanno - 2.1 * 86_400_000)).toBe(3);
     expect(daysUntil(capodanno, capodanno + 1000)).toBe(0);
   });
+  describe("resoconto mensile per canale", () => {
+    const base = {
+      mese: "Novembre 2026",
+      haFattoPrompting: false,
+      interazioniCount: 0,
+      ricerca: { count: 3, timeSavedMinutes: 21 },
+      analisi: { count: 0, timeSavedMinutes: 0 },
+      sintesi: { count: 0, timeSavedMinutes: 0 },
+      deepAnalysis: { count: 0, timeSavedMinutes: 0 },
+      totalTimeSavedMinutes: 21,
+    };
+
+    it("mette in cima MCP e Word e distingue la ricerca sul sito", () => {
+      // Act
+      const html = generateMonthlyReportEmail({
+        ...base,
+        mcp: { count: 25, timeSavedMinutes: 175 },
+        word: { count: 1, timeSavedMinutes: 15 },
+        totalTimeSavedMinutes: 211,
+      });
+
+      // Assert
+      expect(html).toContain("Dal tuo assistente AI (MCP)");
+      expect(html).toContain("<strong>25</strong> richieste a Jurio da Claude, ChatGPT o Mistral Vibe");
+      expect(html).toContain("<strong>1</strong> operazione AI tra redazione");
+      expect(html).toContain("Ricerca giurisprudenziale sul sito");
+      expect(html.indexOf("Dal tuo assistente AI")).toBeLessThan(html.indexOf("In Microsoft Word"));
+      expect(html.indexOf("In Microsoft Word")).toBeLessThan(html.indexOf("Ricerca giurisprudenziale sul sito"));
+      expect(html).not.toContain("Usa Jurio dentro il tuo assistente AI");
+    });
+
+    it("a chi non ha usato MCP propone di collegarlo, anche con report di formato precedente", () => {
+      // Act
+      const html = generateMonthlyReportEmail(base);
+
+      // Assert
+      expect(html).toContain("<h3");
+      expect(html).toContain(">Ricerca giurisprudenziale</h3>");
+      expect(html).not.toContain("Dal tuo assistente AI (MCP)");
+      expect(html).toContain("Usa Jurio dentro il tuo assistente AI");
+      expect(html).toContain("utm_campaign=monthly_report");
+    });
+  });
 });

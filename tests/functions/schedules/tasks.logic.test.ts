@@ -65,7 +65,10 @@ vi.mock("@functions/_deps", () => ({
   getAdminStorage: mocks.getAdminStorage,
   sanitize: mocks.sanitize,
 }));
-vi.mock("@functions/email/_helper", () => ({ calculateReportData: mocks.calculateReportData }));
+vi.mock("@functions/email/_helper", () => ({
+  calculateReportData: mocks.calculateReportData,
+  WORD_AI_MINUTES: { research: 7, case_law: 7, review: 10, redraft: 15, ask: 3 },
+}));
 vi.mock("@functions/email/plans/logic", () => ({
   enqueueMonthlyUsageEmail: mocks.enqueueMonthlyUsageEmail,
   enqueueDowngradeEmail: mocks.enqueueDowngradeEmail,
@@ -84,6 +87,14 @@ function response() {
     status: vi.fn(function (this: unknown) { return this; }),
     json: vi.fn(function (this: unknown) { return this; }),
     send: vi.fn(function (this: unknown) { return this; }),
+  };
+}
+
+function channelDoc(path: string, uid: string | undefined, data: Record<string, unknown>) {
+  return {
+    id: path.split("/").pop(),
+    ref: { path, parent: { parent: uid ? { id: uid } : undefined } },
+    data: () => data,
   };
 }
 
@@ -118,6 +129,11 @@ describe("scheduled aggregation and downgrade tasks", () => {
         reportDoc("not-usage", "2026_research", 99, "other/collection"),
         reportDoc("no-parent", "2026_misc", 1, "usage/no-parent/days/doc", undefined),
         reportDoc("unregistered", "2026_prompting", 4),
+        channelDoc("mcp_usage/user-1/days/2026-09-03", "user-1", { calls: 12 }),
+        channelDoc("mcp_usage/user-1/days/2026-09-04", "user-1", { calls: "x" }),
+        channelDoc("word_usage/user-1/days/2026-09-03", "user-1", { actions: { redraft: 2, documents: 5, ask: -1 } }),
+        channelDoc("word_usage/user-1/days/2026-09-05", "user-1", { actions: "broken" }),
+        channelDoc("mcp_usage/orphan/days/2026-09-03", undefined, { calls: 3 }),
       ].forEach(callback);
     });
     mocks.db.collection.mockImplementation((name: string) => {
@@ -212,11 +228,16 @@ describe("scheduled aggregation and downgrade tasks", () => {
       utilizzi_totali: 5,
       servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }],
       senza_admin: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] },
+      canali_senza_admin: {
+        mcp: { chiamate: 12, utenti_attivi: 1 },
+        word: { azioni_ai: 2, utenti_attivi: 1 },
+      },
       per_piano: { business: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] } },
     });
     expect(mocks.calculateReportData).toHaveBeenCalledWith(
       { legal_agent: 5, unknown_service: 0 },
       expect.stringContaining("2026"),
+      { mcpCalls: 12, wordActions: { redraft: 2 } },
     );
     expect(mocks.authGetUser).toHaveBeenCalledWith("user-1");
     expect(mocks.enqueueMonthlyUsageEmail).toHaveBeenCalledWith({

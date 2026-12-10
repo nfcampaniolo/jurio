@@ -88,6 +88,10 @@ export interface MonthlyUsageReportData {
   analisi: { count: number; timeSavedMinutes: number }; 
   sintesi: { count: number; timeSavedMinutes: number }; 
   deepAnalysis: { count: number; timeSavedMinutes: number }; 
+  /** Richieste dal proprio assistente AI tramite MCP (assente nei report precedenti). */
+  mcp?: { count: number; timeSavedMinutes: number };
+  /** Azioni AI nell'add-in Word (assente nei report precedenti). */
+  word?: { count: number; timeSavedMinutes: number };
   totalTimeSavedMinutes: number;
 }
 

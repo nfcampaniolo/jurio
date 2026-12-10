@@ -191,9 +191,23 @@ export const generateMonthlyReportEmail = (data: MonthlyUsageReportData) => {
     `<strong>${count}</strong> ${count === 1 ? singolare : plurale}`;
 
   const attivita: Array<{ title: string; text: string }> = [];
+  const mcp = data.mcp ?? { count: 0, timeSavedMinutes: 0 };
+  const word = data.word ?? { count: 0, timeSavedMinutes: 0 };
+  if (mcp.count > 0) {
+    attivita.push({
+      title: "Dal tuo assistente AI (MCP)",
+      text: `${conta(mcp.count, "richiesta", "richieste")} a Jurio da Claude, ChatGPT o Mistral Vibe, ${risparmio(mcp.timeSavedMinutes)}`,
+    });
+  }
+  if (word.count > 0) {
+    attivita.push({
+      title: "In Microsoft Word",
+      text: `${conta(word.count, "operazione AI", "operazioni AI")} tra redazione, revisione, ricerca e domande sul documento, ${risparmio(word.timeSavedMinutes)}`,
+    });
+  }
   if (data.ricerca.count > 0) {
     attivita.push({
-      title: "Ricerca giurisprudenziale",
+      title: mcp.count > 0 || word.count > 0 ? "Ricerca giurisprudenziale sul sito" : "Ricerca giurisprudenziale",
       text: `${conta(data.ricerca.count, "ricerca", "ricerche")}, ${risparmio(data.ricerca.timeSavedMinutes, " rispetto alla ricerca tradizionale")}`,
     });
   }
@@ -216,6 +230,11 @@ export const generateMonthlyReportEmail = (data: MonthlyUsageReportData) => {
     });
   }
 
+  // MCP è il canale su cui puntiamo: a chi non l'ha usato nel mese lo si propone, con link tracciato
+  const bloccoMcp = mcp.count === 0
+    ? callout(`<strong>Usa Jurio dentro il tuo assistente AI.</strong> Collega Jurio a Claude, ChatGPT o Mistral Vibe e cerca la giurisprudenza direttamente in chat: ${link(trackedUrl("/mcp-ai", "monthly_report"), "ecco come")}.`, "neutral")
+    : "";
+
   const bloccoPrompting = data.haFattoPrompting
     ? callout("<strong>Consulente legale.</strong> Questo mese hai posto quesiti in forma libera (prompting libero). Se una risposta non ti ha convinto, scrivici: ogni segnalazione ci aiuta a migliorare la qualità dell'assistente.", "accent")
     : "";
@@ -230,6 +249,7 @@ export const generateMonthlyReportEmail = (data: MonthlyUsageReportData) => {
       ${statHighlight(totalTimeSavedLabel, "di lavoro risparmiato, secondo una stima indicativa")}
       ${attivita.length ? `${sectionLabel("Dettaglio delle attività")}${featureList(attivita)}` : ""}
       ${bloccoPrompting}
+      ${bloccoMcp}
       ${button(`${SITE_URL}/profilo/utilizzi`, "Vedi il dettaglio degli utilizzi")}
     `,
     footerNote: "Le stime del tempo risparmiato sono indicative e calcolate sui tempi medi delle attività svolte manualmente.",
