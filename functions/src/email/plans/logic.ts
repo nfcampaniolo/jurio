@@ -26,10 +26,16 @@ async function enqueuePurchaseEmailGeneric(args: EnqueuePurchaseEmailArgs): Prom
   const dataScadenza = expireTs ? fmtRome(expireTs) : "";
 
   const amountLabel = `${args.paidValue.toFixed(2)} ${args.paidCurrency}`;
+  const credit = args.credit && args.credit.days > 0
+    ? { days: args.credit.days, fromPlan: planLabel(args.credit.fromPlanId) }
+    : undefined;
 
   if (email) {
     const subject = `Conferma d'ordine Jurio n. ${args.orderId}`;
-    const html = generatePurchaseEmail(email, planId, amountLabel, dataAcquisto, dataScadenza, args.orderId);
+    const html = credit
+      ? generatePurchaseEmail(email, planId, amountLabel, dataAcquisto, dataScadenza, args.orderId,
+        undefined, undefined, undefined, undefined, credit)
+      : generatePurchaseEmail(email, planId, amountLabel, dataAcquisto, dataScadenza, args.orderId);
 
     await dispatchMailAndNotification({
       to: email,
@@ -77,7 +83,10 @@ export async function queuePurchaseEmailOnceStripe(args: QueuePurchaseStripeArgs
       if (data?.purchaseEmailQueuedAt) return false;
 
       tx.set(sessionRef, { purchaseEmailQueuedAt: FieldValue.serverTimestamp() }, { merge: true });
-      return true;
+      return {
+        creditedDays: typeof data?.creditedDays === "number" ? data.creditedDays : 0,
+        creditedFromPlan: typeof data?.creditedFromPlan === "string" ? data.creditedFromPlan : "",
+      };
     });
 
     if (!claimed) return;
@@ -88,6 +97,9 @@ export async function queuePurchaseEmailOnceStripe(args: QueuePurchaseStripeArgs
       orderId: args.sessionId,
       paidValue: args.paidValue,
       paidCurrency: args.paidCurrency,
+      ...(claimed.creditedDays > 0 && claimed.creditedFromPlan
+        ? { credit: { days: claimed.creditedDays, fromPlanId: claimed.creditedFromPlan } }
+        : {}),
     });
 
     await sessionRef.set({ purchaseEmailSentAt: FieldValue.serverTimestamp() }, { merge: true });

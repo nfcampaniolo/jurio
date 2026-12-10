@@ -12,6 +12,8 @@ export type EnqueuePurchaseEmailArgs = {
   orderId: string;          
   paidValue: number;
   paidCurrency: string;
+  /** Giorni residui del piano precedente convertiti nel nuovo periodo. */
+  credit?: { days: number; fromPlanId: string };
 };
 
 export type QueuePurchasePayPalArgs = {

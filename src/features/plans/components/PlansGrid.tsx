@@ -18,6 +18,8 @@ interface PlansGridProps {
   openPaymentForPlan: (planName: string) => void;
   /** Chi paga di persona può ricomprare il piano attivo: il nuovo periodo si somma alla scadenza attuale. */
   canRenew?: boolean;
+  /** Per id di piano: quanti giorni residui del piano attuale si aggiungono scegliendo quel piano. */
+  planChangeNotes?: Record<string, string>;
 }
 
 const getIconSvg = (included: boolean) => {
@@ -47,6 +49,7 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
   cycleLabel,
   openPaymentForPlan,
   canRenew = false,
+  planChangeNotes = {},
 }) => {
   return (
     <div className="mt-4">
@@ -155,6 +158,11 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
                 {isCurrentPaid && canRenew && (
                   <p className="mt-3 text-[0.8rem] text-(--color-muted) text-center">
                     Piano attuale: i giorni residui si sommano al nuovo periodo.
+                  </p>
+                )}
+                {!isCurrentPaid && planChangeNotes[plan.id] && (
+                  <p className="mt-3 text-[0.8rem] text-(--color-muted) text-center">
+                    {planChangeNotes[plan.id]}
                   </p>
                 )}
 

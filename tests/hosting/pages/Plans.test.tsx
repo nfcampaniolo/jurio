@@ -101,6 +101,12 @@ vi.mock("@/features/plans/hooks/usePlans", () => ({
   useTrialInfo: () => mockTrialState,
 }));
 
+const mockFetchRegisterDoc = vi.fn<(uid: string) => Promise<Record<string, unknown> | null>>();
+vi.mock("@/shared/services/user", () => ({
+  __esModule: true,
+  fetchRegisterDoc: (uid: string) => mockFetchRegisterDoc(uid),
+}));
+
 /* ---------- mock planDomain ---------- */
 vi.mock("@/features/plans/hooks/planlDomain", () => ({
   __esModule: true,
@@ -193,16 +199,19 @@ vi.mock("@/features/plans/components/PlansGrid", () => ({
     openPaymentForPlan,
     orderedPlans,
     canRenew,
+    planChangeNotes,
   }: {
     billing: string;
     setBilling: (cycle: "monthly" | "yearly") => void;
     openPaymentForPlan: (name: string) => void;
     orderedPlans: PlanUI[];
     canRenew?: boolean;
+    planChangeNotes?: Record<string, string>;
   }) => (
     <div data-testid="plans-grid">
       <span data-testid="current-billing-cycle">{billing}</span>
       <span data-testid="can-renew">{String(canRenew)}</span>
+      <span data-testid="plan-change-notes">{JSON.stringify(planChangeNotes ?? {})}</span>
       <button
         type="button"
         data-testid="btn-toggle-yearly"
@@ -306,6 +315,7 @@ describe("Plans Page Suite", () => {
     };
     mockFetchPlansFromDb.mockResolvedValue(samplePlans);
     mockFetchUserCoupon.mockResolvedValue(null);
+    mockFetchRegisterDoc.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -465,6 +475,43 @@ describe("Plans Page Suite", () => {
       expect(screen.getByTestId("current-billing-cycle")).toHaveTextContent("yearly");
     });
     expect(screen.getByTestId("can-renew")).toHaveTextContent("true");
+  });
+
+  test("mostra quanti giorni residui del piano attuale si aggiungono scegliendo un altro piano", async () => {
+    // Arrange: Essential mensile pagato 29 €, 15 giorni residui; Business mensile a 79 €
+    const DAY = 24 * 60 * 60 * 1000;
+    vi.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 11, 10));
+    mockFetchRegisterDoc.mockResolvedValue({
+      planId: "personale_m",
+      provider: "stripe",
+      expireSec: (Date.UTC(2026, 11, 10) + 15 * DAY) / 1000,
+      paidValue: 29,
+      paidPlanId: "personale_m",
+      periodDays: 30,
+    });
+
+    // Act
+    render(<Plans />);
+
+    // Assert: 29 × 15/30 = 14,50 € → 14,50 / (79/30) = 5,5 → 5 giorni
+    await waitFor(() => {
+      expect(screen.getByTestId("plan-change-notes")).toHaveTextContent(
+        JSON.stringify({ business_m: "I 15 giorni residui del piano attuale diventano 5 giorni in più di Business Mensile." }),
+      );
+    });
+    expect(mockFetchRegisterDoc).toHaveBeenCalledWith("usr_plans_123");
+  });
+
+  test("non legge il register per l'anteprima durante la prova o per i membri di un team", async () => {
+    mockProfileState.planId = "business";
+    mockProfileState.assignedTeamId = "team-1";
+
+    render(<Plans />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("plan-change-notes")).toHaveTextContent("{}");
+    });
+    expect(mockFetchRegisterDoc).not.toHaveBeenCalled();
   });
 
   test("non abilita il rinnovo personale ai membri di un team", async () => {

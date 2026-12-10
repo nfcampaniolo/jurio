@@ -98,6 +98,22 @@ describe("plans email logic", () => {
       expect(mocks.sessionSet).not.toHaveBeenCalled();
     });
 
+    it("riporta nella conferma i giorni residui convertiti salvati sulla sessione", async () => {
+      // Arrange
+      mocks.sessionGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ purchaseEmailQueuedAt: null, creditedDays: 101, creditedFromPlan: "personale" }),
+      });
+      mocks.getUser.mockResolvedValue({ email: "buyer@example.com" });
+      mocks.registerGet.mockResolvedValue({ exists: true, data: () => ({ planId: "word" }) });
+
+      // Act
+      await logic.queuePurchaseEmailOnceStripe(args);
+
+      // Assert
+      expect(mocks.purchaseHtml.mock.calls[0][10]).toEqual({ days: 101, fromPlan: "Essential annuale" });
+    });
+
     it("marca la sessione e invia la conferma con dati registrazione e date Timestamp", async () => {
       // Arrange
       const start = firestoreModule.Timestamp.fromDate(new Date("2026-01-01T10:00:00.000Z"));

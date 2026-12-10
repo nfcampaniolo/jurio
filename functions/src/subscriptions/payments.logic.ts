@@ -204,7 +204,7 @@ export async function executeStripeWebhook(req: Request, res: Response): Promise
         stripePaymentIntentId: session.payment_intent ?? null 
       };
       
-      const { expireSec, needsTask } = await processSubscriptionInTx(
+      const { expireSec, needsTask, credit } = await processSubscriptionInTx(
         tx, 
         db, 
         uid, 
@@ -220,7 +220,11 @@ export async function executeStripeWebhook(req: Request, res: Response): Promise
           status: "COMPLETED", 
           completedAt: Timestamp.now(), 
           paidCurrency: session.currency, 
-          paidAmountMinor: session.amount_total 
+          paidAmountMinor: session.amount_total,
+          // Giorni residui del piano precedente convertiti nel nuovo (li riporta l'email di conferma)
+          ...(credit.mode === "converted"
+            ? { creditedDays: credit.creditedDays, creditedFromPlan: credit.fromPlanId }
+            : {}),
         },
         { merge: true }
       );

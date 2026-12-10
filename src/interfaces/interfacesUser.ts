@@ -37,6 +37,13 @@ export type CreateContactInput = {
 export type RegisterDoc = {
   start?: Timestamp;
   planId?: string;
+  expire?: Timestamp;
+  expireSec?: number;
+  provider?: string;
+  /** Importo pagato per il periodo in corso e piano a cui si riferisce (scritti dal server all'acquisto). */
+  paidValue?: number;
+  paidPlanId?: string;
+  periodDays?: number;
 };
 
 export const consentItems = [

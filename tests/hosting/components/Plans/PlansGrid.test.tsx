@@ -193,6 +193,21 @@ describe("PlansGrid Component Suite", () => {
     expect(mockOpenPaymentForPlan).toHaveBeenCalledWith("Piano Personale Essential");
   });
 
+  test("mostra la nota sui giorni convertiti solo sotto i piani diversi da quello attivo", () => {
+    renderPlansGrid({
+      activePlan: dummyPlans[0],
+      isTrial: false,
+      canRenew: true,
+      planChangeNotes: {
+        [dummyPlans[0].id]: "nota del piano attivo",
+        [dummyPlans[1].id]: "I 200 giorni residui del piano attuale diventano 101 giorni in più di Business.",
+      },
+    });
+
+    expect(screen.getByText("I 200 giorni residui del piano attuale diventano 101 giorni in più di Business.")).toBeInTheDocument();
+    expect(screen.queryByText("nota del piano attivo")).not.toBeInTheDocument();
+  });
+
   test("durante la prova non mostra 'Rinnova' anche con canRenew", () => {
     renderPlansGrid({ isTrial: true, canRenew: true });
 

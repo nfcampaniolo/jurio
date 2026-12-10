@@ -149,7 +149,8 @@ export const generatePurchaseEmail = (
   transazioneId?: string,        // opzionale
   metodoPagamento?: string,      // es. "PayPal"
   linkRicevuta?: string,         // opzionale (URL)
-  linkFattura?: string           // opzionale (URL)
+  linkFattura?: string,          // opzionale (URL)
+  giorniConvertiti?: { days: number; fromPlan: string } // giorni residui del piano precedente
 ) => {
   const rows: Array<[string, string]> = [
     ["Piano", escapeHtml(piano)],
@@ -173,6 +174,7 @@ export const generatePurchaseEmail = (
       ${paragraph("ti confermiamo che il pagamento è andato a buon fine e che l'accesso al piano è già attivo sul tuo account.")}
       ${sectionLabel("Riepilogo dell'ordine")}
       ${detailsTable(rows)}
+      ${giorniConvertiti ? paragraph(`Abbiamo aggiunto <strong>${giorniConvertiti.days === 1 ? "1 giorno" : `${giorniConvertiti.days} giorni`}</strong> al nuovo periodo: è il valore dei giorni che restavano sul tuo piano ${escapeHtml(giorniConvertiti.fromPlan)}. La data di scadenza qui sopra li comprende già.`) : ""}
       ${callout("Il piano è <strong>una tantum</strong>: non prevede rinnovi automatici né addebiti ricorrenti. Alla scadenza potrai scegliere liberamente se acquistare un nuovo periodo.", "accent")}
       ${button(SITE_URL, "Accedi a Jurio")}
     `,

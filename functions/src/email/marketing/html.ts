@@ -69,7 +69,7 @@ export const generateWordUpsellEmail = ({ nome, used, limit, unsubscribeUrl }: W
       ])}
       ${paragraph("Restano incluse tutte le funzioni Essential, compreso il collegamento al tuo assistente AI tramite MCP.")}
       ${button(trackedUrl("/prezzi", "word_upsell"), "Scopri Legal Integration")}
-      ${paragraph("Hai ancora giorni sul piano Essential e vuoi passare a Legal Integration senza perderli? Rispondi a questa email: ti aiutiamo noi.", MUTED)}
+      ${paragraph("I giorni che restano sul tuo piano Essential non si perdono: il loro valore diventa giorni in più di Legal Integration. Nella pagina dei piani vedi subito quanti.", MUTED)}
     `,
     footerNote: marketingFooter(unsubscribeUrl),
     showPreferences: true,

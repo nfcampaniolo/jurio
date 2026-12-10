@@ -65,7 +65,7 @@ describe("Stripe payment endpoints", () => {
         payment_intent: "pi-1", amount_total: 2500, currency: "eur",
       } },
     });
-    mocks.processSubscription.mockResolvedValue({ expireSec: 1234, needsTask: true, status: "COMPLETED" });
+    mocks.processSubscription.mockResolvedValue({ expireSec: 1234, needsTask: true, status: "COMPLETED", credit: { mode: "none", baseMs: 0 } });
     mocks.get.mockImplementation(function (this: { exists?: boolean; data?: () => unknown }) {
       return Promise.resolve({ exists: true });
     });
@@ -267,7 +267,7 @@ describe("Stripe payment endpoints", () => {
   it("processes a completed checkout webhook exactly once", async () => {
     // Arrange
     mocks.get.mockResolvedValue({ exists: false });
-    mocks.processSubscription.mockResolvedValue({ expireSec: 1234, needsTask: true });
+    mocks.processSubscription.mockResolvedValue({ expireSec: 1234, needsTask: true, credit: { mode: "none", baseMs: 0 } });
     const { executeStripeWebhook } = await import("@functions/subscriptions/payments.logic");
     const res = response();
 
@@ -284,6 +284,29 @@ describe("Stripe payment endpoints", () => {
     expect(mocks.schedule).toHaveBeenCalledWith("user-1", 1234);
     expect(mocks.queueEmail).toHaveBeenCalledWith(expect.objectContaining({ uid: "user-1", sessionId: "cs-1", paidValue: 25 }));
     expect(res.json).toHaveBeenCalledWith({ received: true, out: { status: "COMPLETED" } });
+  });
+
+  it("saves the converted residual days on the Stripe session for the confirmation email", async () => {
+    // Arrange
+    mocks.get.mockResolvedValue({ exists: false });
+    mocks.processSubscription.mockResolvedValue({
+      expireSec: 1234,
+      needsTask: true,
+      credit: { mode: "converted", baseMs: 0, residualDays: 200, creditedDays: 101, fromPlanId: "personale" },
+    });
+    const { executeStripeWebhook } = await import("@functions/subscriptions/payments.logic");
+
+    // Act
+    await executeStripeWebhook({
+      method: "POST", headers: { "stripe-signature": "sig" }, rawBody: Buffer.from("payload"),
+    } as never, response() as never);
+
+    // Assert
+    expect(mocks.txSet).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ status: "COMPLETED", creditedDays: 101, creditedFromPlan: "personale" }),
+      { merge: true },
+    );
   });
 
   it("records completed events with missing metadata and skips processing", async () => {

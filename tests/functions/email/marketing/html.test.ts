@@ -37,7 +37,7 @@ describe("email/marketing/html", () => {
     expect(html).toContain("8 / 10");
     expect(html).toContain("Legal Integration");
     expect(html).toContain("utm_campaign=word_upsell");
-    expect(html).toContain("senza perderli");
+    expect(html).toContain("non si perdono: il loro valore diventa giorni in più di Legal Integration");
     expect(wordUpsellSubject(8, 10)).toBe("Hai usato 8 delle 10 richieste AI di Word di questo mese");
   });
 

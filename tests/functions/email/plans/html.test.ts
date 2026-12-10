@@ -278,4 +278,18 @@ describe("plans email HTML", () => {
       expect(html).toContain("utm_campaign=monthly_report");
     });
   });
+  it("nella conferma d'ordine spiega i giorni residui convertiti solo quando ci sono", () => {
+    // Act
+    const withCredit = generatePurchaseEmail("Ada", "word", "120.00 EUR", "10/12/2026", "19/03/2028", "ord-1",
+      undefined, undefined, undefined, undefined, { days: 101, fromPlan: "Essential <annuale>" });
+    const single = generatePurchaseEmail("Ada", "word", "120.00 EUR", "10/12/2026", "19/03/2028", "ord-1",
+      undefined, undefined, undefined, undefined, { days: 1, fromPlan: "Essential" });
+    const without = generatePurchaseEmail("Ada", "word", "120.00 EUR", "10/12/2026", "19/03/2028", "ord-1");
+
+    // Assert
+    expect(withCredit).toContain("Abbiamo aggiunto <strong>101 giorni</strong> al nuovo periodo");
+    expect(withCredit).toContain("piano Essential &lt;annuale&gt;");
+    expect(single).toContain("<strong>1 giorno</strong>");
+    expect(without).not.toContain("Abbiamo aggiunto");
+  });
 });

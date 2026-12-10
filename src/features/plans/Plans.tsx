@@ -8,6 +8,9 @@ import PaymentModal from "@/features/plans/components/PaymentModal";
 import { DiscountCoupon } from "@/features/plans/components/DiscountCoupon"; 
 import { type CouponData, fetchUserCoupon } from "@/features/plans/hooks/discount"; 
 import { useTrialInfo } from "@/features/plans/hooks/usePlans";
+import { computePlanChangeCredit, planChangeNote, registerExpireMs } from "@/features/plans/hooks/proration";
+import { fetchRegisterDoc } from "@/shared/services/user";
+import type { RegisterDoc } from "@/interfaces/interfacesUser";
 import {
   type StatusNormalized,
   normalizeStatus,
@@ -84,6 +87,21 @@ export const Plans: React.FC = () => {
     return () => { isMounted = false; };
   }, [user?.uid]);
 
+  // Register del piano pagato attivo: serve all'anteprima dei giorni residui convertiti al cambio di piano
+  const [register, setRegister] = useState<RegisterDoc | null>(null);
+  const hasPaidPlan = !isTrial && !isNone && !isAdmin && !assignedTeamId;
+  useEffect(() => {
+    let cancelled = false;
+    if (!user?.uid || !hasPaidPlan) {
+      setRegister(null);
+      return;
+    }
+    fetchRegisterDoc(user.uid)
+      .then((reg) => { if (!cancelled) setRegister(reg); })
+      .catch(() => { if (!cancelled) setRegister(null); }); // senza anteprima l'acquisto resta corretto
+    return () => { cancelled = true; };
+  }, [user?.uid, hasPaidPlan, planId]);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {
@@ -136,6 +154,31 @@ export const Plans: React.FC = () => {
   const upgradePlan: PlanUI | null = upgradeTarget ? findPlanByKey(orderedPlans, upgradeTarget) : null;
   const cycleLabel = billing === "monthly" ? "al mese" : "all’anno";
 
+  const planChangeNotes = useMemo(() => {
+    const notes: Record<string, string> = {};
+    if (!register) return notes;
+    const nowMs = Date.now();
+    const currentPlan = plans.find((p) => p.id === register.planId);
+    for (const plan of orderedPlans) {
+      const note = planChangeNote(computePlanChangeCredit({
+        current: {
+          planId: register.planId,
+          provider: register.provider,
+          expireMs: registerExpireMs(register),
+          paidValue: register.paidValue,
+          paidPlanId: register.paidPlanId,
+          periodDays: register.periodDays,
+        },
+        currentPlanPrice: currentPlan ? { price: currentPlan.price, durationDays: currentPlan.durationDays } : null,
+        purchasedPlanId: plan.id,
+        purchasedPlanPrice: { price: plan.price, durationDays: plan.durationDays },
+        nowMs,
+      }), plan.name);
+      if (note) notes[plan.id] = note;
+    }
+    return notes;
+  }, [register, plans, orderedPlans]);
+
   // Cache dei dati del piano selezionato per il modale
   const selectedPlanData = useMemo(() => 
     plans.find(p => p.name === selectedPlan), 
@@ -183,13 +226,14 @@ export const Plans: React.FC = () => {
           cycleLabel={cycleLabel}
           openPaymentForPlan={openPaymentForPlan}
           canRenew={!assignedTeamId}
+          planChangeNotes={planChangeNotes}
         />
       </div>
     );
   }, [
     plansLoading, plansErr, orderedPlans, status, isAdmin, isTrial, 
     isNone, activePlan, upgradePlan, cycleLabel, shouldReduceMotion, 
-    activeCoupon, billing, openPaymentForPlan, assignedTeamId
+    activeCoupon, billing, openPaymentForPlan, assignedTeamId, planChangeNotes
   ]);
 
   const memoizedTeamSection = useMemo(() => (

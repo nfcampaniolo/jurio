@@ -173,18 +173,58 @@ describe("subscription utility functions", () => {
     expect(mocks.txGet).toHaveBeenCalledTimes(2); // register letto una sola volta, anche per il coupon
   });
 
-  it.each([
-    ["no register", { exists: false }, "personale", 1_000],
-    ["different plan", { exists: true, data: () => ({ planId: "personale_m", expireSec: 9 }) }, "personale", 1_000],
-    ["expired plan", { exists: true, data: () => ({ planId: "personale", expireSec: 0.5 }) }, "personale", 1_000],
-    ["active plan via expireSec", { exists: true, data: () => ({ planId: "word", expireSec: 9 }) }, "word", 9_000],
-    ["active plan without dates", { exists: true, data: () => ({ planId: "word" }) }, "word", 1_000],
-    ["team purchase", { exists: true, data: () => ({ planId: "team3", expireSec: 9 }) }, "team3", 1_000],
-  ])("computes the renewal base: %s", async (_case, snap, planId, expected) => {
-    // Arrange
-    const { renewalBaseMillis } = await import("@functions/subscriptions/_utils");
+  it("converts the residual days of a different paid plan and records the purchase value", async () => {
+    // Arrange: Essential annuale pagato 61 €, 200 giorni residui; acquisto di Legal Integration annuale (120 €)
+    const DAY = 86_400_000;
+    mocks.now.mockReturnValue({ toMillis: () => 0 });
+    mocks.handleTeamCreationInTx.mockResolvedValueOnce({ finalUserStatus: "word", needsTask: true });
+    mocks.txGet
+      .mockResolvedValueOnce({ data: () => ({ durationDays: 365, price: 120 }) })
+      .mockResolvedValueOnce({ exists: true, data: () => ({
+        planId: "personale", provider: "stripe", expire: { toMillis: () => 200 * DAY },
+        paidValue: 61, paidPlanId: "personale", periodDays: 365,
+      }) })
+      .mockResolvedValueOnce({ data: () => ({ durationDays: 365, price: 61 }) });
+    const tx = { get: mocks.txGet, set: mocks.txSet };
+    const db = { collection: mocks.collection };
+    const { processSubscriptionInTx } = await import("@functions/subscriptions/_utils");
 
-    // Act / Assert
-    expect(renewalBaseMillis(snap, planId, 1_000)).toBe(expected);
+    // Act
+    const result = await processSubscriptionInTx(tx, db, "user-5", "word", { provider: "stripe" }, 12000);
+
+    // Assert
+    expect(result.credit).toMatchObject({ mode: "converted", creditedDays: 101, residualDays: 200, fromPlanId: "personale" });
+    expect(result.expireSec).toBe(((365 + 101) * DAY) / 1000);
+    expect(mocks.doc).toHaveBeenCalledWith("personale");
+    expect(mocks.txSet).toHaveBeenCalledWith(expect.objectContaining({ id: "user-5" }), expect.objectContaining({
+      planId: "word",
+      paidValue: 120,
+      paidPlanId: "word",
+      periodDays: 365,
+      creditedDays: 101,
+      creditedFromPlan: "personale",
+    }), { merge: true });
+  });
+
+  it("does not read the current plan price for team purchases and clears old credit fields", async () => {
+    // Arrange
+    mocks.txGet
+      .mockResolvedValueOnce({ data: () => ({ durationDays: 365, price: 650 }) })
+      .mockResolvedValueOnce({ exists: true, data: () => ({ planId: "personale", provider: "stripe", expireSec: 9_999 }) });
+    const tx = { get: mocks.txGet, set: mocks.txSet };
+    const db = { collection: mocks.collection };
+    const { processSubscriptionInTx } = await import("@functions/subscriptions/_utils");
+
+    // Act
+    const result = await processSubscriptionInTx(tx, db, "user-6", "team3", { provider: "stripe" }, 65000);
+
+    // Assert
+    expect(result.credit.mode).toBe("none");
+    expect(mocks.txGet).toHaveBeenCalledTimes(2);
+    expect(mocks.txSet).toHaveBeenCalledWith(expect.objectContaining({ id: "user-6" }), expect.objectContaining({
+      paidPlanId: "team3",
+      creditedDays: expect.anything(),
+      creditedFromPlan: expect.anything(),
+    }), { merge: true });
   });
 });
