@@ -29,6 +29,7 @@ const {
     mockFetchWithSecurity: vi.fn(),
     mockGetAssign: vi.fn(() => ({
       REMOVE_MEMBER_ENDPOINT: "https://api.jurio.it/assign/remove-member",
+      CHANGE_MEMBER_ROLE_URL: "https://api.jurio.it/assign/member-role",
     })),
     mockFirestoreDb: { firestore: "mockDb" },
     mockGetDb: vi.fn(),
@@ -276,42 +277,55 @@ describe("useTeamMembers Hook Suite", () => {
       });
 
       expect(mockToast.error).toHaveBeenCalledWith("Non puoi cambiare il tuo stesso ruolo!");
-      expect(mockUpdateDoc).not.toHaveBeenCalled();
+      expect(mockFetchWithSecurity).not.toHaveBeenCalled();
     });
 
-    test("aggiorna il ruolo su Firestore per un altro membro del team", async () => {
+    test("aggiorna il ruolo tramite l'endpoint del server, senza scrivere su Firestore", async () => {
       const targetUid = "usr_target_colleague";
+      mockFetchWithSecurity.mockResolvedValueOnce({ ok: true, status: 200 });
       const { result } = renderHook(() =>
         useTeamMembers({ teamId: defaultTeamId, currentUserUid: currentUid })
       );
 
       await act(async () => {
-        await result.current.handleRoleChange(targetUid, "co-owner");
+        await result.current.handleRoleChange(targetUid, "owner");
       });
 
-      expect(mockDoc).toHaveBeenCalledWith(
-        mockFirestoreDb,
-        `teams/${defaultTeamId}/members/${targetUid}`
-      );
-      expect(mockUpdateDoc).toHaveBeenCalledWith(
-        expect.objectContaining({ path: `teams/${defaultTeamId}/members/${targetUid}` }),
-        { role: "co-owner" }
-      );
+      expect(mockFetchWithSecurity).toHaveBeenCalledWith("https://api.jurio.it/assign/member-role", {
+        teamId: defaultTeamId,
+        targetUid,
+        role: "owner",
+      });
+      expect(mockUpdateDoc).not.toHaveBeenCalled();
       expect(mockToast.success).toHaveBeenCalledWith("Ruolo aggiornato con successo");
     });
 
-    test("mostra toast di errore se updateDoc fallisce", async () => {
-      mockUpdateDoc.mockRejectedValueOnce(new Error("Missing permissions"));
+    test("spiega che solo gli owner possono cambiare i ruoli quando il server risponde 403", async () => {
+      mockFetchWithSecurity.mockResolvedValueOnce({ ok: false, status: 403 });
+      const { result } = renderHook(() =>
+        useTeamMembers({ teamId: defaultTeamId, currentUserUid: currentUid })
+      );
+
+      await act(async () => {
+        await result.current.handleRoleChange("usr_other", "viewer");
+      });
+
+      expect(mockToast.error).toHaveBeenCalledWith("Solo i proprietari del Workspace possono cambiare i ruoli.");
+      expect(mockToast.success).not.toHaveBeenCalled();
+    });
+
+    test("mostra toast di errore se la chiamata al server fallisce", async () => {
+      mockFetchWithSecurity.mockRejectedValueOnce(new Error("Network down"));
 
       const { result } = renderHook(() =>
         useTeamMembers({ teamId: defaultTeamId, currentUserUid: currentUid })
       );
 
       await act(async () => {
-        await result.current.handleRoleChange("usr_other", "admin");
+        await result.current.handleRoleChange("usr_other", "viewer");
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith("Errore nell'aggiornamento. Controlla i permessi.");
+      expect(mockToast.error).toHaveBeenCalledWith("Errore nell'aggiornamento del ruolo. Riprova.");
       expect(console.error).toHaveBeenCalledWith(expect.any(Error));
     });
   });

@@ -1,4 +1,9 @@
 export {};
+
+declare global {
+  /** Commit della build (vite.config.ts), usato nelle segnalazioni di errore. */
+  const __APP_RELEASE__: string;
+}
 import type { RecaptchaVerifier } from "firebase/auth";
 
 declare global {

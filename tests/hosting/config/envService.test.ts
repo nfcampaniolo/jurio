@@ -36,6 +36,8 @@ describe("envService Suite", () => {
     vi.stubEnv("VITE_SHARE_ALL_URL", "https://api.jurio.it/team/share-all");
     vi.stubEnv("VITE_REMOVE_MEMBER_ENDPOINT", "https://api.jurio.it/team/remove");
     vi.stubEnv("VITE_DELETE_TEAM_ENDPOINT", "https://api.jurio.it/team/delete");
+    vi.stubEnv("VITE_UPDATE_TEAM_SETTINGS_URL", "https://api.jurio.it/team/settings");
+    vi.stubEnv("VITE_CHANGE_MEMBER_ROLE_URL", "https://api.jurio.it/team/role");
     vi.stubEnv("VITE_LIST_CLOUD_ENDPOINT", "https://api.jurio.it/cloud/list");
     vi.stubEnv("VITE_DOWNLOAD_CLOUD_ENDPOINT", "https://api.jurio.it/cloud/download");
     vi.stubEnv("VITE_PROMPT_AGENT_ENDPOINT", "https://api.jurio.it/prompt-agent");
@@ -83,6 +85,8 @@ describe("envService Suite", () => {
       SHARE_ALL_URL: "https://api.jurio.it/team/share-all",
       REMOVE_MEMBER_ENDPOINT: "https://api.jurio.it/team/remove",
       DELETE_TEAM_ENDPOINT: "https://api.jurio.it/team/delete",
+      UPDATE_TEAM_SETTINGS_URL: "https://api.jurio.it/team/settings",
+      CHANGE_MEMBER_ROLE_URL: "https://api.jurio.it/team/role",
     });
   });
 

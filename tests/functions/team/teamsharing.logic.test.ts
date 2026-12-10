@@ -9,9 +9,10 @@ const mocks = vi.hoisted(() => {
   const teamGet = vi.fn();
   const teamsGet = vi.fn();
   const enqueue = vi.fn();
+  const recordActivity = vi.fn();
   const collection = vi.fn();
   const db = { collection };
-  return { secure, validate, consumeDaily, consumePerMinute, registerGet, teamGet, teamsGet, enqueue, collection, db };
+  return { secure, validate, consumeDaily, consumePerMinute, registerGet, teamGet, teamsGet, enqueue, recordActivity, collection, db };
 });
 
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
@@ -22,6 +23,7 @@ vi.mock("@functions/_utils", () => ({
   consumePerMinuteFeature: mocks.consumePerMinute,
 }));
 vi.mock("@functions/email/team/logic", () => ({ enqueueVoucherEmail: mocks.enqueue }));
+vi.mock("@functions/team/_activity", () => ({ recordTeamActivity: mocks.recordActivity }));
 
 describe("team voucher and invitation endpoints", () => {
   beforeEach(() => {
@@ -104,6 +106,9 @@ describe("team voucher and invitation endpoints", () => {
     // Assert
     expect(mocks.enqueue).toHaveBeenCalledWith({
       email: "member@example.test", voucherCode: "VCH-1", teamName: "Workspace",
+    });
+    expect(mocks.recordActivity).toHaveBeenCalledWith({
+      teamId: "team-1", action: "invite_sent", actorUid: "owner-1", targetEmail: "member@example.test",
     });
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true, email: "member@example.test" }));
   });

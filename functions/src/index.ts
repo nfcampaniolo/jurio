@@ -608,6 +608,19 @@ export const emailUnsubscribe = onRequest(
   }
 );
 
+// Errori JavaScript e violazioni CSP dal browser (rewrite /client-error e /csp-report in firebase.json)
+export const clientReports = onRequest(
+  {
+    timeoutSeconds: 10,
+    memory: "256MiB",
+    maxInstances: 3,
+  },
+  async (req, res) => {
+    const { executeClientReports } = await import("./monitoring/clientReports.logic.js");
+    return executeClientReports(req, res);
+  }
+);
+
 export const tasksDowngrade = onRequest(async (req, res) => {
   const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
   return executeTasksDowngrade(req, res);
@@ -722,6 +735,28 @@ export const deleteTeam = onRequest(
   async (req, res) => {
     const { executeDeleteTeam } = await import("./team/teammanagement.logic.js");
     return executeDeleteTeam(req, res);
+  }
+);
+
+export const updateTeamSettings = onRequest(
+  {
+    timeoutSeconds: 30,
+    memory: "512MiB",
+  },
+  async (req, res) => {
+    const { executeUpdateTeamSettings } = await import("./team/teammanagement.logic.js");
+    return executeUpdateTeamSettings(req, res);
+  }
+);
+
+export const changeTeamMemberRole = onRequest(
+  {
+    timeoutSeconds: 30,
+    memory: "512MiB",
+  },
+  async (req, res) => {
+    const { executeChangeTeamMemberRole } = await import("./team/teammembers.logic.js");
+    return executeChangeTeamMemberRole(req, res);
   }
 );
 

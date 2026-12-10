@@ -2,8 +2,21 @@ import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { execSync } from "child_process";
+
+/** Versione mostrata in Error Reporting: commit corrente, o data della build se git non c'è. */
+function appRelease(): string {
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+  } catch {
+    return new Date().toISOString().slice(0, 16);
+  }
+}
 
 export default defineConfig({
+  define: {
+    __APP_RELEASE__: JSON.stringify(appRelease()),
+  },
   plugins: [
     react(),
     tailwindcss(),

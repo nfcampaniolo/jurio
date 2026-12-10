@@ -3,9 +3,17 @@ import { FieldValue, WriteBatch, Query } from "firebase-admin/firestore";
 import { withSecureApiEndpoint } from "../_utils";
 import { updateUserDocuments, removeUserVisibilityFromDocuments, validateTeamUser } from "./_utils";
 import { getDb } from "../_deps";
-import { DeleteTeamRequestBody, DeleteTeamResponse, ShareAllTeamDocumentsRequestBody, ShareAllTeamDocumentsResponse } from "./_interfaces";
+import {
+  DeleteTeamRequestBody,
+  DeleteTeamResponse,
+  ShareAllTeamDocumentsRequestBody,
+  ShareAllTeamDocumentsResponse,
+  UpdateTeamSettingsRequestBody,
+  UpdateTeamSettingsResponse,
+} from "./_interfaces";
 import { enqueueCloseTeamEmail } from "../email/team/logic";
 import { logSafeError } from "../_logging";
+import { buildTeamActivity, newTeamActivityRef, recordTeamActivity, TeamActivityDetails } from "./_activity";
 
 const db = getDb();
 
@@ -102,6 +110,15 @@ export async function executeDeleteTeam(req: Request, res: Response): Promise<an
 
     // C) Cancellazione documento principale del team
     currentBatch.delete(teamRef);
+    incrementBatch();
+
+    // D) Registro attività: la sotto-collection activity sopravvive al team fino alla scadenza TTL
+    currentBatch.set(newTeamActivityRef(teamId), buildTeamActivity({
+      teamId,
+      action: "team_deleted",
+      actorUid: requesterUid,
+      details: { members: allMemberIds.length, documentsTransferred: revokeDocumentAccess },
+    }));
     incrementBatch();
 
     if (operationCount > 0) {
@@ -210,6 +227,13 @@ export async function executeShareAllTeamDocuments(req: Request, res: Response):
 
     await bulkWriter.close();
 
+    await recordTeamActivity({
+      teamId,
+      action: "documents_shared",
+      actorUid: callerUid,
+      details: { updatedCount },
+    });
+
     // 6. Risposta al Client
     const responsePayload: ShareAllTeamDocumentsResponse = { 
       success: true, 
@@ -217,6 +241,79 @@ export async function executeShareAllTeamDocuments(req: Request, res: Response):
       message: "Storico condiviso con successo" 
     };
 
+    res.status(200).json(responsePayload);
+  });
+}
+export const TEAM_NAME_MAX_LENGTH = 80;
+
+/** Nome del Workspace: niente caratteri di controllo, spazi compattati, massimo 80 caratteri. */
+export function sanitizeTeamName(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, TEAM_NAME_MAX_LENGTH)
+    .trim();
+}
+
+/**
+ * Nome e visibilità predefinita del Workspace. Sostituisce la scrittura diretta dal client,
+ * che le regole Firestore negano (teams: allow write: if false).
+ */
+export async function executeUpdateTeamSettings(req: Request, res: Response): Promise<any> {
+  return withSecureApiEndpoint(req, res, async (callerUid): Promise<void> => {
+    if (!(await validateTeamUser(callerUid, res))) return;
+
+    const body = (req.body ?? {}) as UpdateTeamSettingsRequestBody;
+    const teamId = typeof body.teamId === "string"
+      ? body.teamId.trim().replace(/[^a-zA-Z0-9_-]/g, "").substring(0, 100)
+      : "";
+    const name = sanitizeTeamName(body.name);
+    const visibility = body.visibilityDefault;
+
+    if (!teamId || !name || (visibility !== "team" && visibility !== "private")) {
+      res.status(400).json({ error: "Bad Request: 'teamId', 'name' e 'visibilityDefault' (team|private) sono obbligatori" });
+      return;
+    }
+
+    const teamRef = db.collection("teams").doc(teamId);
+
+    const outcome = await db.runTransaction(async (tx) => {
+      const teamSnap = await tx.get(teamRef);
+      if (!teamSnap.exists) return "not_found" as const;
+
+      const teamData = teamSnap.data() as Record<string, any>;
+      const owners = Array.isArray(teamData.owners) ? teamData.owners : [];
+      const coOwners = Array.isArray(teamData.co_owners) ? teamData.co_owners : [];
+      if (!owners.includes(callerUid) && !coOwners.includes(callerUid)) return "forbidden" as const;
+
+      const changes: TeamActivityDetails = {};
+      if (teamData.name !== name) changes.name = name;
+      if (teamData.visibility_default !== visibility) changes.visibilityDefault = visibility;
+      if (Object.keys(changes).length === 0) return "unchanged" as const;
+
+      tx.update(teamRef, { name, visibility_default: visibility });
+      tx.set(newTeamActivityRef(teamId), buildTeamActivity({
+        teamId,
+        action: "settings_updated",
+        actorUid: callerUid,
+        details: changes,
+      }));
+      return "updated" as const;
+    });
+
+    if (outcome === "not_found") {
+      res.status(404).json({ error: "Not Found: Team non trovato" });
+      return;
+    }
+    if (outcome === "forbidden") {
+      res.status(403).json({ error: "Forbidden: Solo i proprietari o co-proprietari possono modificare le impostazioni" });
+      return;
+    }
+
+    const responsePayload: UpdateTeamSettingsResponse = { success: true, changed: outcome === "updated" };
     res.status(200).json(responsePayload);
   });
 }

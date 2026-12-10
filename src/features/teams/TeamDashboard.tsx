@@ -4,6 +4,7 @@ import { useTeamDashboard } from "./hooks/useTeamDashboard";
 import TeamSettings from "@/features/teams/components/TeamSettings";
 import TeamVouchers from "@/features/teams/components/TeamVouchers";
 import TeamMembers from "@/features/teams/components/TeamMembers";
+import TeamActivity from "@/features/teams/components/TeamActivity";
 import JoinTeamWithVoucher from "@/features/teams/components/JoinTeamWithVoucher";
 import { YourDocument } from "@/shared/components/YourDocument";
 import { SEO } from "@/shared/components/SEO";
@@ -103,6 +104,7 @@ export default function TeamDashboard() {
           <>
             <TeamSettings team={team} isManager={isManager} />
             <TeamVouchers team={team} />
+            <TeamActivity teamId={team.id} currentUserUid={user.uid} />
           </>
         )}
       </div>

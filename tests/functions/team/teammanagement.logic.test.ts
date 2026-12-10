@@ -10,15 +10,23 @@ const mocks = vi.hoisted(() => {
   const batchUpdate = vi.fn();
   const batchDelete = vi.fn();
   const batchCommit = vi.fn();
+  const batchSet = vi.fn();
+  const buildActivity = vi.fn((input: { action: string }) => ({ activity: input.action, input }));
+  const recordActivity = vi.fn();
+  const activityRef = { path: "teams/team-1/activity/a1" };
   const bulkUpdate = vi.fn();
   const bulkClose = vi.fn();
   const enqueueClose = vi.fn();
   const updateDocs = vi.fn();
   const removeVisibility = vi.fn();
   const collection = vi.fn();
-  const db = { collection, batch: vi.fn(), bulkWriter: vi.fn() };
+  const txGet = vi.fn();
+  const txUpdate = vi.fn();
+  const txSet = vi.fn();
+  const db = { collection, batch: vi.fn(), bulkWriter: vi.fn(), runTransaction: vi.fn() };
   return {
     secure, validate, registerGet, teamGet, membersGet, documentQueryGet, batchUpdate, batchDelete, batchCommit,
+    batchSet, buildActivity, recordActivity, activityRef, txGet, txUpdate, txSet,
     bulkUpdate, bulkClose, enqueueClose, updateDocs, removeVisibility, collection, db,
   };
 });
@@ -34,6 +42,11 @@ vi.mock("@functions/team/_utils", async (importOriginal) => ({
   removeUserVisibilityFromDocuments: mocks.removeVisibility,
 }));
 vi.mock("@functions/email/team/logic", () => ({ enqueueCloseTeamEmail: mocks.enqueueClose }));
+vi.mock("@functions/team/_activity", () => ({
+  buildTeamActivity: mocks.buildActivity,
+  newTeamActivityRef: vi.fn(() => mocks.activityRef),
+  recordTeamActivity: mocks.recordActivity,
+}));
 vi.mock("firebase-admin/firestore", () => ({
   FieldValue: {
     delete: vi.fn(() => ({ delete: true })),
@@ -55,6 +68,7 @@ describe("team management endpoints", () => {
       update: mocks.batchUpdate,
       delete: mocks.batchDelete,
       commit: mocks.batchCommit,
+      set: mocks.batchSet,
     });
     mocks.batchCommit.mockResolvedValue(undefined);
     mocks.db.bulkWriter.mockReturnValue({ update: mocks.bulkUpdate, close: mocks.bulkClose });
@@ -62,8 +76,16 @@ describe("team management endpoints", () => {
     mocks.enqueueClose.mockResolvedValue(undefined);
     mocks.updateDocs.mockResolvedValue(undefined);
     mocks.removeVisibility.mockResolvedValue(undefined);
+    mocks.db.runTransaction.mockImplementation((callback: (tx: unknown) => Promise<unknown>) => callback({
+      get: mocks.txGet, update: mocks.txUpdate, set: mocks.txSet,
+    }));
+    mocks.txGet.mockResolvedValue({
+      exists: true,
+      data: () => ({ owners: ["owner-1"], co_owners: [], name: "Workspace", visibility_default: "private" }),
+    });
     mocks.collection.mockImplementation((name: string) => ({
-      doc: vi.fn(() => ({
+      doc: vi.fn((id?: string) => ({
+        id,
         get: name === "register" ? mocks.registerGet : mocks.teamGet,
         collection: vi.fn(() => ({ get: mocks.membersGet })),
       })),
@@ -111,6 +133,7 @@ describe("team management endpoints", () => {
     // Assert
     expect(mocks.batchDelete).toHaveBeenCalledWith(expect.objectContaining({ collection: expect.any(Function) }));
     expect(mocks.batchCommit).toHaveBeenCalledOnce();
+    expect(mocks.batchSet).toHaveBeenCalledWith(mocks.activityRef, expect.objectContaining({ activity: "team_deleted" }));
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
   });
@@ -136,6 +159,12 @@ describe("team management endpoints", () => {
     expect(mocks.batchUpdate).toHaveBeenCalledTimes(4);
     expect(mocks.batchDelete).toHaveBeenCalledWith(memberRef);
     expect(mocks.enqueueClose).toHaveBeenCalledWith({ email: ["owner@example.test", "member@example.test"], teamName: "Workspace" });
+    expect(mocks.buildActivity).toHaveBeenCalledWith({
+      teamId: "team-1",
+      action: "team_deleted",
+      actorUid: "owner-1",
+      details: { members: 2, documentsTransferred: true },
+    });
     expect(res.status).toHaveBeenCalledWith(200);
   });
 
@@ -183,6 +212,9 @@ describe("team management endpoints", () => {
     expect(mocks.bulkUpdate).toHaveBeenCalledTimes(3);
     expect(mocks.bulkClose).toHaveBeenCalledOnce();
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ success: true, updatedCount: 3 }));
+    expect(mocks.recordActivity).toHaveBeenCalledWith({
+      teamId: "team-1", action: "documents_shared", actorUid: "owner-1", details: { updatedCount: 3 },
+    });
   });
 
   it("blocks history sharing for callers who are not team managers", async () => {
@@ -198,5 +230,98 @@ describe("team management endpoints", () => {
     expect(res.status).toHaveBeenCalledWith(403);
     expect(mocks.membersGet).not.toHaveBeenCalled();
     expect(mocks.db.bulkWriter).not.toHaveBeenCalled();
+  });
+
+  describe("updateTeamSettings", () => {
+    it("sanitizes the workspace name", async () => {
+      const { sanitizeTeamName, TEAM_NAME_MAX_LENGTH } = await import("@functions/team/teammanagement.logic");
+
+      expect(sanitizeTeamName("  Studio \n\t Rossi  ")).toBe("Studio Rossi");
+      expect(sanitizeTeamName("x".repeat(200))).toHaveLength(TEAM_NAME_MAX_LENGTH);
+      expect(sanitizeTeamName(42)).toBe("");
+    });
+
+    it("rejects an empty name or an unknown visibility before opening a transaction", async () => {
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res1 = response();
+      const res2 = response();
+
+      await executeUpdateTeamSettings({ body: { teamId: "team-1", name: "   ", visibilityDefault: "team" } } as never, res1 as never);
+      await executeUpdateTeamSettings({ body: { teamId: "team-1", name: "Studio", visibilityDefault: "public" } } as never, res2 as never);
+
+      expect(res1.status).toHaveBeenCalledWith(400);
+      expect(res2.status).toHaveBeenCalledWith(400);
+      expect(mocks.db.runTransaction).not.toHaveBeenCalled();
+    });
+
+    it("updates name and visibility and records the change in the same transaction", async () => {
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res = response();
+
+      await executeUpdateTeamSettings({
+        body: { teamId: "team-1", name: "  Studio Rossi ", visibilityDefault: "team" },
+      } as never, res as never);
+
+      expect(mocks.txUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "team-1" }),
+        { name: "Studio Rossi", visibility_default: "team" }
+      );
+      expect(mocks.buildActivity).toHaveBeenCalledWith({
+        teamId: "team-1",
+        action: "settings_updated",
+        actorUid: "owner-1",
+        details: { name: "Studio Rossi", visibilityDefault: "team" },
+      });
+      expect(mocks.txSet).toHaveBeenCalledWith(mocks.activityRef, expect.objectContaining({ activity: "settings_updated" }));
+      expect(res.status).toHaveBeenCalledWith(200);
+      expect(res.json).toHaveBeenCalledWith({ success: true, changed: true });
+    });
+
+    it("lets co-owners save the settings", async () => {
+      mocks.txGet.mockResolvedValue({
+        exists: true,
+        data: () => ({ owners: ["other"], co_owners: ["owner-1"], name: "Workspace", visibility_default: "private" }),
+      });
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res = response();
+
+      await executeUpdateTeamSettings({ body: { teamId: "team-1", name: "Workspace", visibilityDefault: "team" } } as never, res as never);
+
+      expect(mocks.buildActivity).toHaveBeenCalledWith(expect.objectContaining({ details: { visibilityDefault: "team" } }));
+      expect(res.status).toHaveBeenCalledWith(200);
+    });
+
+    it("does not write or log anything when nothing changed", async () => {
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res = response();
+
+      await executeUpdateTeamSettings({ body: { teamId: "team-1", name: "Workspace", visibilityDefault: "private" } } as never, res as never);
+
+      expect(mocks.txUpdate).not.toHaveBeenCalled();
+      expect(mocks.txSet).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith({ success: true, changed: false });
+    });
+
+    it("forbids members who are not owners or co-owners", async () => {
+      mocks.txGet.mockResolvedValue({ exists: true, data: () => ({ owners: ["other"], co_owners: [] }) });
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res = response();
+
+      await executeUpdateTeamSettings({ body: { teamId: "team-1", name: "Mio", visibilityDefault: "team" } } as never, res as never);
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(mocks.txUpdate).not.toHaveBeenCalled();
+      expect(mocks.txSet).not.toHaveBeenCalled();
+    });
+
+    it("returns not found for a missing team", async () => {
+      mocks.txGet.mockResolvedValue({ exists: false, data: () => undefined });
+      const { executeUpdateTeamSettings } = await import("@functions/team/teammanagement.logic");
+      const res = response();
+
+      await executeUpdateTeamSettings({ body: { teamId: "team-x", name: "Mio", visibilityDefault: "team" } } as never, res as never);
+
+      expect(res.status).toHaveBeenCalledWith(404);
+    });
   });
 });

@@ -17,6 +17,64 @@
       ],
       "cleanUrls": true,
       "trailingSlash": false,
+      "headers": [
+        {
+          "source": "**",
+          "headers": [
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "Referrer-Policy",
+              "value": "strict-origin-when-cross-origin"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "SAMEORIGIN"
+            },
+            {
+              "key": "Permissions-Policy",
+              "value": "camera=(), geolocation=(), payment=(), usb=(), microphone=(self)"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors 'self'; base-uri 'self'"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.googletagmanager.com https://*.googletagmanager.com https://www.google.com https://www.gstatic.com https://apis.google.com https://accounts.google.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://accounts.google.com https://www.gstatic.com; img-src 'self' data: blob: https:; font-src 'self' data:; media-src 'self' blob: data: https://firebasestorage.googleapis.com; connect-src 'self' blob: data: https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com https://*.a.run.app https://*.cloudfunctions.net https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://www.google.com https://unpkg.com https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://login.microsoftonline.com https://graph.microsoft.com; frame-src 'self' blob: data: https://*.firebaseapp.com https://firebasestorage.googleapis.com https://www.google.com https://recaptcha.google.com https://accounts.google.com https://docs.google.com https://drive.google.com https://login.microsoftonline.com https://www.googletagmanager.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; report-uri /csp-report"
+            }
+          ]
+        },
+        {
+          "source": "/assets/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "public, max-age=31536000, immutable"
+            }
+          ]
+        },
+        {
+          "source": "**/*.html",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "regex": "^/[^.]*$",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        }
+      ],
       "redirects": [
         {
           "source": "/supporto-word",
@@ -70,6 +128,20 @@
           "source": "/email/disiscrizione",
           "function": {
             "functionId": "emailUnsubscribe",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/client-error",
+          "function": {
+            "functionId": "clientReports",
+            "region": "europe-west1"
+          }
+        },
+        {
+          "source": "/csp-report",
+          "function": {
+            "functionId": "clientReports",
             "region": "europe-west1"
           }
         },

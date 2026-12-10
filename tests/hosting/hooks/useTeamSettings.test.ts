@@ -3,15 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 import type { Team } from "@/interfaces/interfaces";
 
 /* ---------- hoisted mocks ---------- */
-const {
-  mockToast,
-  mockFetchWithSecurity,
-  mockGetAssign,
-  mockFirestoreDb,
-  mockGetDb,
-  mockDoc,
-  mockUpdateDoc,
-} = vi.hoisted(() => ({
+const { mockToast, mockFetchWithSecurity, mockGetAssign } = vi.hoisted(() => ({
   mockToast: {
     success: vi.fn(),
     error: vi.fn(),
@@ -20,14 +12,8 @@ const {
   mockGetAssign: vi.fn(() => ({
     SHARE_ALL_URL: "https://api.jurio.it/assign/share-all",
     DELETE_TEAM_ENDPOINT: "https://api.jurio.it/assign/delete-team",
+    UPDATE_TEAM_SETTINGS_URL: "https://api.jurio.it/assign/team-settings",
   })),
-  mockFirestoreDb: { firestore: "mockDb" },
-  mockGetDb: vi.fn(),
-  mockDoc: vi.fn((...args: unknown[]) => ({
-    type: "doc",
-    path: args.slice(1).join("/"),
-  })),
-  mockUpdateDoc: vi.fn().mockResolvedValue(undefined),
 }));
 
 /* ---------- mock modules ---------- */
@@ -43,17 +29,6 @@ vi.mock("@/config/apiClient", () => ({
 vi.mock("@/config/env", () => ({
   __esModule: true,
   getAssign: () => mockGetAssign(),
-}));
-
-vi.mock("@/infrastructure/db", () => ({
-  __esModule: true,
-  getDb: () => mockGetDb(),
-}));
-
-vi.mock("firebase/firestore", () => ({
-  __esModule: true,
-  doc: (...args: unknown[]) => mockDoc(...args),
-  updateDoc: (ref: unknown, data: unknown) => mockUpdateDoc(ref, data),
 }));
 
 /* ---------- subject under test ---------- */
@@ -75,7 +50,6 @@ describe("useTeamSettings Hook Suite", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetDb.mockResolvedValue(mockFirestoreDb);
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -118,12 +92,13 @@ describe("useTeamSettings Hook Suite", () => {
       });
 
       expect(event.preventDefault).toHaveBeenCalled();
-      expect(mockGetDb).not.toHaveBeenCalled();
-      expect(mockUpdateDoc).not.toHaveBeenCalled();
+      expect(mockFetchWithSecurity).not.toHaveBeenCalled();
       expect(result.current.saving).toBe(false);
     });
 
-    test("salva correttamente il nuovo nome trimmato e la visibilità predefinita su Firestore", async () => {
+    test("salva il nome trimmato e la visibilità predefinita tramite l'endpoint del server", async () => {
+      mockFetchWithSecurity.mockResolvedValueOnce({ ok: true });
+
       const { result } = renderHook(() =>
         useTeamSettings({ team: sampleTeam, isManager: true })
       );
@@ -138,20 +113,17 @@ describe("useTeamSettings Hook Suite", () => {
         await result.current.handleSave(event);
       });
 
-      expect(mockDoc).toHaveBeenCalledWith(mockFirestoreDb, "teams", "team_jurio_1");
-      expect(mockUpdateDoc).toHaveBeenCalledWith(
-        expect.objectContaining({ path: "teams/team_jurio_1" }),
-        {
-          name: "Studio Legale Associato",
-          visibility_default: "private",
-        }
-      );
+      expect(mockFetchWithSecurity).toHaveBeenCalledWith("https://api.jurio.it/assign/team-settings", {
+        teamId: "team_jurio_1",
+        name: "Studio Legale Associato",
+        visibilityDefault: "private",
+      });
       expect(mockToast.success).toHaveBeenCalledWith("Impostazioni salvate con successo!");
       expect(result.current.saving).toBe(false);
     });
 
     test("gestisce errore durante il salvataggio mostrando il relativo toast", async () => {
-      mockUpdateDoc.mockRejectedValueOnce(new Error("Firestore update failed"));
+      mockFetchWithSecurity.mockResolvedValueOnce({ ok: false, status: 403 });
 
       const { result } = renderHook(() =>
         useTeamSettings({ team: sampleTeam, isManager: true })

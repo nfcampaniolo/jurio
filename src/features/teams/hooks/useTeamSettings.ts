@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { doc, updateDoc } from "firebase/firestore";
 import { toast } from "react-hot-toast";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { getAssign } from "@/config/env";
-import { getDb } from "@/infrastructure/db";
 import type { Team } from "@/interfaces/interfaces";
 
 export interface UseTeamSettingsProps {
@@ -13,6 +11,7 @@ export interface UseTeamSettingsProps {
 
 const SHARE_ALL_URL = getAssign().SHARE_ALL_URL;
 const DELETE_TEAM_ENDPOINT = getAssign().DELETE_TEAM_ENDPOINT;
+const UPDATE_TEAM_SETTINGS_URL = getAssign().UPDATE_TEAM_SETTINGS_URL;
 
 export function useTeamSettings({ team, isManager }: UseTeamSettingsProps) {
   const [name, setName] = useState(team.name);
@@ -28,12 +27,18 @@ export function useTeamSettings({ team, isManager }: UseTeamSettingsProps) {
 
     setSaving(true);
     try {
-      const db = await getDb();
-      const teamRef = doc(db, "teams", team.id);
-      await updateDoc(teamRef, {
+      if (!UPDATE_TEAM_SETTINGS_URL) throw new Error("URL Cloud Function non configurato");
+
+      const res = await fetchWithSecurity(UPDATE_TEAM_SETTINGS_URL, {
+        teamId: team.id,
         name: name.trim(),
-        visibility_default: isTeamDefault ? "team" : "private",
+        visibilityDefault: isTeamDefault ? "team" : "private",
       });
+
+      if (!res.ok) {
+        throw new Error("Errore durante la risposta dal server");
+      }
+
       toast.success("Impostazioni salvate con successo!");
     } catch (error: unknown) {
       console.error(error);

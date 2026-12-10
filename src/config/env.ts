@@ -41,6 +41,8 @@ export function getAssign() {
     SHARE_ALL_URL: String(env.VITE_SHARE_ALL_URL ?? ""),
     REMOVE_MEMBER_ENDPOINT: String(env.VITE_REMOVE_MEMBER_ENDPOINT ?? ""),
     DELETE_TEAM_ENDPOINT: String(env.VITE_DELETE_TEAM_ENDPOINT ?? ""),
+    UPDATE_TEAM_SETTINGS_URL: String(env.VITE_UPDATE_TEAM_SETTINGS_URL ?? ""),
+    CHANGE_MEMBER_ROLE_URL: String(env.VITE_CHANGE_MEMBER_ROLE_URL ?? ""),
   };
 };
 

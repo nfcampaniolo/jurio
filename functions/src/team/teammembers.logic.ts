@@ -2,10 +2,19 @@ import { Request, Response } from "express";
 import { withSecureApiEndpoint } from "../_utils";
 import { getDb, getAdminAuth, getAdmin } from "../_deps";
 import { FieldValue } from "firebase-admin/firestore";
-import { AssignTeamSeatRequestBody, AssignTeamSeatResponse,  RemoveTeamMemberRequestBody, RemoveTeamMemberResponse } from "./_interfaces";
+import {
+  AssignTeamSeatRequestBody,
+  AssignTeamSeatResponse,
+  ChangeTeamMemberRoleRequestBody,
+  ChangeTeamMemberRoleResponse,
+  RemoveTeamMemberRequestBody,
+  RemoveTeamMemberResponse,
+  TeamMemberRole,
+} from "./_interfaces";
 import { enqueueWelcomeTeamEmail, enqueueRemoveTeamEmail } from "../email/team/logic";
 import { updateUserDocuments, removeUserVisibilityFromDocuments, validateTeamUser } from "./_utils";
 import { logSafeError } from "../_logging";
+import { buildTeamActivity, newTeamActivityRef } from "./_activity";
 
 const db = getDb();
 const admin = getAdmin();
@@ -169,6 +178,15 @@ export async function executeAssignTeamSeat(req: Request, res: Response): Promis
         update: now
       }, { merge: true });
 
+      tx.set(newTeamActivityRef(teamId), buildTeamActivity({
+        teamId,
+        action: isInviteFlow ? "member_added" : "member_joined",
+        actorUid: callerUid,
+        targetUid,
+        targetEmail,
+        details: { seatConsumed: grantBusiness },
+      }));
+
       const teamNameStr = typeof teamData.name === "string" ? teamData.name : "Workspace";
 
       return { 
@@ -276,6 +294,16 @@ export async function executeRemoveTeamMember(req: Request, res: Response): Prom
     });
     
     batch.delete(teamMemberRef);
+
+    batch.set(newTeamActivityRef(teamId), buildTeamActivity({
+      teamId,
+      action: isSelfLeave ? "member_left" : "member_removed",
+      actorUid: requesterUid,
+      targetUid: uidDelete,
+      targetEmail,
+      details: { documentsTransferred: revokeDocumentAccess },
+    }));
+
     await batch.commit();
 
     // 7. Effetti collaterali (Invio email di rimozione se non è auto-uscita)
@@ -295,6 +323,100 @@ export async function executeRemoveTeamMember(req: Request, res: Response): Prom
       message: "Team member removed successfully" 
     };
 
+    res.status(200).json(responsePayload);
+  });
+}
+const TEAM_MEMBER_ROLES: readonly TeamMemberRole[] = ["owner", "co-owner", "editor", "viewer"];
+
+function isTeamMemberRole(value: unknown): value is TeamMemberRole {
+  return typeof value === "string" && (TEAM_MEMBER_ROLES as readonly string[]).includes(value);
+}
+
+/**
+ * Cambio di ruolo di un membro. Solo un owner può farlo (promuovere a owner è un'escalation
+ * di privilegi) e mai su sé stesso, quindi resta sempre almeno un owner.
+ * Il ruolo nel documento members e gli array owners/co_owners del team, che sono quelli
+ * usati per i permessi, vengono aggiornati insieme nella stessa transazione.
+ */
+export async function executeChangeTeamMemberRole(req: Request, res: Response): Promise<any> {
+  return withSecureApiEndpoint(req, res, async (callerUid): Promise<void> => {
+    if (!(await validateTeamUser(callerUid, res))) return;
+
+    const body = (req.body ?? {}) as ChangeTeamMemberRoleRequestBody;
+    const teamId = typeof body.teamId === "string"
+      ? body.teamId.trim().replace(/[^a-zA-Z0-9_-]/g, "").substring(0, 100)
+      : "";
+    const targetUid = typeof body.targetUid === "string"
+      ? body.targetUid.trim().replace(/[^a-zA-Z0-9_-]/g, "").substring(0, 100)
+      : "";
+    const role = body.role;
+
+    if (!teamId || !targetUid || !isTeamMemberRole(role)) {
+      res.status(400).json({ error: "Bad Request: 'teamId', 'targetUid' e 'role' (owner|co-owner|editor|viewer) sono obbligatori" });
+      return;
+    }
+    if (targetUid === callerUid) {
+      res.status(400).json({ error: "Bad Request: Non puoi cambiare il tuo stesso ruolo" });
+      return;
+    }
+
+    const teamRef = db.collection("teams").doc(teamId);
+    const memberRef = teamRef.collection("members").doc(targetUid);
+
+    const outcome = await db.runTransaction(async (tx) => {
+      const [teamSnap, memberSnap] = await Promise.all([tx.get(teamRef), tx.get(memberRef)]);
+      if (!teamSnap.exists) return { status: "not_found" as const };
+
+      const teamData = teamSnap.data() as Record<string, any>;
+      const owners: string[] = Array.isArray(teamData.owners) ? teamData.owners : [];
+      const coOwners: string[] = Array.isArray(teamData.co_owners) ? teamData.co_owners : [];
+      const memberIds: string[] = Array.isArray(teamData.member_ids) ? teamData.member_ids : [];
+
+      if (!owners.includes(callerUid)) return { status: "forbidden" as const };
+      if (!memberSnap.exists || !memberIds.includes(targetUid)) return { status: "not_member" as const };
+
+      const memberData = memberSnap.data() as Record<string, any>;
+      const previousRole = isTeamMemberRole(memberData.role) ? memberData.role : "editor";
+      const arraysInSync =
+        owners.includes(targetUid) === (role === "owner") &&
+        coOwners.includes(targetUid) === (role === "co-owner");
+
+      if (previousRole === role && arraysInSync) return { status: "unchanged" as const };
+
+      tx.update(memberRef, { role });
+      tx.update(teamRef, {
+        owners: role === "owner" ? FieldValue.arrayUnion(targetUid) : FieldValue.arrayRemove(targetUid),
+        co_owners: role === "co-owner" ? FieldValue.arrayUnion(targetUid) : FieldValue.arrayRemove(targetUid),
+      });
+      tx.set(newTeamActivityRef(teamId), buildTeamActivity({
+        teamId,
+        action: "role_changed",
+        actorUid: callerUid,
+        targetUid,
+        targetEmail: typeof memberData.email === "string" ? memberData.email : undefined,
+        details: { from: previousRole, to: role },
+      }));
+      return { status: "updated" as const };
+    });
+
+    if (outcome.status === "not_found") {
+      res.status(404).json({ error: "Not Found: Team non trovato" });
+      return;
+    }
+    if (outcome.status === "forbidden") {
+      res.status(403).json({ error: "Forbidden: Solo i proprietari possono cambiare i ruoli" });
+      return;
+    }
+    if (outcome.status === "not_member") {
+      res.status(404).json({ error: "Not Found: L'utente non fa parte del Workspace" });
+      return;
+    }
+
+    const responsePayload: ChangeTeamMemberRoleResponse = {
+      success: true,
+      changed: outcome.status === "updated",
+      role,
+    };
     res.status(200).json(responsePayload);
   });
 }

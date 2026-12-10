@@ -33,6 +33,9 @@ const mocks = vi.hoisted(() => {
     "executeSendPasswordResetEmail",
     "executeDeleteTeam",
     "executeShareAllTeamDocuments",
+    "executeUpdateTeamSettings",
+    "executeChangeTeamMemberRole",
+    "executeClientReports",
     "executeListCloudFiles",
     "executeDownloadCloudFile",
     "handleEmbeddingCreation",
@@ -140,6 +143,7 @@ vi.mock("../../functions/src/admin/reason.logic", () => ({
 vi.mock("../../functions/src/team/teammembers.logic", () => ({
   executeAssignTeamSeat: mocks.handlers.executeAssignTeamSeat,
   executeRemoveTeamMember: mocks.handlers.executeRemoveTeamMember,
+  executeChangeTeamMemberRole: mocks.handlers.executeChangeTeamMemberRole,
 }));
 vi.mock("../../functions/src/team/teamsharing.logic", () => ({
   executeVerifyVoucher: mocks.handlers.executeVerifyVoucher,
@@ -154,6 +158,10 @@ vi.mock("../../functions/src/auth/passwordReset.logic", () => ({
 vi.mock("../../functions/src/team/teammanagement.logic", () => ({
   executeDeleteTeam: mocks.handlers.executeDeleteTeam,
   executeShareAllTeamDocuments: mocks.handlers.executeShareAllTeamDocuments,
+  executeUpdateTeamSettings: mocks.handlers.executeUpdateTeamSettings,
+}));
+vi.mock("../../functions/src/monitoring/clientReports.logic", () => ({
+  executeClientReports: mocks.handlers.executeClientReports,
 }));
 vi.mock("../../functions/src/cloud/googledrive.logic", () => ({
   executeListCloudFiles: mocks.handlers.executeListCloudFiles,
@@ -244,6 +252,9 @@ const requestDispatches: Array<[keyof typeof functions, keyof typeof mocks.handl
   ["sendVerificationEmail", "executeSendVerificationEmail"],
   ["sendPasswordResetEmail", "executeSendPasswordResetEmail"],
   ["shareAllTeamDocuments", "executeShareAllTeamDocuments"],
+  ["updateTeamSettings", "executeUpdateTeamSettings"],
+  ["changeTeamMemberRole", "executeChangeTeamMemberRole"],
+  ["clientReports", "executeClientReports"],
   ["listCloudFiles", "executeListCloudFiles"],
   ["downloadCloudFile", "executeDownloadCloudFile"],
   ["emailUnsubscribe", "executeEmailUnsubscribe"],
@@ -272,7 +283,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(55);
+    expect(exportedRegistrations).toHaveLength(58);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({

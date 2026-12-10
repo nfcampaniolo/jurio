@@ -4,6 +4,7 @@ import { getDb } from "../_deps";
 import { VerifyVoucherRequestBody, VerifyVoucherResponse, SendTeamInviteEmailRequestBody, SendTeamInviteEmailResponse } from "./_interfaces";
 import { enqueueVoucherEmail } from "../email/team/logic";
 import { validateTeamUser } from "./_utils";
+import { recordTeamActivity } from "./_activity";
 
 const db = getDb();
 
@@ -123,6 +124,13 @@ export async function executeSendTeamInviteEmail(req: Request, res: Response): P
       email: targetEmail,
       voucherCode: voucher,
       teamName: teamNameStr
+    });
+
+    await recordTeamActivity({
+      teamId,
+      action: "invite_sent",
+      actorUid: callerUid,
+      targetEmail,
     });
 
     // 5. Risposta al Client

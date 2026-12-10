@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, onSnapshot, doc, getDoc, updateDoc } from "firebase/firestore";
+import { collection, onSnapshot, doc, getDoc } from "firebase/firestore";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-hot-toast";
 import { fetchWithSecurity } from "@/config/apiClient";
@@ -19,6 +19,7 @@ export interface UseTeamMembersProps {
 }
 
 const REMOVE_MEMBER_ENDPOINT = getAssign().REMOVE_MEMBER_ENDPOINT;
+const CHANGE_MEMBER_ROLE_URL = getAssign().CHANGE_MEMBER_ROLE_URL;
 
 export function useTeamMembers({ teamId, currentUserUid }: UseTeamMembersProps) {
   const [members, setMembers] = useState<EnrichedTeamMember[]>([]);
@@ -101,12 +102,29 @@ export function useTeamMembers({ teamId, currentUserUid }: UseTeamMembersProps) 
     }
 
     try {
-      const db = await getDb();
-      const memberRef = doc(db, `teams/${teamId}/members/${targetUid}`);
-      await updateDoc(memberRef, { role: newRole });
+      if (!CHANGE_MEMBER_ROLE_URL) throw new Error("URL Cloud Function non configurato");
+
+      const response = await fetchWithSecurity(CHANGE_MEMBER_ROLE_URL, {
+        teamId,
+        targetUid,
+        role: newRole,
+      });
+
+      if (response.status === 403) {
+        toast.error("Solo i proprietari del Workspace possono cambiare i ruoli.");
+        return;
+      }
+      if (!response.ok) {
+        throw new Error("Errore durante la risposta dal server");
+      }
+
+      // Il ruolo arriva anche dalla sottoscrizione ai membri; l'aggiornamento locale evita il ritardo.
+      setMembers((prev) =>
+        prev.map((m) => (m.uid === targetUid ? { ...m, role: newRole as TeamMember["role"] } : m))
+      );
       toast.success("Ruolo aggiornato con successo");
     } catch (e: unknown) {
-      toast.error("Errore nell'aggiornamento. Controlla i permessi.");
+      toast.error("Errore nell'aggiornamento del ruolo. Riprova.");
       console.error(e);
     }
   };

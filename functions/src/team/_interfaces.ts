@@ -66,3 +66,29 @@ export interface RemoveTeamMemberResponse {
   success: boolean;
   message: string;
 }
+export type TeamVisibilityDefault = "team" | "private";
+
+export interface UpdateTeamSettingsRequestBody {
+  teamId?: unknown;
+  name?: unknown;
+  visibilityDefault?: unknown;
+}
+
+export interface UpdateTeamSettingsResponse {
+  success: boolean;
+  changed: boolean;
+}
+
+export type TeamMemberRole = "owner" | "co-owner" | "editor" | "viewer";
+
+export interface ChangeTeamMemberRoleRequestBody {
+  teamId?: unknown;
+  targetUid?: unknown;
+  role?: unknown;
+}
+
+export interface ChangeTeamMemberRoleResponse {
+  success: boolean;
+  changed: boolean;
+  role: TeamMemberRole;
+}
