@@ -25,6 +25,11 @@ vi.mock("react-icons/fi", () => ({
   FiCopy: (props: React.SVGProps<SVGSVGElement>) => <svg data-testid="fi-copy" {...props} />,
 }));
 
+/* Il riquadro di contatto ha i suoi test (ParlaConNoi.test.tsx): qui basta sapere che è montato. */
+vi.mock("@/shared/components/ParlaConNoi", () => ({
+  ParlaConNoi: ({ argomento }: { argomento?: string }) => <div data-testid="parla-con-noi">{argomento}</div>,
+}));
+
 /* ---------- component ---------- */
 import ConfigurazioneLeChat from "@/features/guide/components/ConfigurazioneLeChat";
 
@@ -134,5 +139,10 @@ describe("Guida - ConfigurazioneLeChat Component Suite", () => {
     expect(
       screen.getByText(/Figura 3: Vista Vibe con connettore Jurio/i)
     ).toBeInTheDocument();
+  });
+
+  test("chiude la guida con il contatto diretto al team", () => {
+    render(<ConfigurazioneLeChat />);
+    expect(screen.getByTestId("parla-con-noi")).toHaveTextContent("Connettore MCP per Le Chat e Vibe");
   });
 });

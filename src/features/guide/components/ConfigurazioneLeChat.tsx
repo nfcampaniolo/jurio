@@ -1,5 +1,6 @@
 import { toast } from "react-hot-toast";
 import { FiCopy } from "react-icons/fi";
+import { ParlaConNoi } from "@/shared/components/ParlaConNoi";
 
 export default function ConfigurazioneLeChat() {
   const mcpUrl = "https://jurio.it/mcp";
@@ -200,6 +201,8 @@ export default function ConfigurazioneLeChat() {
           </p>
         </div>
       </section>
+
+      <ParlaConNoi argomento="Connettore MCP per Le Chat e Vibe" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { ParlaConNoi } from "@/shared/components/ParlaConNoi";
 
 const WORD_SITE_URL = "https://word.jurio.it";
 
@@ -440,6 +441,8 @@ export default function AddInWord() {
           .
         </p>
       </section>
+
+      <ParlaConNoi argomento="Add-in Word" />
     </div>
   );
 }

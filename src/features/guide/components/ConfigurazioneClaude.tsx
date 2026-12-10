@@ -1,5 +1,6 @@
 import { toast } from "react-hot-toast";
 import { FiCopy } from "react-icons/fi";
+import { ParlaConNoi } from "@/shared/components/ParlaConNoi";
 
 export default function ConfigurazioneClaude() {
   const mcpUrl = "https://jurio.it/mcp";
@@ -244,6 +245,8 @@ export default function ConfigurazioneClaude() {
           </div>
         </div>
       </section>
+
+      <ParlaConNoi argomento="Connettore MCP per Claude" />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { ParlaConNoi } from "@/shared/components/ParlaConNoi";
 
 export const SupportSidebar: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -80,6 +81,8 @@ export const SupportSidebar: React.FC = () => {
           </div>
           <div className="absolute -right-6 -bottom-6 w-24 h-24 bg-(--color-text)/5 rounded-full blur-2xl group-hover:bg-(--color-text)/10 transition-all pointer-events-none" />
         </div>
+
+        <ParlaConNoi argomento="Assistenza" livello="h3" />
       </div>
     </aside>
   );

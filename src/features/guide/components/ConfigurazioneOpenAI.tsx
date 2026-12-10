@@ -1,5 +1,6 @@
 import { toast } from "react-hot-toast";
 import { FiCopy } from "react-icons/fi";
+import { ParlaConNoi } from "@/shared/components/ParlaConNoi";
 
 export default function ConfigurazioneOpenAI() {
   const mcpUrl = "https://jurio.it/mcp";
@@ -81,6 +82,8 @@ export default function ConfigurazioneOpenAI() {
         </figure>
         <p className="text-sm text-(--color-muted) font-light">Se non puoi creare il connettore, chiedi all'amministratore del workspace di verificare piano, autorizzazioni e impostazioni MCP. Per assistenza, visita <a href="/contatti" className="font-bold underline underline-offset-2 text-(--color-text) hover:text-(--color-primary)">/contatti</a>.</p>
       </section>
+
+      <ParlaConNoi argomento="Connettore MCP per ChatGPT" />
     </div>
   );
 }
