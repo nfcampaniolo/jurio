@@ -1,21 +1,10 @@
 name: Deploy
 
-# dev: parte da solo dopo i controlli di ogni push su main (quality.yml → deploy-dev).
-# prod: solo a mano (Actions → Deploy → Run workflow), solo da main, scrivendo "jurio-it" come conferma.
+# Solo a mano (Actions → Deploy → Run workflow). Il deploy automatico su dev dopo ogni push è disattivato.
+# prod: solo da main, scrivendo "jurio-it" come conferma.
 # Accesso a GCP senza chiavi: Workload Identity Federation (variabili del repo, vedi docs/ci-deploy.md).
 
 on:
-  workflow_call:
-    inputs:
-      environment:
-        type: string
-        required: true
-      targets:
-        type: string
-        default: all
-      confirm:
-        type: string
-        default: ""
   workflow_dispatch:
     inputs:
       environment:
@@ -79,11 +68,26 @@ jobs:
             functions/package-lock.json
             word/package-lock.json
 
+      # Variabili scelte in modo esplicito: con "prod && PROD || DEV" una variabile di prod vuota
+      # farebbe ricadere il deploy di prod sulle credenziali di dev.
+      - name: Verifica configurazione Workload Identity
+        env:
+          WIF_PROVIDER: ${{ inputs.environment == 'prod' && vars.PROD_WIF_PROVIDER || '' }}${{ inputs.environment == 'dev' && vars.DEV_WIF_PROVIDER || '' }}
+          DEPLOY_SA: ${{ inputs.environment == 'prod' && vars.PROD_DEPLOY_SA || '' }}${{ inputs.environment == 'dev' && vars.DEV_DEPLOY_SA || '' }}
+        run: |
+          if [ -z "$WIF_PROVIDER" ] || [ -z "$DEPLOY_SA" ]; then
+            ENV_UPPER=$(echo "$ALIAS" | tr a-z A-Z)
+            echo "::error::Mancano le variabili ${ENV_UPPER}_WIF_PROVIDER e/o ${ENV_UPPER}_DEPLOY_SA (Settings > Secrets and variables > Actions > Variables). Vedi docs/ci-deploy.md."
+            exit 1
+          fi
+          echo "WIF_PROVIDER=$WIF_PROVIDER" >> "$GITHUB_ENV"
+          echo "DEPLOY_SA=$DEPLOY_SA" >> "$GITHUB_ENV"
+
       - name: Autenticazione a Google Cloud
         uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: ${{ inputs.environment == 'prod' && vars.PROD_WIF_PROVIDER || vars.DEV_WIF_PROVIDER }}
-          service_account: ${{ inputs.environment == 'prod' && vars.PROD_DEPLOY_SA || vars.DEV_DEPLOY_SA }}
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOY_SA }}
 
       - name: Install Firebase CLI
         run: npm install --global firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}

@@ -1,12 +1,13 @@
-# CI, anteprime e deploy
+# CI e deploy
 
 | Workflow | Quando | Cosa fa |
 |---|---|---|
-| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`. Su `main`, se tutto passa, chiama `deploy.yml` per **dev** |
-| `preview.yml` | apertura e aggiornamento di una PR | build dev e pubblicazione sul canale `pr-<n>` di `jurio-it-dev` (7 giorni), link in un commento; alla chiusura il canale si elimina |
-| `deploy.yml` | dopo `quality.yml` (dev) o a mano (dev/prod) | regole e indici → functions → hosting web app → hosting add-in Word |
+| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`. Nessun deploy automatico |
+| `deploy.yml` | solo a mano (dev/prod) | regole e indici → functions → hosting web app → hosting add-in Word |
 
-La **produzione** si pubblica solo a mano: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
+Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili qui sotto non esistono, si pubblica da terminale con `firebase deploy`.
+
+Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
 
 ## Accesso a Google Cloud (una tantum)
 
@@ -69,7 +70,7 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (non
 
 `SONAR_TOKEN` resta un **secret**, come prima.
 
-## Anteprime: login e API
+## Anteprime: login e API (se si riattiva `preview.yml`)
 
 Le anteprime girano su `jurio-it-dev--pr-<n>-<hash>.web.app`. Le functions di dev ammettono queste origini (`isAllowedWebAppOrigin`), ma App Check (reCAPTCHA Enterprise) e Firebase Auth controllano il dominio:
 

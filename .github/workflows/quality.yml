@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: quality-${{ github.ref }}
-  # Sulle PR conta solo l'ultimo push; su main non si interrompe mai una run (può contenere un deploy).
+  # Sulle PR conta solo l'ultimo push; su main ogni push viene controllato fino in fondo.
+  # Nessun deploy automatico: dev e prod si pubblicano a mano (deploy.yml o da terminale).
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -161,15 +162,3 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
-
-  deploy-dev:
-    name: Deploy su dev
-    needs: [app, rules, word]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      id-token: write
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: dev
-      targets: all
