@@ -9,7 +9,7 @@ import {
   renderEmailLayout,
 } from "../_layout";
 
-export const generateVoucherInviteEmail = (voucherCode: string, teamName: string = "Workspace") => {
+export const generateVoucherInviteEmail = (voucherCode: string, teamName = "Workspace") => {
   const team = escapeHtml(teamName);
   return renderEmailLayout({
     title: "Invito al team su Jurio",
@@ -31,7 +31,7 @@ export const generateVoucherInviteEmail = (voucherCode: string, teamName: string
   });
 };
 
-export const generateWelcomeEmailTeam = (teamName: string = "Workspace") => {
+export const generateWelcomeEmailTeam = (teamName = "Workspace") => {
   const team = escapeHtml(teamName);
   return renderEmailLayout({
     title: "Benvenuto nel team su Jurio",
@@ -52,7 +52,7 @@ export const generateWelcomeEmailTeam = (teamName: string = "Workspace") => {
   });
 };
 
-export const generateTeamRemovalEmail = (teamName: string = "Workspace") => {
+export const generateTeamRemovalEmail = (teamName = "Workspace") => {
   const team = escapeHtml(teamName);
   return renderEmailLayout({
     title: "Aggiornamento Workspace Jurio",
@@ -69,7 +69,7 @@ export const generateTeamRemovalEmail = (teamName: string = "Workspace") => {
   });
 };
 
-export const generateTeamClosureEmail = (teamName: string = "Workspace") => {
+export const generateTeamClosureEmail = (teamName = "Workspace") => {
   const team = escapeHtml(teamName);
   return renderEmailLayout({
     title: "Chiusura Workspace Jurio",

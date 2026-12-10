@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const mocks = vi.hoisted(() => {
-  const apps: object[] = [];
+  const apps: { name: string }[] = [];
   const settings = vi.fn();
   const db = { settings };
   const auth = { name: "auth" };
@@ -31,7 +31,7 @@ describe("functions/src/_deps", () => {
     mocks.apps.length = 0;
     vi.resetModules();
     vi.spyOn(appModule, "initializeApp").mockImplementation(() => {
-      mocks.apps.push({});
+      mocks.apps.push({ name: "[DEFAULT]" });
       return {} as never;
     });
     vi.spyOn(appModule, "getApps").mockImplementation(() => mocks.apps);
@@ -58,7 +58,7 @@ describe("functions/src/_deps", () => {
     });
 
     it("riusa app e istanza Firestore già inizializzate", async () => {
-      mocks.apps.push({});
+      mocks.apps.push({ name: "[DEFAULT]" });
       const { getDb } = await import("@functions/_deps");
 
       // Arrange
@@ -72,6 +72,21 @@ describe("functions/src/_deps", () => {
       expect(appModule.initializeApp).not.toHaveBeenCalled();
       expect(firestoreModule.getFirestore).toHaveBeenCalledOnce();
       expect(mocks.settings).toHaveBeenCalledOnce();
+    });
+
+    it("inizializza l'app di default anche se esiste già un'app con nome (trigger Firestore)", async () => {
+      mocks.apps.push({ name: "__FIREBASE_FUNCTIONS_SDK__" });
+      const { getDb } = await import("@functions/_deps");
+
+      // Arrange
+      const expectedDb = mocks.db;
+
+      // Act
+      const result = getDb();
+
+      // Assert
+      expect(result).toBe(expectedDb);
+      expect(appModule.initializeApp).toHaveBeenCalledOnce();
     });
   });
 
@@ -92,7 +107,7 @@ describe("functions/src/_deps", () => {
     });
 
     it("non reinizializza Firebase se un'app è già presente prima di Auth", async () => {
-      mocks.apps.push({});
+      mocks.apps.push({ name: "[DEFAULT]" });
       const { getAdminAuth } = await import("@functions/_deps");
 
       // Arrange
@@ -123,7 +138,7 @@ describe("functions/src/_deps", () => {
     });
 
     it("non reinizializza Firebase se un'app è già presente prima di Storage", async () => {
-      mocks.apps.push({});
+      mocks.apps.push({ name: "[DEFAULT]" });
       const { getAdminStorage } = await import("@functions/_deps");
 
       // Arrange

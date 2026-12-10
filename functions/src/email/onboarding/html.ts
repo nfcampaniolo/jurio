@@ -2,7 +2,6 @@ import {
   SITE_URL,
   button,
   callout,
-  codeBox,
   escapeHtml,
   featureList,
   link,
@@ -12,7 +11,7 @@ import {
   statHighlight,
   trackedUrl,
 } from "../_layout";
-import { MCP_ENDPOINT, mcpSetupSteps } from "../comms/html";
+import { mcpAddressBox, mcpSetupSteps } from "../comms/html";
 
 /**
  * Email del percorso di prova centrato su MCP:
@@ -52,7 +51,7 @@ export const generateTrialConnectEmail = (nome: string) =>
     body: `
       ${paragraph(`Ciao ${escapeHtml(nome)},`)}
       ${paragraph("il tuo account non risulta ancora collegato a un assistente AI. È il modo in cui Jurio rende di più: chiedi un precedente mentre scrivi o ragioni su un caso e ricevi le sentenze pertinenti nella stessa chat, con le fonti da verificare.")}
-      ${codeBox("Indirizzo del server MCP", MCP_ENDPOINT)}
+      ${mcpAddressBox("trial_connect")}
       ${mcpSetupSteps("trial_connect")}
       ${callout("<strong>Prima ricerca da provare:</strong> «Cerca su Jurio decisioni sul risarcimento del danno da perdita di chance e individua i principi di diritto rilevanti».", "accent")}
       ${button(trackedUrl("/mcp-ai", "trial_connect"), "Apri la guida al collegamento")}

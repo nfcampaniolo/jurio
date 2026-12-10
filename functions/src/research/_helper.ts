@@ -130,14 +130,14 @@ export function applyFirestoreFilters(baseQuery: any, filters: any[]): any {
 /**
  * Tronca in modo sicuro una stringa.
  */
-export function safeTruncateText(text: unknown, maxLength: number = 10000): string | null {
+export function safeTruncateText(text: unknown, maxLength = 10000): string | null {
   return typeof text === "string" && text.length > 0 ? text.substring(0, maxLength) : null;
 }
 
 /**
  * Normalizza e valida il parametro limit.
  */
-export function parseLimitParam(requestedLimit: unknown, defaultLimit: number = 50, maxLimit: number = 100): number {
+export function parseLimitParam(requestedLimit: unknown, defaultLimit = 50, maxLimit = 100): number {
   const num = Number(requestedLimit);
   return Number.isFinite(num) ? Math.min(Math.max(Math.floor(num), 1), maxLimit) : defaultLimit;
 }

@@ -31,6 +31,8 @@ describe("onboarding email HTML", () => {
     expect(html).toContain("Ciao Ada &lt;b&gt;,");
     expect(html).toContain("non risulta ancora collegato");
     expect(html).toContain("https://jurio.it/mcp</h2>");
+    expect(html).toContain("Non va aperto nel browser");
+    expect(html).not.toContain("Indirizzo del server MCP");
     expect(html).toContain(CLAUDE_PLUGIN_URL);
     expect(html).toContain("utm_campaign=trial_connect");
     expect(html).toContain("perdita di chance");

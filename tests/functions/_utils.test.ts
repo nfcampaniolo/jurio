@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => {
     WORD_ADDIN_DEV_ORIGIN: "https://localhost:3000",
     WORD_ADDIN_STAGING_ORIGIN: "https://word-dev.example.web.app",
     DEV_PROJECT_IDS: ["jurio-dev"],
+    DEV_PREVIEW_ORIGIN_PATTERN: /^https:\/\/jurio-dev--[a-z0-9-]+\.web\.app$/,
     ALLOWED_PLANS: new Set(["prova", "admin"]),
     JURIO_USAGE_LIMITS: {
       research: { prova: { perMinute: 2, perDay: 5 } },
@@ -68,6 +69,7 @@ import {
   corsHandlerDomain,
   dayKeyRome,
   getWordAddinOrigins,
+  isAllowedWebAppOrigin,
   isDevEnvironment,
   minuteKeyRome,
   monthKeyRome,
@@ -289,6 +291,27 @@ describe("functions/src/_utils", () => {
       vi.stubEnv("GCLOUD_PROJECT", "");
       vi.stubEnv("FIREBASE_CONFIG", "{non json");
       expect(isDevEnvironment()).toBe(false);
+    });
+
+    it("le anteprime delle PR passano dal CORS della web app solo in dev", () => {
+      const preview = "https://jurio-dev--pr-12-ab12cd34.web.app";
+      const web = (origin: string) => {
+        const cb = vi.fn();
+        (mocks.corsOptions as { origin: OriginFn }).origin(origin, cb);
+        return cb.mock.calls[0][0] === null && cb.mock.calls[0][1] === true;
+      };
+
+      vi.stubEnv("FUNCTIONS_EMULATOR", "");
+      vi.stubEnv("GCLOUD_PROJECT", "jurio-prod");
+      expect(isAllowedWebAppOrigin(preview)).toBe(false);
+      expect(web(preview)).toBe(false);
+      expect(web("https://jurio.example")).toBe(true);
+
+      vi.stubEnv("GCLOUD_PROJECT", "jurio-dev");
+      expect(isAllowedWebAppOrigin(preview)).toBe(true);
+      expect(web(preview)).toBe(true);
+      expect(isAllowedWebAppOrigin("https://jurio-dev--pr-1.web.app.evil.example")).toBe(false);
+      expect(isAllowedWebAppOrigin("https://altro--pr-1-x.web.app")).toBe(false);
     });
 
     it("il CORS standard non ammette l'origine dell'add-in", () => {

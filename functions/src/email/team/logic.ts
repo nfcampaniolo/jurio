@@ -66,7 +66,9 @@ export async function enqueueWelcomeTeamEmail({
       type: "team",
       link: "/profilo"
     });
-  } catch (error) {}
+  } catch {
+    // Nessun account Firebase per questa email: si manda solo l'email, senza notifica in app.
+  }
 
   await dispatchMailAndNotification({
     to: email,
@@ -98,7 +100,9 @@ export async function enqueueRemoveTeamEmail({
       message: `Non hai più accesso al workspace ${teamName}.`,
       type: "team"
     });
-  } catch (error) {}
+  } catch {
+    // Nessun account Firebase per questa email: si manda solo l'email, senza notifica in app.
+  }
 
   await dispatchMailAndNotification({
     to: email,

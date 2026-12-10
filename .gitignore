@@ -20,9 +20,13 @@ build/
 coverage/
 
 # Environment variables
+# .env.development e .env.production sono versionati: contengono solo valori VITE_*,
+# che finiscono comunque nel bundle pubblico. I segreti vanno nei file .env.*.local.
 .env
 .env.*
 !.env.example
+!.env.development
+!.env.production
 *.local
 
 # Firebase & Emulators data
@@ -44,8 +48,3 @@ firebase-export/
 compilance/
 posts/
 !.plugins/
-
-# Firebase database/storage rules and indexes
-firestore.indexes.json
-firestore.rules
-storage.rules

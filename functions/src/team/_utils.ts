@@ -137,7 +137,7 @@ export async function handleTeamCreationInTx(
 
   // 4. Calcola quanti voucher emettere
   const numStr = planId.replace("team", "");
-  let totalVouchers = parseInt(numStr, 10) || 3;
+  const totalVouchers = parseInt(numStr, 10) || 3;
   let vouchersToIssue = totalVouchers;
   
   let needsTask = false;

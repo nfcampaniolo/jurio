@@ -19,6 +19,9 @@ describe("comms email HTML", () => {
     expect(result).toContain("Ciao Ada &lt;b&gt;, benvenuto in <strong>Jurio</strong>!");
     expect(result).toContain("7 giorni di accesso completo");
     expect(result).toContain("https://jurio.it/mcp</h2>");
+    expect(result).toContain("Indirizzo da incollare nel tuo assistente AI");
+    expect(result).toContain("Non va aperto nel browser");
+    expect(result).not.toContain("Indirizzo del server MCP");
     expect(result).toContain(CLAUDE_PLUGIN_URL);
     expect(result).toContain("https://jurio.it/mcp-ai?utm_source=email&amp;utm_medium=lifecycle&amp;utm_campaign=welcome");
     expect(result).toContain("Cerca su Jurio sentenze della Cassazione");

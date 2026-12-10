@@ -12,6 +12,7 @@
     "git-push": "node scripts/git-push.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:rules": "firebase emulators:exec --only firestore,storage --project demo-jurio \"vitest run --config vitest.rules.config.ts\"",
     "emulators": "firebase emulators:start --project dev"
   },
   "dependencies": {
@@ -62,6 +63,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/vite": "^4.1.18",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",

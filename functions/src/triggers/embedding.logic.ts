@@ -67,7 +67,7 @@ export async function handleEmbeddingManualCreation(
   if (!data || data.isEmbeddingFinished || data.isEmbeddingFailed) return;
 
   // Selezione del testo
-  let textToEmbed = data.text;
+  const textToEmbed = data.text;
 
   if (!textToEmbed || typeof textToEmbed !== "string" || textToEmbed.trim() === "") {
     await snap.ref.update({ isEmbeddingFinished: true });

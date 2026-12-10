@@ -1,5 +1,4 @@
 import * as natural from "natural";
-// @ts-ignore
 import stopwords from "stopwords-iso";
 
 // -- UTILITY E SETUP (mantenuto intatto) --

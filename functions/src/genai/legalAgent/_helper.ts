@@ -311,7 +311,7 @@ export async function executeDeterministicRetrieval(
 export function extractAndFormatSources(
   messages: any[],
   rawOutputs: any[] = [],
-  defaultDeterministicType: string = "documento_allegato",
+  defaultDeterministicType = "documento_allegato",
   toolResponses: any[] = [],
   options: { citedDecisions?: Set<string> } = {}
 ) {

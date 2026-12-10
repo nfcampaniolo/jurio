@@ -1,5 +1,4 @@
 import { getAdminStorage } from "../_deps";
-// @ts-ignore
 import pdfExtract from "pdf-extraction";
 
 export const MAX_PDF_SIZE_BYTES = 30 * 1024 * 1024;

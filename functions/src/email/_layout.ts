@@ -140,13 +140,14 @@ export const callout = (html: string, tone: "accent" | "neutral" | "danger" = "n
   </table>`;
 };
 
-/** Codice da copiare (voucher, ticket). */
-export const codeBox = (label: string, code: string): string => `
+/** Codice da copiare (voucher, ticket). `hint` (HTML) compare sotto il codice. */
+export const codeBox = (label: string, code: string, hint?: string): string => `
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 8px 0;">
     <tr>
       <td align="center" style="padding:22px 16px; border:1px dashed ${t.accent}; border-radius:10px; background-color:${t.accentSoft};">
         <p style="margin:0 0 8px 0; font-size:12px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase; color:${t.muted};">${label}</p>
-        <h2 style="margin:0; font-family:${t.fontMono}; font-size:24px; font-weight:700; letter-spacing:0.12em; color:${t.text};">${code}</h2>
+        <h2 style="margin:0; font-family:${t.fontMono}; font-size:24px; font-weight:700; letter-spacing:0.12em; color:${t.text};">${code}</h2>${hint ? `
+        <p style="margin:10px 0 0 0; font-size:13px; line-height:1.5; color:${t.muted};">${hint}</p>` : ""}
       </td>
     </tr>
   </table>`;

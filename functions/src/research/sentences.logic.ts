@@ -50,7 +50,7 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
 
       const queryVector = embeddingPromiseResult.data[0].embedding;
 
-      let baseQuery: FirebaseFirestore.Query<FirebaseFirestore.DocumentData> = db.collection(collectionName).select(
+      const baseQuery: FirebaseFirestore.Query<FirebaseFirestore.DocumentData> = db.collection(collectionName).select(
         "tipo_documento", "fonte", "logo_fonte", "organo_giudicante", "sezione", 
         "numero_sentenza", "dataSentenza", "data_sentenza", "ecli", "urn",
         "tipo_ordinanza", "efficacia_temporale", "misura_disposta", "fumus_boni_iuris", "periculum_in_mora",

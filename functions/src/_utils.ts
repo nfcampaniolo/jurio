@@ -13,6 +13,7 @@ import {
   WORD_ADDIN_DEV_ORIGIN,
   WORD_ADDIN_STAGING_ORIGIN,
   DEV_PROJECT_IDS,
+  DEV_PREVIEW_ORIGIN_PATTERN,
 } from "./_constants";
 import { logSafeError } from "./_logging";
 import { withPseudonymization } from "./privacy/pseudonymization";
@@ -24,11 +25,11 @@ const auth = getAdminAuth();
 // CORS E APP CHECK
 // ============================================================================
 
-function createCorsHandler(getOrigins: () => readonly string[]) {
+function createCorsHandler(isAllowed: (origin: string) => boolean) {
   return cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, false);
-      if (getOrigins().includes(origin)) {
+      if (isAllowed(origin)) {
         return callback(null, true);
       }
       console.error("[CORS] Origine non autorizzata");
@@ -39,7 +40,13 @@ function createCorsHandler(getOrigins: () => readonly string[]) {
   });
 }
 
-export const corsHandlerDomain = createCorsHandler(() => ALLOWED_ORIGINS);
+/** Origini della web app; in ambiente dev anche le anteprime delle PR su Firebase Hosting. */
+export function isAllowedWebAppOrigin(origin: string): boolean {
+  if (ALLOWED_ORIGINS.includes(origin)) return true;
+  return isDevEnvironment() && DEV_PREVIEW_ORIGIN_PATTERN.test(origin);
+}
+
+export const corsHandlerDomain = createCorsHandler(isAllowedWebAppOrigin);
 
 function currentProjectId(): string {
   if (process.env.GCLOUD_PROJECT) return process.env.GCLOUD_PROJECT;
@@ -65,7 +72,7 @@ export function getWordAddinOrigins(): string[] {
   return origins;
 }
 
-export const corsHandlerWordAddin = createCorsHandler(getWordAddinOrigins);
+export const corsHandlerWordAddin = createCorsHandler((origin) => getWordAddinOrigins().includes(origin));
 
 export async function requireAppCheck(req: Request): Promise<void> {
   // Ignora il controllo se le funzioni girano nell'emulatore locale

@@ -23,7 +23,7 @@ export async function enqueueTrialConnectEmail({ uid }: EnqueueEmailArgs): Promi
     notifications: {
       user: uid,
       title: "Collega Jurio al tuo assistente AI",
-      message: "Usa Jurio dentro Claude, ChatGPT o Mistral Vibe: bastano l'indirizzo https://jurio.it/mcp e l'accesso al tuo account.",
+      message: "Usa Jurio dentro Claude, ChatGPT o Mistral Vibe: la guida ti accompagna passo passo, bastano due minuti.",
       type: "account",
       link: "/guida",
     },

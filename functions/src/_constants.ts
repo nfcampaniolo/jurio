@@ -237,6 +237,11 @@ export const WORD_ADDIN_DEV_ORIGIN = "https://localhost:3000";
 /** Sito Hosting "jurio-word-dev" nel progetto dev: ammesso solo in ambiente dev, come localhost. */
 export const WORD_ADDIN_STAGING_ORIGIN = "https://jurio-word-dev.web.app";
 export const DEV_PROJECT_IDS = ["jurio-it-dev"];
+/**
+ * Anteprime delle PR (canali di anteprima di Firebase Hosting nel progetto dev, creati dalla CI):
+ * jurio-it-dev--pr-<n>-<hash>.web.app. Ammesse solo in ambiente dev (vedi isAllowedWebAppOrigin).
+ */
+export const DEV_PREVIEW_ORIGIN_PATTERN = /^https:\/\/jurio-it-dev--[a-z0-9-]+\.web\.app$/;
 
 export const MAX_INPUT_CHARS_DOCUMENT = 1_000_000; 
 

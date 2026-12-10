@@ -16,6 +16,16 @@ import {
 export const MCP_ENDPOINT = "https://jurio.it/mcp";
 export const CLAUDE_PLUGIN_URL = "https://claude.ai/plugins/id/plugin_01WLTCa5wRdowcM4N9bYUc6N?via=directory";
 
+/**
+ * Indirizzo del server MCP con l'avvertenza che va incollato nell'assistente AI:
+ * aperto nel browser non mostra nulla di utile (il server rimanda comunque alla guida).
+ */
+export const mcpAddressBox = (campaign: string) => codeBox(
+  "Indirizzo da incollare nel tuo assistente AI",
+  MCP_ENDPOINT,
+  `Non va aperto nel browser: si incolla nelle impostazioni dei connettori di Claude, ChatGPT o Mistral Vibe. Ti guidiamo passo passo nella ${link(trackedUrl("/mcp-ai", campaign), "guida al collegamento")}.`,
+);
+
 /** Passaggi per collegare Jurio, condivisi dalle email di onboarding. */
 export const mcpSetupSteps = (campaign: string) => featureList([
   {
@@ -41,7 +51,7 @@ export const generateWelcomeEmail = (nome: string) => {
     body: `
       ${paragraph(`Ciao ${escapeHtml(nome)}, benvenuto in <strong>Jurio</strong>!`)}
       ${paragraph("Da oggi hai <strong>7 giorni di accesso completo</strong>. Il modo più rapido per provarlo è usarlo dove lavori già: collega Jurio al tuo assistente AI e chiedi sentenze e precedenti direttamente in chat, con le fonti verificabili.")}
-      ${codeBox("Indirizzo del server MCP", MCP_ENDPOINT)}
+      ${mcpAddressBox("welcome")}
       ${mcpSetupSteps("welcome")}
       ${callout("<strong>Prova subito con:</strong> «Cerca su Jurio sentenze della Cassazione sul licenziamento disciplinare e indica i principi di diritto».", "accent")}
       ${button(trackedUrl("/mcp-ai", "welcome"), "Collega Jurio al tuo assistente")}

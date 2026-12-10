@@ -1,0 +1,69 @@
+# Aggiornamenti automatici delle dipendenze.
+# Una PR a settimana per pacchetto con tutti gli aggiornamenti minor e patch; le major arrivano in PR separate.
+# Le PR passano dalla CI (quality.yml): npm ci, lint, test e audit devono essere verdi prima del merge.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(app)"
+    groups:
+      app-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # 5.6.83–6.2.107 eseguono JavaScript nei PDF: restare su 5.4.x finché non c'è una versione corretta verificata
+      - dependency-name: pdfjs-dist
+        update-types: [version-update:semver-minor, version-update:semver-major]
+      # 7.1 attiva le regole del React Compiler (29 errori di lint): aggiornare solo insieme al refactor dedicato
+      - dependency-name: eslint-plugin-react-hooks
+        update-types: [version-update:semver-minor, version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /functions
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(functions)"
+    groups:
+      functions-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # genkit richiede zod 3
+      - dependency-name: zod
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: npm
+    directory: /word
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Rome
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(word)"
+    groups:
+      word-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+      timezone: Europe/Rome
+    commit-message:
+      prefix: "deps(ci)"
+    groups:
+      actions:
+        patterns: ["*"]

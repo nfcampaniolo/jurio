@@ -1,0 +1,367 @@
+import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
+import {
+  assertFails,
+  assertSucceeds,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import { as, createRulesEnv, seedFirestore } from "./_env";
+
+let env: RulesTestEnvironment;
+
+beforeAll(async () => {
+  env = await createRulesEnv();
+});
+
+afterAll(async () => {
+  await env?.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await seedFirestore(env, {
+    "register/admin": { planId: "admin" },
+    "register/alice": { planId: "personale" },
+    "register/bob": { planId: "business" },
+    "register/prova": { planId: "prova" },
+    "register/free": { planId: "free" },
+  });
+});
+
+const db = (uid?: string) =>
+  (uid ? as(env, uid) : env.unauthenticatedContext()).firestore();
+
+describe("regola predefinita", () => {
+  it("nega le collezioni non dichiarate", async () => {
+    await assertFails(db("alice").doc("unknown/x").get());
+    await assertFails(db("alice").doc("unknown/x").set({ a: 1 }));
+  });
+});
+
+describe("documents", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "documents/d1": { user: "alice", visibleTo: ["bob"], nome_file: "atto.pdf", stato: "ok" },
+    });
+  });
+
+  it("legge il proprietario e chi è in visibleTo, non gli altri", async () => {
+    await assertSucceeds(db("alice").doc("documents/d1").get());
+    await assertSucceeds(db("bob").doc("documents/d1").get());
+    await assertFails(db("eve").doc("documents/d1").get());
+    await assertFails(db().doc("documents/d1").get());
+  });
+
+  it("le query devono limitarsi ai documenti propri", async () => {
+    await assertSucceeds(db("alice").collection("documents").where("user", "==", "alice").get());
+    await assertFails(db("eve").collection("documents").get());
+  });
+
+  it("si crea solo a proprio nome", async () => {
+    await assertSucceeds(db("alice").doc("documents/d2").set({ user: "alice" }));
+    await assertFails(db("eve").doc("documents/d3").set({ user: "alice" }));
+  });
+
+  it("il proprietario rinomina il file e non cambia altro", async () => {
+    await assertSucceeds(db("alice").doc("documents/d1").update({ nome_file: "nuovo.pdf" }));
+    await assertFails(db("alice").doc("documents/d1").update({ visibleTo: ["eve"] }));
+    await assertFails(db("bob").doc("documents/d1").update({ nome_file: "x.pdf" }));
+  });
+
+  it("cancella solo il proprietario", async () => {
+    await assertFails(db("bob").doc("documents/d1").delete());
+    await assertSucceeds(db("alice").doc("documents/d1").delete());
+  });
+});
+
+describe("chats e messaggi", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "chats/c1": { user: "alice" },
+      "chats/c1/messages/m1": { user: "alice", text: "ciao" },
+    });
+  });
+
+  it("la chat e i messaggi sono solo del proprietario", async () => {
+    await assertSucceeds(db("alice").doc("chats/c1").get());
+    await assertSucceeds(db("alice").doc("chats/c1/messages/m1").get());
+    await assertFails(db("eve").doc("chats/c1").get());
+    await assertFails(db("eve").doc("chats/c1/messages/m1").get());
+  });
+
+  it("i messaggi si scrivono solo nelle proprie chat e a proprio nome", async () => {
+    await assertSucceeds(db("alice").doc("chats/c1/messages/m2").set({ user: "alice" }));
+    await assertFails(db("eve").doc("chats/c1/messages/m3").set({ user: "eve" }));
+  });
+});
+
+describe("fascicoli", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "fascicoli/f1": { user: "alice", visibleTo: ["bob"] },
+      "fascicoli/f1/threads/t1": { user: "alice" },
+      "fascicoli/f1/threads/t1/messages/m1": { user: "alice" },
+    });
+  });
+
+  it("il fascicolo è leggibile da proprietario e condivisi", async () => {
+    await assertSucceeds(db("alice").doc("fascicoli/f1").get());
+    await assertSucceeds(db("bob").doc("fascicoli/f1").get());
+    await assertFails(db("eve").doc("fascicoli/f1").get());
+  });
+
+  it("un fascicolo non ancora creato si può ascoltare", async () => {
+    await assertSucceeds(db("eve").doc("fascicoli/nuovo").get());
+    await assertFails(db().doc("fascicoli/nuovo").get());
+  });
+
+  it("i condivisi leggono thread e messaggi ma non li scrivono", async () => {
+    await assertSucceeds(db("bob").doc("fascicoli/f1/threads/t1").get());
+    await assertSucceeds(db("bob").doc("fascicoli/f1/threads/t1/messages/m1").get());
+    await assertFails(db("bob").doc("fascicoli/f1/threads/t2").set({ user: "bob" }));
+    await assertFails(db("bob").doc("fascicoli/f1/threads/t1/messages/m2").set({ user: "bob" }));
+    await assertFails(db("eve").doc("fascicoli/f1/threads/t1").get());
+  });
+
+  it("il proprietario scrive thread e messaggi", async () => {
+    await assertSucceeds(db("alice").doc("fascicoli/f1/threads/t2").set({ user: "alice" }));
+    await assertSucceeds(db("alice").doc("fascicoli/f1/threads/t1/messages/m2").set({ user: "alice" }));
+  });
+
+  it("solo il proprietario modifica o cancella il fascicolo", async () => {
+    await assertFails(db("bob").doc("fascicoli/f1").update({ nome: "x" }));
+    await assertSucceeds(db("alice").doc("fascicoli/f1").update({ nome: "x" }));
+  });
+});
+
+describe("users", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "teams/t1": { member_ids: ["alice", "bob"], owners: ["alice"] },
+      "users/alice": { assignedTeamId: "t1" },
+      "users/bob": { assignedTeamId: "t1" },
+      "users/eve": {},
+    });
+  });
+
+  it("ognuno legge e scrive il proprio profilo", async () => {
+    await assertSucceeds(db("alice").doc("users/alice").get());
+    await assertSucceeds(db("alice").doc("users/alice").set({ nome: "Alice" }, { merge: true }));
+  });
+
+  it("i membri dello stesso team si vedono tra loro, gli altri no", async () => {
+    await assertSucceeds(db("alice").doc("users/bob").get());
+    await assertFails(db("eve").doc("users/bob").get());
+    await assertFails(db("alice").doc("users/eve").get());
+  });
+
+  it("non si scrive il profilo di un altro", async () => {
+    await assertFails(db("alice").doc("users/bob").set({ nome: "x" }, { merge: true }));
+  });
+});
+
+describe("register (piano dell'utente)", () => {
+  it("si legge solo il proprio", async () => {
+    await assertSucceeds(db("alice").doc("register/alice").get());
+    await assertFails(db("alice").doc("register/bob").get());
+  });
+
+  it("il client non può cambiarsi il piano", async () => {
+    await assertFails(db("alice").doc("register/alice").update({ planId: "admin" }));
+    await assertFails(db("eve").doc("register/eve").set({ planId: "business" }));
+  });
+
+  it("i contatori d'uso sono solo in lettura", async () => {
+    await seedFirestore(env, { "register/alice/usage/u1": { count: 3 } });
+    await assertSucceeds(db("alice").doc("register/alice/usage/u1").get());
+    await assertFails(db("alice").doc("register/alice/usage/u1").update({ count: 0 }));
+    await assertFails(db("alice").doc("register/alice/usage/u2").set({ count: 0 }));
+  });
+});
+
+describe("register/prompts", () => {
+  const valid = { title: "Titolo", objective: "Obiettivo", content: "Testo" };
+
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "register/alice/prompts/scrittura": { type: "scrittura", ...valid },
+      "register/alice/prompts/altro": { type: "ricerca", ...valid },
+    });
+  });
+
+  it("le istruzioni dell'add-in si modificano solo nei campi ammessi", async () => {
+    const ref = db("alice").doc("register/alice/prompts/scrittura");
+    await assertSucceeds(ref.update({ title: "Nuovo titolo" }));
+    await assertFails(ref.update({ type: "playbook" }));
+    await assertFails(ref.update({ title: "   " }));
+    await assertFails(ref.update({ content: "x".repeat(10001) }));
+  });
+
+  it("gli altri prompt non si modificano dalla web app", async () => {
+    await assertFails(db("alice").doc("register/alice/prompts/altro").update({ title: "x" }));
+  });
+
+  it("i prompt si creano solo lato server e non si toccano quelli altrui", async () => {
+    await assertFails(db("alice").doc("register/alice/prompts/nuovo").set({ type: "scrittura", ...valid }));
+    await assertFails(db("bob").doc("register/alice/prompts/scrittura").update({ title: "x" }));
+    await assertFails(db("bob").doc("register/alice/prompts/scrittura").get());
+  });
+});
+
+describe("banche dati (sentences, doctrine)", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, { "sentences/s1": { testo: "..." }, "doctrine/d1": { testo: "..." } });
+  });
+
+  it("leggono solo gli utenti con un piano attivo", async () => {
+    await assertSucceeds(db("alice").doc("sentences/s1").get());
+    await assertSucceeds(db("prova").doc("doctrine/d1").get());
+    await assertFails(db("free").doc("sentences/s1").get());
+    await assertFails(db("senzaRegister").doc("sentences/s1").get());
+    await assertFails(db().doc("sentences/s1").get());
+  });
+
+  it("scrivono solo gli admin, e solo in creazione", async () => {
+    await assertFails(db("alice").doc("sentences/s2").set({ testo: "x" }));
+    await assertSucceeds(db("admin").doc("sentences/s2").set({ testo: "x" }));
+    await assertFails(db("admin").doc("sentences/s1").update({ testo: "y" }));
+  });
+});
+
+describe("teams", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "teams/t1": {
+        member_ids: ["owner", "coowner", "editor"],
+        owners: ["owner"],
+        co_owners: ["coowner"],
+      },
+      "teams/t1/members/editor": { role: "editor" },
+      "teams/t1/activity/a1": { action: "member_added", actorUid: "owner" },
+    });
+  });
+
+  it("il team è visibile solo ai membri", async () => {
+    await assertSucceeds(db("editor").doc("teams/t1").get());
+    await assertSucceeds(db("owner").doc("teams/t1").get());
+    await assertFails(db("eve").doc("teams/t1").get());
+  });
+
+  it("team e membri si modificano solo dalle Cloud Functions", async () => {
+    await assertFails(db("owner").doc("teams/t1").update({ name: "x" }));
+    await assertFails(db("owner").doc("teams/t1/members/editor").update({ role: "owner" }));
+    await assertFails(db("eve").doc("teams/t2").set({ owners: ["eve"], member_ids: ["eve"] }));
+  });
+
+  it("i membri leggono l'elenco dei membri, gli esterni no", async () => {
+    await assertSucceeds(db("editor").doc("teams/t1/members/editor").get());
+    await assertFails(db("eve").doc("teams/t1/members/editor").get());
+  });
+
+  it("il registro attività è visibile a owner, co-owner e admin", async () => {
+    await assertSucceeds(db("owner").doc("teams/t1/activity/a1").get());
+    await assertSucceeds(db("coowner").doc("teams/t1/activity/a1").get());
+    await assertSucceeds(db("admin").doc("teams/t1/activity/a1").get());
+    await assertFails(db("editor").doc("teams/t1/activity/a1").get());
+    await assertFails(db("eve").doc("teams/t1/activity/a1").get());
+  });
+
+  it("nessuno scrive il registro attività dal client", async () => {
+    await assertFails(db("owner").doc("teams/t1/activity/a2").set({ action: "team_deleted" }));
+    await assertFails(db("admin").doc("teams/t1/activity/a1").delete());
+  });
+});
+
+describe("notification", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, { "notification/n1": { user: "alice", isRead: false, text: "Ciao" } });
+  });
+
+  it("il destinatario segna come letta e basta", async () => {
+    await assertSucceeds(db("alice").doc("notification/n1").update({ isRead: true }));
+    await assertFails(db("alice").doc("notification/n1").update({ text: "x" }));
+    await assertFails(db("bob").doc("notification/n1").get());
+    await assertFails(db("alice").doc("notification/n1").delete());
+  });
+});
+
+describe("contenuti amministrati (meta, broadcast, prompt_library)", () => {
+  it("leggono gli utenti autenticati, scrivono solo gli admin", async () => {
+    await seedFirestore(env, { "meta/m1": { a: 1 }, "broadcast/b1": { a: 1 }, "prompt_library/p1": { a: 1 } });
+    for (const path of ["meta/m1", "broadcast/b1", "prompt_library/p1"]) {
+      await assertSucceeds(db("alice").doc(path).get());
+      await assertFails(db().doc(path).get());
+      await assertFails(db("alice").doc(path).set({ a: 2 }));
+      await assertSucceeds(db("admin").doc(path).set({ a: 2 }));
+    }
+  });
+
+  it("i piani sono pubblici in sola lettura", async () => {
+    await seedFirestore(env, { "plans/personale": { price: 10 } });
+    await assertSucceeds(db().doc("plans/personale").get());
+    await assertFails(db("admin").doc("plans/personale").set({ price: 0 }));
+  });
+});
+
+describe("dati solo lato server", () => {
+  const serverOnly = [
+    "logging/l1",
+    "mail/m1",
+    "stripeSessions/s1",
+    "usage/alice/days/2026-12-10",
+    "mcp_usage/alice/days/2026-12-10",
+    "word_usage/alice/days/2026-12-10",
+    "oauth_tokens/t1",
+    "word_login_sessions/s1",
+    "metadocument/m1",
+  ];
+
+  it.each(serverOnly)("%s non si scrive dal client", async (path) => {
+    await assertFails(db("alice").doc(path).set({ user: "alice" }));
+    await assertFails(db("admin").doc(path).set({ user: "admin" }));
+  });
+
+  it("le sessioni di login dell'add-in Word e i token OAuth non si leggono", async () => {
+    await seedFirestore(env, { "word_login_sessions/s1": { uid: "alice" }, "oauth_tokens/t1": { user: "alice" } });
+    await assertFails(db("alice").doc("word_login_sessions/s1").get());
+    await assertFails(db("alice").doc("oauth_tokens/t1").get());
+  });
+
+  it("le statistiche d'uso si leggono solo per sé", async () => {
+    await seedFirestore(env, { "usage/alice/days/d1": { n: 1 }, "word_usage_daily/d1": { n: 1 } });
+    await assertSucceeds(db("alice").doc("usage/alice/days/d1").get());
+    await assertFails(db("bob").doc("usage/alice/days/d1").get());
+    await assertFails(db("alice").doc("word_usage_daily/d1").get());
+    await assertSucceeds(db("admin").doc("word_usage_daily/d1").get());
+  });
+});
+
+describe("oauth_codes", () => {
+  it("si creano solo a proprio nome e non si rileggono", async () => {
+    await assertSucceeds(db("alice").doc("oauth_codes/c1").set({ user: "alice" }));
+    await assertFails(db("alice").doc("oauth_codes/c2").set({ user: "bob" }));
+    await assertFails(db("alice").doc("oauth_codes/c1").get());
+  });
+});
+
+describe("contacts", () => {
+  it("il modulo di contatto scrive anche senza login, leggono solo gli admin", async () => {
+    await assertSucceeds(db().doc("contacts/c1").set({ email: "x@example.test" }));
+    await assertFails(db("alice").doc("contacts/c1").get());
+    await assertSucceeds(db("admin").doc("contacts/c1").get());
+    await assertFails(db().doc("contacts/c1").set({ email: "y@example.test" }, { merge: true }));
+  });
+});
+
+describe("deep_analysis_sessions", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, { "deep_analysis_sessions/s1": { user: "alice", job: { status: "queued" } } });
+  });
+
+  it("il client non imposta né modifica il job", async () => {
+    await assertFails(db("alice").doc("deep_analysis_sessions/s2").set({ user: "alice", job: {} }));
+    await assertSucceeds(db("alice").doc("deep_analysis_sessions/s3").set({ user: "alice" }));
+    await assertFails(db("alice").doc("deep_analysis_sessions/s1").update({ job: { status: "done" } }));
+    await assertSucceeds(db("alice").doc("deep_analysis_sessions/s1").update({ titolo: "x" }));
+    await assertFails(db("bob").doc("deep_analysis_sessions/s1").get());
+  });
+});

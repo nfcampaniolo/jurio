@@ -7,11 +7,23 @@ import { getStorage } from "firebase-admin/storage";
 // Variabile per memorizzare l'istanza ed evitare di riconfigurare settings()
 let db: Firestore;
 
-export function getDb(): Firestore {
-  // 1. Inizializza l'app se necessario
-  if (!getApps().length) {
+const DEFAULT_APP_NAME = "[DEFAULT]";
+
+/**
+ * Inizializza l'app di default se manca.
+ * Non basta `getApps().length`: nei trigger Firestore firebase-functions crea un'app
+ * con nome (`__FIREBASE_FUNCTIONS_SDK__`) per decodificare l'evento, e senza questo
+ * controllo `getFirestore()` fallisce con "The default Firebase app does not exist".
+ */
+function ensureDefaultApp(): void {
+  if (!getApps().some((app) => app.name === DEFAULT_APP_NAME)) {
     initializeApp();
   }
+}
+
+export function getDb(): Firestore {
+  // 1. Inizializza l'app di default se necessario
+  ensureDefaultApp();
   // 2. Inizializza Firestore e applica le impostazioni solo la prima volta
   if (!db) {
     db = getFirestore();
@@ -23,12 +35,12 @@ export function getDb(): Firestore {
 }
 
 export function getAdminAuth() {
-  if (!getApps().length) initializeApp();
+  ensureDefaultApp();
   return getAuth();
 }
 
 export function getAdminStorage() {
-  if (!getApps().length) initializeApp();
+  ensureDefaultApp();
   return getStorage();
 }
 

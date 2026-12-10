@@ -38,7 +38,7 @@ export async function executeVectorSearchDoctrine(req: Request, res: Response): 
 
       const queryVector = embeddingPromiseResult.data[0].embedding;
 
-      let baseQuery = db.collection(collectionName).select(
+      const baseQuery = db.collection(collectionName).select(
         "tipo_documento", "origine", "numero_anno", "data_documento", 
         "tematica", "questione_di_diritto", "orientamento", "tipo_orientamento", 
         "materia", "norme_citate", "precedenti_citati", "sintesi", "url_pdf", "document_base_id"

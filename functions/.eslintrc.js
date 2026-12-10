@@ -9,7 +9,6 @@ module.exports = {
     "plugin:import/errors",
     "plugin:import/warnings",
     "plugin:import/typescript",
-    "google",
     "plugin:@typescript-eslint/recommended",
   ],
   parser: "@typescript-eslint/parser",
@@ -25,9 +24,13 @@ module.exports = {
     "@typescript-eslint",
     "import",
   ],
+  // Niente preset di stile (era "google": 10.000 segnalazioni di formattazione mai seguite dal codice).
+  // Restano le regole che trovano errori veri; la CI le fa rispettare (npm run lint).
   rules: {
-    "quotes": ["error", "double"],
     "import/no-unresolved": 0,
-    "indent": ["error", 2],
+    // while (true) per la paginazione è voluto
+    "no-constant-condition": ["error", { checkLoops: false }],
+    // .catch(() => {}) sulle pulizie "best effort" e i callback opzionali vuoti sono voluti
+    "@typescript-eslint/no-empty-function": ["error", { allow: ["arrowFunctions", "asyncFunctions"] }],
   },
 };

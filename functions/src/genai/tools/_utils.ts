@@ -54,7 +54,7 @@ export function getDistance(doc: any, queryVector: number[]): number {
   return getSafeDistance(queryVector, doc?.data?.()?.embedding);
 }
 
-export function getSafeDistance(queryVec: number[], docVec: any, fallbackDist: number = 0.25): number {
+export function getSafeDistance(queryVec: number[], docVec: any, fallbackDist = 0.25): number {
   const vecArray = docVec?.toArray ? docVec.toArray() : docVec;
   if (!queryVec || !vecArray || queryVec.length !== vecArray.length) return fallbackDist;
   

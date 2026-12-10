@@ -9,18 +9,26 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: quality-${{ github.ref }}
+  # Sulle PR conta solo l'ultimo push; su main non si interrompe mai una run (può contenere un deploy).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FIREBASE_TOOLS_VERSION: 15.31.0
 
 jobs:
-  quality:
-    name: Lint, test, and build
+  app:
+    name: App e functions — lint, test, build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # Sonar usa la storia per i "new code"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -40,7 +48,10 @@ jobs:
       - name: Lint app
         run: npm run lint
 
-      - name: Run tests with coverage
+      - name: Lint Cloud Functions
+        run: npm --prefix functions run lint
+
+      - name: Run tests with coverage (soglie in vite.config.ts)
         run: npm run test:coverage
 
       - name: Build production app
@@ -48,3 +59,117 @@ jobs:
 
       - name: Type-check Cloud Functions
         run: npm --prefix functions run build
+
+      # Stesso report di coverage dei test sopra: niente seconda esecuzione della suite.
+      # Senza SONAR_TOKEN (PR di Dependabot) il passo si salta.
+      - name: SonarQube Scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@v6
+        env:
+          SONAR_HOST_URL: https://sonarcloud.io
+
+  rules:
+    name: Regole Firestore e Storage (emulatori)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Set up Java (emulatori)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache emulatori Firebase
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ env.FIREBASE_TOOLS_VERSION }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
+
+      - name: Test delle regole
+        run: npm run test:rules
+
+  word:
+    name: Add-in Word — lint, typecheck, test, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: word/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefix word
+
+      - name: Lint
+        run: npm --prefix word run lint
+
+      - name: Type-check (sorgenti e test)
+        run: npm --prefix word run typecheck
+
+      - name: Test
+        run: npm --prefix word test
+
+      # Build di produzione: fa rispettare anche il budget dei bundle (performance.hints = "error").
+      - name: Build
+        run: npm --prefix word run build
+
+  audit:
+    name: Vulnerabilità delle dipendenze
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Solo dipendenze di produzione, high e critical; eccezioni motivate in audit-ci.jsonc.
+      - name: npm audit (app, functions, add-in Word)
+        run: |
+          status=0
+          for dir in . functions word; do
+            echo "::group::audit $dir"
+            npx --yes audit-ci@7.1.1 --config audit-ci.jsonc --directory "$dir" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  deploy-dev:
+    name: Deploy su dev
+    needs: [app, rules, word]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: dev
+      targets: all

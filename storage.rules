@@ -1,0 +1,100 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ====================================================
+    // 1. FUNZIONI DI SUPPORTO
+    // ====================================================
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    function youAdmin() {
+      return signedIn() &&
+             firestore.get(/databases/(default)/documents/register/$(request.auth.uid)).data.planId == "admin";
+    }
+
+    function youClient() {
+      return signedIn() &&
+             firestore.get(/databases/(default)/documents/register/$(request.auth.uid)).data.planId in ["admin", "personale", "prova", "business", "personale_m", "business_m", "word", "word_m"];
+    }
+
+    function isDocOrImage() {
+      return request.resource.contentType.matches('application/pdf') ||
+             request.resource.contentType.matches('image/.*') ||
+             request.resource.contentType.matches('application/msword') ||
+             request.resource.contentType.matches('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    }
+
+    function isSmallEnough() {
+      return request.resource.size < 50 * 1024 * 1024;
+    }
+
+    function isVisibleTo(fileName) {
+      let docId = fileName.replace('.pdf', '');
+      return signedIn() &&
+             (request.auth.uid in firestore.get(/databases/(default)/documents/documents/$(docId)).data.visibleTo);
+    }
+
+    function isCorteCostituzionaleSource(fileName) {
+      let docId = fileName.replace('.pdf', '');
+      return signedIn() &&
+             firestore.get(/databases/(default)/documents/sentences/$(docId)).data.fonte == "https://www.cortecostituzionale.it/";
+    }
+
+    // ====================================================
+    // 2. REGOLE PER LE CARTELLE
+    // ====================================================
+
+    // Report interni (usage, conversazioni, deep analysis): contengono dati degli utenti,
+    // leggibili solo dagli admin e scritti esclusivamente dalle Cloud Functions (Admin SDK)
+    match /reports/{allPaths=**} {
+      allow read: if youAdmin();
+      allow write: if false;
+    }
+
+    match /dataConfig.json {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /plansConfig.json {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /sentences/{fileName} {
+      allow read: if youClient() && (isCorteCostituzionaleSource(fileName) || youAdmin());
+      allow delete: if youAdmin();
+      allow create, update: if youAdmin() && isSmallEnough() && isDocOrImage();
+    }
+
+    // Regola per i documenti utente:
+    match /users/{userId}/documents/{fileName} {
+      allow read: if isOwner(userId) || isVisibleTo(fileName);
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId);
+    }
+
+    // I documenti utente sono esclusi dalla lettura pubblica: basta che una regola consenta
+    // l'accesso perché passi, quindi qui "true" scavalcherebbe la regola su documents/ sopra
+    match /users/{userId}/{allPaths=**} {
+      allow read: if isOwner(userId) || !allPaths.matches('documents/.*');
+      allow delete: if isOwner(userId);
+      allow create, update: if isOwner(userId);
+    }
+
+    match /users/{userId}/image_1080x1080.jpeg {
+      allow read: if true;
+    }
+
+    match /case-study/{fileName} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

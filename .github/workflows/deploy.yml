@@ -1,0 +1,139 @@
+name: Deploy
+
+# dev: parte da solo dopo i controlli di ogni push su main (quality.yml → deploy-dev).
+# prod: solo a mano (Actions → Deploy → Run workflow), solo da main, scrivendo "jurio-it" come conferma.
+# Accesso a GCP senza chiavi: Workload Identity Federation (variabili del repo, vedi docs/ci-deploy.md).
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      targets:
+        type: string
+        default: all
+      confirm:
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Progetto Firebase
+        type: choice
+        options: [dev, prod]
+        default: dev
+      targets:
+        description: Cosa pubblicare
+        type: choice
+        options: [all, rules, functions, hosting, word]
+        default: all
+      confirm:
+        description: 'Solo per prod: scrivi "jurio-it"'
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  FIREBASE_TOOLS_VERSION: 15.31.0
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.environment }} (${{ inputs.targets }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      ALIAS: ${{ inputs.environment }}
+      TARGETS: ${{ inputs.targets }}
+
+    steps:
+      - name: Controlla la richiesta
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REF: ${{ github.ref }}
+        run: |
+          case "$ALIAS" in dev|prod) ;; *) echo "::error::Ambiente sconosciuto: $ALIAS"; exit 1 ;; esac
+          case "$TARGETS" in all|rules|functions|hosting|word) ;; *) echo "::error::Target sconosciuto: $TARGETS"; exit 1 ;; esac
+          if [ "$ALIAS" = "prod" ]; then
+            [ "$REF" = "refs/heads/main" ] || { echo "::error::La produzione si pubblica solo da main (ora: $REF)"; exit 1; }
+            [ "$CONFIRM" = "jurio-it" ] || { echo "::error::Per la produzione scrivi jurio-it nel campo di conferma"; exit 1; }
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+            word/package-lock.json
+
+      - name: Autenticazione a Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ inputs.environment == 'prod' && vars.PROD_WIF_PROVIDER || vars.DEV_WIF_PROVIDER }}
+          service_account: ${{ inputs.environment == 'prod' && vars.PROD_DEPLOY_SA || vars.DEV_DEPLOY_SA }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@${{ env.FIREBASE_TOOLS_VERSION }}
+
+      # 1. Regole e indici prima delle functions: il codice nuovo può contare su regole nuove.
+      - name: Regole e indici Firestore, regole Storage
+        if: inputs.targets == 'all' || inputs.targets == 'rules'
+        run: firebase deploy --only firestore,storage --project "$ALIAS" --non-interactive
+
+      # 2. Functions. Senza --force: se nel codice manca una funzione ancora pubblicata, il deploy si ferma
+      #    invece di cancellarla. In quel caso va tolta a mano (firebase functions:delete).
+      - name: Cloud Functions
+        if: inputs.targets == 'all' || inputs.targets == 'functions'
+        run: |
+          npm ci --prefix functions
+          firebase deploy --only functions --project "$ALIAS" --non-interactive
+
+      # 3. Web app.
+      - name: Build web app
+        if: inputs.targets == 'all' || inputs.targets == 'hosting'
+        run: |
+          npm ci
+          if [ "$ALIAS" = "prod" ]; then npm run build:prod; else npm run build:dev; fi
+
+      - name: Hosting web app
+        if: inputs.targets == 'all' || inputs.targets == 'hosting'
+        run: firebase deploy --only hosting:app --project "$ALIAS" --non-interactive
+
+      # 4. Add-in Word: in prod gli stessi controlli di `npm run deploy:prod` (word/package.json).
+      #    Il predeploy di hosting:word verifica che la build corrisponda al progetto.
+      - name: Build add-in Word
+        if: inputs.targets == 'all' || inputs.targets == 'word'
+        run: |
+          npm ci --prefix word
+          if [ "$ALIAS" = "prod" ]; then
+            npm --prefix word test
+            npm --prefix word run build
+            npm --prefix word run test:release
+          else
+            npm --prefix word run build:staging
+          fi
+
+      - name: Hosting add-in Word
+        if: inputs.targets == 'all' || inputs.targets == 'word'
+        run: firebase deploy --only hosting:word --project "$ALIAS" --non-interactive
+
+      - name: Riepilogo
+        if: always()
+        run: |
+          {
+            echo "### Deploy $ALIAS ($TARGETS): ${{ job.status }}"
+            echo "Commit \`${GITHUB_SHA::7}\` su \`${GITHUB_REF_NAME}\`, avviato da @${GITHUB_ACTOR}."
+          } >> "$GITHUB_STEP_SUMMARY"

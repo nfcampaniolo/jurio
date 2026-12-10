@@ -9,10 +9,16 @@ const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 
 const { resolveTarget, transformManifest } = require("./build-targets");
 
-/** Variabili condivise con la web app (../.env.development o ../.env.production, secondo l'ambiente). */
+/**
+ * Variabili condivise con la web app (../.env.development o ../.env.production, secondo l'ambiente),
+ * più il file .local omonimo, come fa Vite: lì restano i valori solo locali (token debug di App Check).
+ */
 function loadEnv(envFile) {
-  const file = path.resolve(__dirname, "..", envFile);
-  return dotenv.config({ path: file, processEnv: {} }).parsed || {};
+  const read = (name) => {
+    const file = path.resolve(__dirname, "..", name);
+    return fs.existsSync(file) ? dotenv.config({ path: file, processEnv: {} }).parsed || {} : {};
+  };
+  return { ...read(envFile), ...read(`${envFile}.local`) };
 }
 
 /** URL Cloud Run di una funzione: esplicito o derivato da quello di legalAgent dello stesso progetto. */

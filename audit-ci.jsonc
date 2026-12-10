@@ -1,0 +1,23 @@
+{
+  // Controllo delle vulnerabilità in CI (job "audit" di .github/workflows/quality.yml).
+  // Blocca le vulnerabilità high e critical nelle dipendenze di produzione di app, functions e add-in Word.
+  // Le eccezioni sotto sono quelle note al 2026-12-10, senza una correzione compatibile:
+  // quando una correzione arriva (di solito con una PR di Dependabot) togliere la riga.
+  // audit-ci segnala le eccezioni che non servono più.
+  "$schema": "https://github.com/IBM/audit-ci/raw/main/docs/schema.json",
+  "high": true,
+  "skip-dev": true,
+  "report-type": "summary",
+  "allowlist": [
+    // zod < 4.6.6 (memoria con collezioni enormi): genkit richiede zod 3, la correzione è solo in zod 4
+    "GHSA-mrhx-c7xc-m3w5",
+    // @opentelemetry/propagator-jaeger < 2.9.0 (DoS su header malformato): arriva da genkit / firebase-functions,
+    // il propagatore Jaeger non è usato
+    "GHSA-45rx-2jwx-cxfr",
+    // xlsx (SheetJS): il pacchetto npm non riceve più correzioni; valutare l'installazione da cdn.sheetjs.com
+    "GHSA-4r6h-8v6p-xvw6",
+    "GHSA-5pgg-2g8v-p4x9",
+    // @grpc/grpc-js < 1.13.6 lato client (firebase 12): corretto solo in firebase 13 (major)
+    "GHSA-m9gg-hp2v-232j"
+  ]
+}
