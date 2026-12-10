@@ -177,6 +177,28 @@ describe("PlansGrid Component Suite", () => {
     expect(mockOpenPaymentForPlan).toHaveBeenCalledWith("Piano Business Avanzato");
   });
 
+  test("con canRenew mostra 'Rinnova' sul piano attivo, abilitato, con la nota sui giorni residui", () => {
+    renderPlansGrid({
+      activePlan: dummyPlans[0],
+      isTrial: false,
+      canRenew: true,
+    });
+
+    expect(screen.queryByRole("button", { name: "Piano Attuale" })).not.toBeInTheDocument();
+    const renewBtn = screen.getByRole("button", { name: "Rinnova" });
+    expect(renewBtn).not.toBeDisabled();
+    expect(screen.getByText("Piano attuale: i giorni residui si sommano al nuovo periodo.")).toBeInTheDocument();
+
+    fireEvent.click(renewBtn);
+    expect(mockOpenPaymentForPlan).toHaveBeenCalledWith("Piano Personale Essential");
+  });
+
+  test("durante la prova non mostra 'Rinnova' anche con canRenew", () => {
+    renderPlansGrid({ isTrial: true, canRenew: true });
+
+    expect(screen.queryByRole("button", { name: "Rinnova" })).not.toBeInTheDocument();
+  });
+
   test("consente la selezione del piano durante il periodo di prova (Trial)", () => {
     renderPlansGrid({
       isTrial: true,

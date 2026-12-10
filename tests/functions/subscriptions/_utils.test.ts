@@ -155,4 +155,36 @@ describe("subscription utility functions", () => {
       status: "active",
     }), { merge: true });
   });
+  it("extends from the current expiry when the same active plan is bought again", async () => {
+    // Arrange: piano personale attivo fino a 5_000_000 ms, ora = 1_000_000 ms
+    mocks.handleTeamCreationInTx.mockResolvedValueOnce({ finalUserStatus: "personale", needsTask: true });
+    mocks.txGet
+      .mockResolvedValueOnce({ data: () => ({ durationDays: 1 }) })
+      .mockResolvedValueOnce({ exists: true, data: () => ({ planId: "personale", expire: { toMillis: () => 5_000_000 } }) });
+    const tx = { get: mocks.txGet, set: mocks.txSet };
+    const db = { collection: mocks.collection };
+    const { processSubscriptionInTx } = await import("@functions/subscriptions/_utils");
+
+    // Act
+    const result = await processSubscriptionInTx(tx, db, "user-4", "personale", { provider: "stripe" }, 100);
+
+    // Assert
+    expect(result.expireSec).toBe((5_000_000 + 86_400_000) / 1000);
+    expect(mocks.txGet).toHaveBeenCalledTimes(2); // register letto una sola volta, anche per il coupon
+  });
+
+  it.each([
+    ["no register", { exists: false }, "personale", 1_000],
+    ["different plan", { exists: true, data: () => ({ planId: "personale_m", expireSec: 9 }) }, "personale", 1_000],
+    ["expired plan", { exists: true, data: () => ({ planId: "personale", expireSec: 0.5 }) }, "personale", 1_000],
+    ["active plan via expireSec", { exists: true, data: () => ({ planId: "word", expireSec: 9 }) }, "word", 9_000],
+    ["active plan without dates", { exists: true, data: () => ({ planId: "word" }) }, "word", 1_000],
+    ["team purchase", { exists: true, data: () => ({ planId: "team3", expireSec: 9 }) }, "team3", 1_000],
+  ])("computes the renewal base: %s", async (_case, snap, planId, expected) => {
+    // Arrange
+    const { renewalBaseMillis } = await import("@functions/subscriptions/_utils");
+
+    // Act / Assert
+    expect(renewalBaseMillis(snap, planId, 1_000)).toBe(expected);
+  });
 });

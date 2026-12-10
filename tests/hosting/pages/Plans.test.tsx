@@ -192,14 +192,17 @@ vi.mock("@/features/plans/components/PlansGrid", () => ({
     setBilling,
     openPaymentForPlan,
     orderedPlans,
+    canRenew,
   }: {
     billing: string;
     setBilling: (cycle: "monthly" | "yearly") => void;
     openPaymentForPlan: (name: string) => void;
     orderedPlans: PlanUI[];
+    canRenew?: boolean;
   }) => (
     <div data-testid="plans-grid">
       <span data-testid="current-billing-cycle">{billing}</span>
+      <span data-testid="can-renew">{String(canRenew)}</span>
       <button
         type="button"
         data-testid="btn-toggle-yearly"
@@ -451,6 +454,28 @@ describe("Plans Page Suite", () => {
 
     fireEvent.click(screen.getByTestId("btn-toggle-yearly"));
     expect(screen.getByTestId("current-billing-cycle")).toHaveTextContent("yearly");
+  });
+
+  test("parte dalla vista annuale per chi ha un piano annuale e consente il rinnovo se non è membro di un team", async () => {
+    mockProfileState.planId = "business";
+
+    render(<Plans />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("current-billing-cycle")).toHaveTextContent("yearly");
+    });
+    expect(screen.getByTestId("can-renew")).toHaveTextContent("true");
+  });
+
+  test("non abilita il rinnovo personale ai membri di un team", async () => {
+    mockProfileState.planId = "business";
+    mockProfileState.assignedTeamId = "team-1";
+
+    render(<Plans />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("can-renew")).toHaveTextContent("false");
+    });
   });
 
   test("esegue lo scroll automatico verso la sezione teams se hash corrisponde a '#teams'", async () => {

@@ -57,6 +57,15 @@ export const Plans: React.FC = () => {
 
   const { trialLoading, trialErr, trialLeft } = useTrialInfo({ isTrial, uid: user?.uid ?? null });
 
+  // Chi ha un piano annuale (es. arrivando dall'email di rinnovo) parte dalla vista annuale,
+  // così rinnova lo stesso piano invece di comprarne per errore uno mensile
+  const billingInitialized = useRef(false);
+  useEffect(() => {
+    if (billingInitialized.current || !status) return;
+    billingInitialized.current = true;
+    if (status === "personale" || status === "word" || status === "business") setBilling("yearly");
+  }, [status]);
+
   // Stabile per evitare ricalcoli
   const openPaymentForPlan = useCallback((planName: string) => {
     setSelectedPlan(planName);
@@ -173,13 +182,14 @@ export const Plans: React.FC = () => {
           shouldReduceMotion={shouldReduceMotion ?? null}
           cycleLabel={cycleLabel}
           openPaymentForPlan={openPaymentForPlan}
+          canRenew={!assignedTeamId}
         />
       </div>
     );
   }, [
     plansLoading, plansErr, orderedPlans, status, isAdmin, isTrial, 
     isNone, activePlan, upgradePlan, cycleLabel, shouldReduceMotion, 
-    activeCoupon, billing, openPaymentForPlan
+    activeCoupon, billing, openPaymentForPlan, assignedTeamId
   ]);
 
   const memoizedTeamSection = useMemo(() => (

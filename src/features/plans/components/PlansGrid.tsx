@@ -16,6 +16,8 @@ interface PlansGridProps {
   shouldReduceMotion: boolean | null;
   cycleLabel: string;
   openPaymentForPlan: (planName: string) => void;
+  /** Chi paga di persona può ricomprare il piano attivo: il nuovo periodo si somma alla scadenza attuale. */
+  canRenew?: boolean;
 }
 
 const getIconSvg = (included: boolean) => {
@@ -44,6 +46,7 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
   shouldReduceMotion,
   cycleLabel,
   openPaymentForPlan,
+  canRenew = false,
 }) => {
   return (
     <div className="mt-4">
@@ -90,6 +93,8 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
             const isActive = (!isTrial && activePlan?.id === plan.id) || (isTrial && planName.includes("personale"));
             const pricing = getDynamicPricing(plan, activeCoupon);
             const isHighlighted = plan.highlighted || isActive;
+            const isCurrentPaid = isActive && !isTrial;
+            const isLocked = isCurrentPaid && !canRenew;
 
             return (
               <motion.div
@@ -133,20 +138,25 @@ export const PlansGrid: React.FC<PlansGridProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    if (isActive && !isTrial) return;
+                    if (isLocked) return;
                     openPaymentForPlan(plan.name);
                   }}
-                  disabled={isActive && !isTrial}
+                  disabled={isLocked}
                   className={`w-full py-3.5 rounded-lg text-[0.95rem] font-bold transition-colors outline-none text-center block ${
-                    isActive && !isTrial
+                    isLocked
                       ? "bg-(--color-bg) border border-(--color-border) text-(--color-muted) cursor-not-allowed"
                       : isHighlighted
                       ? "bg-(--color-text) text-(--color-surface)"
                       : "bg-transparent border border-(--color-border) text-(--color-text) hover:bg-(--color-bg)"
                   }`}
                 >
-                  {isActive && !isTrial ? "Piano Attuale" : "Seleziona"}
+                  {isLocked ? "Piano Attuale" : isCurrentPaid ? "Rinnova" : "Seleziona"}
                 </button>
+                {isCurrentPaid && canRenew && (
+                  <p className="mt-3 text-[0.8rem] text-(--color-muted) text-center">
+                    Piano attuale: i giorni residui si sommano al nuovo periodo.
+                  </p>
+                )}
 
                 <hr className="border-none border-t border-(--color-border) my-10" />
 

@@ -39,6 +39,8 @@ const mocks = vi.hoisted(() => {
     downgradeHtml: vi.fn((name: string) => `<downgrade>${name}</downgrade>`),
     reportHtml: vi.fn((data: MonthlyUsageReportData) => `<report>${data.mese}</report>`),
     internalHtml: vi.fn((data: { orderId: string; customerEmail: string }) => `<internal>${data.customerEmail}|${data.orderId}</internal>`),
+    renewalHtml: vi.fn((data: { step: string }) => `<renewal>${data.step}</renewal>`),
+    renewalSubject: vi.fn((data: { step: string }) => `subject-${data.step}`),
   };
 });
 
@@ -56,6 +58,8 @@ vi.mock("../../../../functions/src/email/plans/html", () => ({
   generateDowngradeEmail: mocks.downgradeHtml,
   generateMonthlyReportEmail: mocks.reportHtml,
   generateInternalPurchaseNotificationEmail: mocks.internalHtml,
+  generateRenewalReminderEmail: mocks.renewalHtml,
+  renewalReminderSubject: mocks.renewalSubject,
 }));
 
 const functionRequire = createRequire(resolve(process.cwd(), "functions/src/email/plans/logic.ts"));
@@ -242,9 +246,10 @@ describe("plans email logic", () => {
       await logic.enqueueDowngradeEmail({ uid: "downgrade-uid" });
 
       // Assert
-      expect(mocks.downgradeHtml).toHaveBeenCalledWith(expectedName);
+      expect(mocks.downgradeHtml).toHaveBeenCalledWith(expectedName, { kind: "plan", planName: undefined });
       expect(mocks.dispatch).toHaveBeenCalledWith({
         to: "user@example.com",
+        replyTo: "contatti@jurio.it",
         subject: "Il tuo piano Jurio è scaduto",
         html: `<downgrade>${expectedName}</downgrade>`,
         notifications: {
@@ -255,6 +260,25 @@ describe("plans email logic", () => {
           link: "/profilo/piani",
         },
       });
+    });
+
+    it("distingue la fine della prova dalla scadenza di un piano pagato", async () => {
+      // Arrange
+      mocks.getUser.mockResolvedValue({ email: "user@example.com" });
+      mocks.userGet.mockResolvedValue({ exists: true, data: () => ({ name: "Ada" }) });
+
+      // Act
+      await logic.enqueueDowngradeEmail({ uid: "downgrade-uid", previousPlanId: "prova" });
+      await logic.enqueueDowngradeEmail({ uid: "downgrade-uid", previousPlanId: "word" });
+
+      // Assert
+      expect(mocks.downgradeHtml).toHaveBeenNthCalledWith(1, "Ada", { kind: "trial" });
+      expect(mocks.dispatch).toHaveBeenNthCalledWith(1, expect.objectContaining({
+        subject: "La tua prova di Jurio è terminata",
+        notifications: expect.objectContaining({ title: "Prova terminata" }),
+      }));
+      expect(mocks.downgradeHtml).toHaveBeenNthCalledWith(2, "Ada", { kind: "plan", planName: "Legal Integration annuale" });
+      expect(mocks.dispatch).toHaveBeenNthCalledWith(2, expect.objectContaining({ subject: "Il tuo piano Jurio è scaduto" }));
     });
 
     it("propaga gli errori lettura profilo e accodamento", async () => {
@@ -372,6 +396,75 @@ describe("plans email logic", () => {
 
       // Assert
       await expect(result).rejects.toThrow("queue error");
+    });
+  });
+  describe("enqueueRenewalReminderEmail", () => {
+    const expireMs = Date.UTC(2026, 11, 24, 12);
+    const nowMs = Date.UTC(2026, 11, 21, 10);
+
+    it("non invia senza email in Auth", async () => {
+      // Arrange
+      mocks.getUser.mockResolvedValueOnce({ email: null });
+
+      // Act
+      const sent = await logic.enqueueRenewalReminderEmail(
+        { uid: "downgrade-uid", step: "before_3", planId: "personale", expireMs, mcpCalls30d: 0 }, nowMs);
+
+      // Assert
+      expect(sent).toBe(false);
+      expect(mocks.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("compone il promemoria con nome del piano, data, giorni residui e uso MCP", async () => {
+      // Arrange
+      mocks.getUser.mockResolvedValue({ email: "user@example.com" });
+      mocks.userGet.mockResolvedValue({ exists: true, data: () => ({ name: "Ada" }) });
+
+      // Act
+      const sent = await logic.enqueueRenewalReminderEmail(
+        { uid: "downgrade-uid", step: "before_3", planId: "personale", expireMs, mcpCalls30d: 42 }, nowMs);
+
+      // Assert
+      expect(sent).toBe(true);
+      expect(mocks.renewalHtml).toHaveBeenCalledWith({
+        nome: "Ada",
+        step: "before_3",
+        planName: "Essential annuale",
+        expireLabel: "24 dicembre 2026",
+        daysLeft: 4,
+        mcpCalls30d: 42,
+      });
+      expect(mocks.dispatch).toHaveBeenCalledWith({
+        to: "user@example.com",
+        replyTo: "contatti@jurio.it",
+        subject: "subject-before_3",
+        html: "<renewal>before_3</renewal>",
+        notifications: {
+          user: "downgrade-uid",
+          title: "Rinnovo del piano",
+          message: "Il tuo piano Essential annuale scade il 24 dicembre 2026. Rinnovando ora i giorni residui non vanno persi.",
+          type: "billing",
+          link: "/profilo/piani",
+        },
+      });
+    });
+
+    it("usa una notifica di accesso sospeso per il promemoria dopo la scadenza", async () => {
+      // Arrange
+      mocks.getUser.mockResolvedValue({ email: "user@example.com" });
+      mocks.userGet.mockResolvedValue({ exists: false, data: () => undefined });
+
+      // Act
+      await logic.enqueueRenewalReminderEmail(
+        { uid: "downgrade-uid", step: "after_7", planId: "business_m", expireMs, mcpCalls30d: 0 }, expireMs + 7 * 86_400_000);
+
+      // Assert
+      expect(mocks.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+        notifications: expect.objectContaining({
+          title: "Accesso sospeso",
+          message: "Il tuo piano Business mensile è scaduto il 24 dicembre 2026. Puoi riattivarlo quando vuoi.",
+        }),
+      }));
     });
   });
 });

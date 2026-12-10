@@ -43,6 +43,7 @@ const mocks = vi.hoisted(() => {
     "handleProcessContacts",
     "executeTasksDowngrade",
     "computeAndSaveWeeklyStats",
+    "sendRenewalReminders",
     "computeAndSaveMonthlyUsage",
     "computeAndSaveMonthlyActivityReports",
     "executePayWithStripeCreateCheckoutSession",
@@ -169,6 +170,9 @@ vi.mock("../../functions/src/schedules/tasks.logic", () => ({
   computeAndSaveWeeklyStats: mocks.handlers.computeAndSaveWeeklyStats,
   computeAndSaveMonthlyUsage: mocks.handlers.computeAndSaveMonthlyUsage,
 }));
+vi.mock("../../functions/src/schedules/renewal.logic", () => ({
+  sendRenewalReminders: mocks.handlers.sendRenewalReminders,
+}));
 vi.mock("../../functions/src/schedules/activityReports.logic", () => ({
   computeAndSaveMonthlyActivityReports: mocks.handlers.computeAndSaveMonthlyActivityReports,
 }));
@@ -251,7 +255,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(50);
+    expect(exportedRegistrations).toHaveLength(51);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -353,6 +357,35 @@ describe("functions/src/index", () => {
       memory: "1GiB",
       retryCount: 3,
     });
+  });
+
+  it("schedules renewal reminders daily in the morning, without automatic retries", () => {
+    // Arrange
+    const renewal = functions.renewalRemindersCron as unknown as { options: Record<string, unknown> };
+
+    // Act / Assert
+    expect(renewal.options).toMatchObject({ schedule: "30 9 * * *", timeZone: "Europe/Rome" });
+    expect(renewal.options).not.toHaveProperty("retryCount");
+  });
+
+  it("runs renewal reminders, logs the summary and rethrows failures", async () => {
+    // Arrange
+    const registration = functions.renewalRemindersCron as unknown as { handler: (event: unknown) => Promise<void> };
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failure = new Error("renewal failed");
+    mocks.handlers.sendRenewalReminders
+      .mockResolvedValueOnce({ candidates: 2, sent: { before_14: 1, before_3: 1, after_7: 0 } })
+      .mockRejectedValueOnce(failure);
+
+    // Act
+    await registration.handler({});
+    const second = registration.handler({});
+
+    // Assert
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("\"candidates\":2"));
+    await expect(second).rejects.toBe(failure);
+    expect(errorLog).toHaveBeenCalledWith("RENEWAL_REMINDERS_CRON_FAILED", { errorType: "Error" });
   });
 
   it("runs the weekly aggregation and logs the successful document count", async () => {

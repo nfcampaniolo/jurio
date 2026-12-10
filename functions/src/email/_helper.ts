@@ -3,6 +3,7 @@ import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { DispatchMailArgs } from "./_interfaces";
 import { getAdminAuth, getDb } from "../_deps";
 import { logSafeWarning } from "../_logging";
+import { htmlToText } from "./_layout";
 
 const db = getDb();
 
@@ -32,19 +33,23 @@ export async function dispatchMailAndNotification({
   bcc,
   cc,
   from = "Jurio Support <info@jurio.it>",
+  replyTo,
   subject,
   html,
+  text,
   notifications
 }: DispatchMailArgs): Promise<void> {
   const batch = db.batch();
 
-  // 1. Preparazione Documento Email
+  // 1. Preparazione Documento Email (sempre anche la versione testo: le email solo HTML penalizzano la consegna)
   const mailRef = db.collection("mail").doc();
+  const plainText = text ?? (html ? htmlToText(html) : "");
   const mailData: any = {
-    message: { subject, html },
+    message: plainText ? { subject, html, text: plainText } : { subject, html },
     from,
   };
-  
+
+  if (replyTo) mailData.replyTo = replyTo;
   if (to) mailData.to = to;
   if (bcc) mailData.bcc = bcc;
   if (cc) mailData.cc = cc;

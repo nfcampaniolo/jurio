@@ -5,26 +5,108 @@ import {
   generateInternalPurchaseNotificationEmail,
   generateMonthlyReportEmail,
   generatePurchaseEmail,
+  generateRenewalReminderEmail,
+  renewalReminderSubject,
 } from "../../../../functions/src/email/plans/html";
-import { formatTimeSaved } from "../../../../functions/src/email/plans/time";
+import { daysUntil, formatRomeDate, formatTimeSaved } from "../../../../functions/src/email/plans/time";
 
 describe("plans email HTML", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("genera l'avviso di scadenza includendo il nome e il collegamento ai piani", () => {
+  it("genera l'avviso di scadenza del piano con nome, piano e link tracciato alla pagina piani", () => {
     // Arrange
     const name = "Ada";
 
     // Act
-    const result = generateDowngradeEmail(name);
+    const result = generateDowngradeEmail(name, { kind: "plan", planName: "Essential <annuale>" });
 
     // Assert
     expect(result).toContain("<title>Piano scaduto | Jurio</title>");
     expect(result).toContain(`Ciao ${name},`);
-    expect(result).toContain("piano gratuito");
-    expect(result).toContain("https://jurio.it/prezzi");
+    expect(result).toContain("<strong>Essential &lt;annuale&gt;</strong>");
+    expect(result).toContain("non si rinnovano automaticamente");
+    expect(result).toContain("https://jurio.it/profilo/piani?utm_source=email&amp;utm_medium=lifecycle&amp;utm_campaign=plan_expired");
+    expect(result).not.toContain("piano gratuito");
+  });
+
+  it("usa il testo di scadenza generico quando non riceve opzioni o il nome del piano", () => {
+    // Act
+    const result = generateDowngradeEmail("Ada");
+
+    // Assert
+    expect(result).toContain("il tuo piano è giunto a scadenza");
+  });
+
+  it("genera l'email di fine prova centrata sul connettore MCP", () => {
+    // Act
+    const result = generateDowngradeEmail("Ada", { kind: "trial" });
+
+    // Assert
+    expect(result).toContain("<title>Prova terminata | Jurio</title>");
+    expect(result).toContain("La tua prova di Jurio è terminata");
+    expect(result).toContain("Claude, ChatGPT e Mistral Vibe");
+    expect(result).toContain("utm_campaign=trial_ended");
+    expect(result).toContain("Rispondi direttamente a questa email");
+  });
+
+  describe("promemoria di rinnovo", () => {
+    const base = {
+      nome: "Ada <b>",
+      planName: "Business annuale",
+      expireLabel: "24 dicembre 2026",
+      daysLeft: 14,
+      mcpCalls30d: 0,
+    };
+
+    it.each([
+      [{ step: "before_14", daysLeft: 14 }, "Il tuo piano Jurio scade il 24 dicembre 2026"],
+      [{ step: "before_3", daysLeft: 3 }, "Il tuo piano Jurio scade tra 3 giorni"],
+      [{ step: "before_3", daysLeft: 1 }, "Il tuo piano Jurio scade domani"],
+      [{ step: "after_7", daysLeft: 0 }, "Il tuo accesso a Jurio è sospeso: puoi riattivarlo quando vuoi"],
+    ] as const)("sceglie l'oggetto per %o", (input, expected) => {
+      // Act / Assert
+      expect(renewalReminderSubject({ ...input, expireLabel: base.expireLabel })).toBe(expected);
+    });
+
+    it("prima della scadenza spiega che i giorni residui non vanno persi e traccia lo step", () => {
+      // Act
+      const result = generateRenewalReminderEmail({ ...base, step: "before_14" });
+
+      // Assert
+      expect(result).toContain("Ciao Ada &lt;b&gt;,");
+      expect(result).toContain("Il tuo piano scade tra 14 giorni");
+      expect(result).toContain("<strong>Business annuale</strong>");
+      expect(result).toContain("il nuovo periodo si aggiunge alla scadenza attuale");
+      expect(result).toContain("utm_campaign=renew_before_14");
+      expect(result).toContain("Preferenze email");
+      expect(result).not.toContain("negli ultimi 30 giorni");
+    });
+
+    it("mostra l'uso MCP quando presente e il titolo per l'ultimo giorno", () => {
+      // Act
+      const result = generateRenewalReminderEmail({ ...base, step: "before_3", daysLeft: 1, mcpCalls30d: 37 });
+
+      // Assert
+      expect(result).toContain("Il tuo piano scade domani");
+      expect(result).toContain(">37</div>");
+      expect(result).toContain("richieste a Jurio dal tuo assistente AI negli ultimi 30 giorni");
+      expect(result).toContain("utm_campaign=renew_before_3");
+    });
+
+    it("dopo la scadenza invita a riattivare e chiede un riscontro", () => {
+      // Act
+      const result = generateRenewalReminderEmail({ ...base, step: "after_7", daysLeft: 0, mcpCalls30d: 5 });
+
+      // Assert
+      expect(result).toContain("<title>Accesso sospeso | Jurio</title>");
+      expect(result).toContain("è scaduto il <strong>24 dicembre 2026</strong>");
+      expect(result).toContain("dicci cosa è mancato");
+      expect(result).toContain("È l'ultimo promemoria su questo piano.");
+      expect(result).toContain("utm_campaign=renew_after_7");
+      expect(result).toContain(">5</div>");
+    });
   });
 
   it("include i dettagli essenziali dell'acquisto senza righe opzionali", () => {
@@ -142,5 +224,15 @@ describe("plans email HTML", () => {
     expect(result).toContain("&lt;b&gt;business&lt;/b&gt;");
     expect(result).not.toContain("<b>business</b>");
     expect(result).toContain("Non disponibile");
+  });
+
+  it("formatta le date in italiano nel fuso di Roma e conta i giorni residui per eccesso", () => {
+    // Arrange: 23:30 UTC del 31 dicembre è già il 1° gennaio a Roma
+    const capodanno = Date.UTC(2026, 11, 31, 23, 30);
+
+    // Act / Assert
+    expect(formatRomeDate(capodanno)).toBe("1 gennaio 2027");
+    expect(daysUntil(capodanno, capodanno - 2.1 * 86_400_000)).toBe(3);
+    expect(daysUntil(capodanno, capodanno + 1000)).toBe(0);
   });
 });

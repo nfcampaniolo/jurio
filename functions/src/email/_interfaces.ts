@@ -55,8 +55,12 @@ export interface DispatchMailArgs {
   bcc?: string | string[];
   cc?: string | string[];
   from?: string;
+  /** Indirizzo a cui arrivano le risposte (l'estensione firestore-send-email lo passa come Reply-To). */
+  replyTo?: string;
   subject: string;
   html: string;
+  /** Versione testo; se assente viene ricavata dall'HTML. */
+  text?: string;
   notifications?: NotificationPayload | NotificationPayload[]; // Supporta notifica singola o multipla
 }
 
@@ -99,4 +103,21 @@ export interface EnqueueEmailVerificationArgs {
 export interface EnqueuePasswordResetArgs {
   email: string;
   resetUrl: string;
+}
+
+export interface EnqueueDowngradeEmailArgs {
+  uid: string;
+  /** Piano attivo prima della scadenza: "prova" per la fine del periodo di prova. */
+  previousPlanId?: string | null;
+}
+
+export type RenewalStep = "before_14" | "before_3" | "after_7";
+
+export interface EnqueueRenewalReminderArgs {
+  uid: string;
+  step: RenewalStep;
+  planId: string;
+  expireMs: number;
+  /** Chiamate agli strumenti MCP negli ultimi 30 giorni (0 se nessuna o non disponibile). */
+  mcpCalls30d: number;
 }

@@ -513,6 +513,27 @@ export const monthlyUsageStatsCron = onSchedule(
   }
 );
 
+// Promemoria di rinnovo dei piani pagati (14 e 3 giorni prima, 7 giorni dopo la scadenza).
+// Nessun retry automatico: ogni invio è già idempotente e un promemoria mancato si recupera il giorno dopo.
+export const renewalRemindersCron = onSchedule(
+  {
+    schedule: "30 9 * * *",
+    timeZone: "Europe/Rome",
+    timeoutSeconds: 300,
+    memory: "256MiB",
+  },
+  async () => {
+    try {
+      const { sendRenewalReminders } = await import("./schedules/renewal.logic.js");
+      const summary = await sendRenewalReminders();
+      console.log(`✅ Promemoria di rinnovo: ${JSON.stringify(summary)}`);
+    } catch (error) {
+      logSafeError("RENEWAL_REMINDERS_CRON_FAILED", error);
+      throw error;
+    }
+  }
+);
+
 export const tasksDowngrade = onRequest(async (req, res) => {
   const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
   return executeTasksDowngrade(req, res);

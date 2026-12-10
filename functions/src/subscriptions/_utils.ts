@@ -2,6 +2,7 @@ import { defineSecret } from "firebase-functions/params";
 import Stripe from "stripe";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { handleTeamCreationInTx } from "../team/_utils";
+import { PAID_PLAN_IDS, type PaidPlanId } from "./_catalog";
 
 export const STRIPE_SECRET_KEY = defineSecret("STRIPE_SECRET_KEY");
 export const STRIPE_WEBHOOK_SECRET = defineSecret("STRIPE_WEBHOOK_SECRET");
@@ -20,8 +21,8 @@ export function getWebhookSecret(): string {
   return whsec;
 }
 
-const PURCHASABLE_PLANS = ["personale", "business", "word", "personale_m", "business_m", "word_m"] as const;
-export type PurchasablePlanId = (typeof PURCHASABLE_PLANS)[number];
+const PURCHASABLE_PLANS = PAID_PLAN_IDS;
+export type PurchasablePlanId = PaidPlanId;
 
 export function normalizePlanId(id: unknown): PurchasablePlanId | null {
   if (typeof id !== "string") return null;
@@ -38,9 +39,10 @@ export async function processSubscriptionInTx(
   amountTotal: number | null
 ): Promise<{ expireSec: number; needsTask: boolean }> {
   
-  // 1. Leggi durata piano e calcola il paidValue direttamente qui dentro
+  // 1. Letture prima di ogni scrittura (vincolo delle transazioni Firestore): piano e register attuale
   const planSnap = await tx.get(db.collection("plans").doc(purchasedPlanId));
   const planData = planSnap.data();
+  const registerSnap = await tx.get(db.collection("register").doc(uid));
   const durationDays = planData?.durationDays ?? (purchasedPlanId.endsWith("_m") ? 30 : 365);
   
   // Calcolo del valore pagato (ammontare Stripe / 100 o prezzo del piano)
@@ -48,16 +50,17 @@ export async function processSubscriptionInTx(
     ? amountTotal / 100 
     : (typeof planData?.price === "number" ? planData.price : 0);
 
-  // 2. Calcola date
+  // 2. Calcola date: chi ricompra lo stesso piano prima della scadenza non perde i giorni residui
   const now = Timestamp.now();
-  const expire = Timestamp.fromMillis(now.toMillis() + durationDays * 24 * 60 * 60 * 1000);
+  const renewalBaseMs = renewalBaseMillis(registerSnap, purchasedPlanId, now.toMillis());
+  const expire = Timestamp.fromMillis(renewalBaseMs + durationDays * 24 * 60 * 60 * 1000);
   const expireSec = Math.floor(expire.toMillis() / 1000);
 
   // 3. Esegui logica Team/Business
   const { finalUserStatus, needsTask } = await handleTeamCreationInTx(tx, db, uid, purchasedPlanId, expireSec, now);
 
   // ---> ESEGUIAMO LA FUNZIONE DI PULIZIA COUPON <---
-  const hasCouponToClear = await processCouponInTx(tx, db, uid, paidValue);
+  const hasCouponToClear = await processCouponInTx(tx, db, uid, paidValue, registerSnap);
 
   // 4. Prepara i dati per Register
   const registerUpdateData: any = {
@@ -84,14 +87,31 @@ export async function processSubscriptionInTx(
   return { expireSec, needsTask };
 }
 
+/**
+ * Da quando decorre il nuovo periodo: dalla scadenza attuale se l'utente ricompra lo stesso piano
+ * ancora attivo (rinnovo anticipato), altrimenti da adesso (primo acquisto, cambio piano, piano scaduto).
+ * I piani team restano esclusi: i loro voucher hanno durate proprie.
+ */
+export function renewalBaseMillis(registerSnap: any, purchasedPlanId: string, nowMs: number): number {
+  if (purchasedPlanId.startsWith("team") || !registerSnap?.exists) return nowMs;
+  const reg = registerSnap.data() ?? {};
+  if (reg.planId !== purchasedPlanId) return nowMs;
+  const currentExpireMs = typeof reg.expire?.toMillis === "function"
+    ? reg.expire.toMillis()
+    : typeof reg.expireSec === "number" ? reg.expireSec * 1000 : 0;
+  return currentExpireMs > nowMs ? currentExpireMs : nowMs;
+}
+
 export async function processCouponInTx(
   tx: any,
   db: any,
   uid: string,
-  paidValue: number
+  paidValue: number,
+  /** Snapshot di register già letto nella stessa transazione (evita una lettura dopo le scritture). */
+  preloadedRegisterSnap?: any
 ): Promise<boolean> {
   const registerRef = db.collection("register").doc(uid);
-  const registerSnap = await tx.get(registerRef);
+  const registerSnap = preloadedRegisterSnap ?? await tx.get(registerRef);
 
   if (!registerSnap.exists) return false;
 

@@ -1,13 +1,16 @@
-import {  generatePurchaseEmail, generateDowngradeEmail, generateMonthlyReportEmail, generateInternalPurchaseNotificationEmail } from "./html"; 
-import { formatTimeSaved } from "./time";
+import {  generatePurchaseEmail, generateDowngradeEmail, generateMonthlyReportEmail, generateInternalPurchaseNotificationEmail, generateRenewalReminderEmail, renewalReminderSubject } from "./html"; 
+import { formatTimeSaved, formatRomeDate, daysUntil } from "./time";
+import { planLabel } from "../../subscriptions/_catalog";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getDb, getAdminAuth } from "../../_deps";
-import { EnqueuePurchaseEmailArgs, NotificationPayload, QueuePurchaseStripeArgs, EnqueueEmailArgs, EnqueueMonthlyUsageEmailArgs } from "../_interfaces"
+import { EnqueuePurchaseEmailArgs, NotificationPayload, QueuePurchaseStripeArgs, EnqueueMonthlyUsageEmailArgs, EnqueueDowngradeEmailArgs, EnqueueRenewalReminderArgs } from "../_interfaces"
 import { dispatchMailAndNotification, fmtRome, getAuthEmailAndName } from "../_helper";
 import { logSafeError } from "../../_logging";
 
 const db = getDb();
 export const INTERNAL_PURCHASE_NOTIFICATION_EMAIL = "contatti@jurio.it";
+/** Le risposte alle email del ciclo di vita arrivano al team (aiutano anche la reputazione del dominio). */
+export const LIFECYCLE_REPLY_TO = "contatti@jurio.it";
 
 async function enqueuePurchaseEmailGeneric(args: EnqueuePurchaseEmailArgs): Promise<void> {
   const userRecord = await getAdminAuth().getUser(args.uid);
@@ -94,25 +97,68 @@ export async function queuePurchaseEmailOnceStripe(args: QueuePurchaseStripeArgs
   }
 }
 
-export async function enqueueDowngradeEmail({ uid }: EnqueueEmailArgs): Promise<void> {
+export async function enqueueDowngradeEmail({ uid, previousPlanId }: EnqueueDowngradeEmailArgs): Promise<void> {
   const user = await getAuthEmailAndName(uid, "DOWNGRADE");
   if (!user) return;
 
-  const subject = "Il tuo piano Jurio è scaduto";
-  const html = generateDowngradeEmail(user.name);
+  const isTrial = previousPlanId === "prova";
+  const subject = isTrial ? "La tua prova di Jurio è terminata" : "Il tuo piano Jurio è scaduto";
+  const html = generateDowngradeEmail(user.name, isTrial
+    ? { kind: "trial" }
+    : { kind: "plan", planName: previousPlanId ? planLabel(previousPlanId) : undefined });
 
   await dispatchMailAndNotification({
     to: user.email,
+    replyTo: LIFECYCLE_REPLY_TO,
     subject,
     html,
     notifications: {
       user: uid,
-      title: "Piano Scaduto",
-      message: "Il tuo abbonamento è scaduto. Controlla il tuo piano per continuare a utilizzare le funzionalità avanzate.",
+      title: isTrial ? "Prova terminata" : "Piano Scaduto",
+      message: isTrial
+        ? "Il periodo di prova è terminato. Scegli un piano per continuare a usare Jurio, anche dal tuo assistente AI."
+        : "Il tuo abbonamento è scaduto. Controlla il tuo piano per continuare a utilizzare le funzionalità avanzate.",
       type: "billing",
       link: "/profilo/piani"
     }
   });
+}
+
+export async function enqueueRenewalReminderEmail({
+  uid,
+  step,
+  planId,
+  expireMs,
+  mcpCalls30d,
+}: EnqueueRenewalReminderArgs, nowMs: number = Date.now()): Promise<boolean> {
+  const user = await getAuthEmailAndName(uid, "RENEWAL");
+  if (!user) return false;
+
+  const data = {
+    nome: user.name,
+    step,
+    planName: planLabel(planId),
+    expireLabel: formatRomeDate(expireMs),
+    daysLeft: daysUntil(expireMs, nowMs),
+    mcpCalls30d,
+  };
+
+  await dispatchMailAndNotification({
+    to: user.email,
+    replyTo: LIFECYCLE_REPLY_TO,
+    subject: renewalReminderSubject(data),
+    html: generateRenewalReminderEmail(data),
+    notifications: {
+      user: uid,
+      title: step === "after_7" ? "Accesso sospeso" : "Rinnovo del piano",
+      message: step === "after_7"
+        ? `Il tuo piano ${data.planName} è scaduto il ${data.expireLabel}. Puoi riattivarlo quando vuoi.`
+        : `Il tuo piano ${data.planName} scade il ${data.expireLabel}. Rinnovando ora i giorni residui non vanno persi.`,
+      type: "billing",
+      link: "/profilo/piani"
+    }
+  });
+  return true;
 }
 
 export async function enqueueMonthlyUsageEmail({ 

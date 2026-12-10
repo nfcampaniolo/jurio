@@ -333,6 +333,21 @@ export async function computeAndSaveMonthlyUsage() {
   };
 }
 
+/**
+ * L'email di scadenza è già partita per questa scadenza?
+ * Nuovo schema: `downgradeEmailSentFor` = expireSec. Per i documenti precedenti basta `downgradeEmailSentAt`
+ * successivo alla scadenza (un invio fatto dopo la scadenza riguarda per forza questa scadenza o una successiva).
+ */
+export function downgradeEmailCoversExpiry(user: Record<string, unknown> | undefined, expireSec: number): boolean {
+  if (!user) return false;
+  if (typeof user.downgradeEmailSentFor === "number") return user.downgradeEmailSentFor === expireSec;
+  const sentAt = user.downgradeEmailSentAt as { toMillis?: () => number; getTime?: () => number } | undefined;
+  const sentMs = typeof sentAt?.toMillis === "function"
+    ? sentAt.toMillis()
+    : typeof sentAt?.getTime === "function" ? sentAt.getTime() : null;
+  return sentMs !== null && sentMs >= expireSec * 1000;
+}
+
 export async function executeTasksDowngrade(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") {
     res.status(405).send("Method Not Allowed");
@@ -374,6 +389,11 @@ export async function executeTasksDowngrade(req: Request, res: Response): Promis
     }
 
     const currentExpireSec = Math.floor(currentExpire.toMillis() / 1000);
+    // Piano in scadenza: serve a distinguere la fine della prova dalla scadenza di un piano pagato
+    const previousPlanId: string | null =
+      typeof reg?.planId === "string" && reg.planId !== "nessuno"
+        ? reg.planId
+        : typeof reg?.downgradedFromPlan === "string" ? reg.downgradedFromPlan : null;
     if (currentExpireSec !== expireSec) {
       res.status(200).json({ ok: true, skipped: "outdated_task" });
       return;
@@ -393,16 +413,22 @@ export async function executeTasksDowngrade(req: Request, res: Response): Promis
 
       const user = userSnap.data() as any;
       const alreadyDowngraded = user?.status === "nessuno";
-      const alreadyEmailed = !!user?.downgradeEmailSentAt;
+      // L'email è legata alla singola scadenza: chi ha fatto la prova e poi ha comprato
+      // deve ricevere anche l'avviso di scadenza del piano pagato
+      const alreadyEmailed = downgradeEmailCoversExpiry(user, expireSec);
 
       if (!alreadyDowngraded) {
         tx.set(userRef, { status: "nessuno", downgradedAt: FieldValue.serverTimestamp() }, { merge: true });
-        tx.set(registerRef, { planId: "nessuno", downgradedAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.set(registerRef, {
+          planId: "nessuno",
+          downgradedAt: FieldValue.serverTimestamp(),
+          ...(previousPlanId ? { downgradedFromPlan: previousPlanId } : {}),
+        }, { merge: true });
       }
 
       let shouldSendEmail = false;
       if (!alreadyEmailed) {
-        tx.set(userRef, { downgradeEmailSentAt: FieldValue.serverTimestamp() }, { merge: true });
+        tx.set(userRef, { downgradeEmailSentAt: FieldValue.serverTimestamp(), downgradeEmailSentFor: expireSec }, { merge: true });
         shouldSendEmail = true;
       }
 
@@ -421,7 +447,7 @@ export async function executeTasksDowngrade(req: Request, res: Response): Promis
 
     // 3. Side-effect fuori transaction (idempotenza garantita dal claim in tx)
     if (txOut.shouldSendEmail) {
-      await enqueueDowngradeEmail({ uid });
+      await enqueueDowngradeEmail({ uid, previousPlanId });
     }
 
     res.status(200).json({

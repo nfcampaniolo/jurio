@@ -1,4 +1,4 @@
-import type { MonthlyUsageReportData } from "../_interfaces";
+import type { MonthlyUsageReportData, RenewalStep } from "../_interfaces";
 import {
   SITE_URL,
   button,
@@ -11,35 +11,131 @@ import {
   renderEmailLayout,
   sectionLabel,
   statHighlight,
+  trackedUrl,
 } from "../_layout";
 import { formatTimeSaved } from "./time";
 
-export const generateDowngradeEmail = (nome: string) => {
+const REPLY_INVITE = paragraph(
+  "Hai dubbi o domande? Rispondi direttamente a questa email: ti risponde una persona del team.",
+  "margin-top:16px; font-size:14px; color:#5f6672;",
+);
+
+const MCP_ACCESS_NOTE = "La ricerca sulla piattaforma e il connettore Jurio in Claude, ChatGPT e Mistral Vibe smettono di rispondere finché non attivi un piano.";
+
+export interface DowngradeEmailOptions {
+  /** "trial" per la fine del periodo di prova, "plan" per un piano acquistato. */
+  kind: "trial" | "plan";
+  /** Nome commerciale del piano scaduto (solo per kind "plan"). */
+  planName?: string;
+}
+
+export const generateDowngradeEmail = (nome: string, { kind, planName }: DowngradeEmailOptions = { kind: "plan" }) => {
+  if (kind === "trial") {
+    return renderEmailLayout({
+      title: "Prova terminata | Jurio",
+      preheader: "Il periodo di prova è terminato. I tuoi dati restano nel tuo account: puoi riattivare l'accesso quando vuoi.",
+      eyebrow: "Periodo di prova",
+      heading: "La tua prova di Jurio è terminata",
+      body: `
+        ${paragraph(`Ciao ${escapeHtml(nome)},`)}
+        ${paragraph("i 7 giorni di prova sono terminati e l'accesso alle funzionalità è stato sospeso. La prova non si trasforma in abbonamento: non è previsto alcun addebito.")}
+        ${featureList([
+          { title: "Cosa resta", text: "I tuoi dati, i fascicoli e lo storico restano nel tuo account." },
+          { title: "Cosa si ferma", text: MCP_ACCESS_NOTE },
+          { title: "Per continuare", text: "Il piano Essential include la ricerca giurisprudenziale e l'integrazione MCP. Dopo l'acquisto il connettore già configurato nel tuo assistente AI torna attivo." },
+        ])}
+        ${button(trackedUrl("/profilo/piani", "trial_ended"), "Scegli il piano")}
+        ${REPLY_INVITE}
+      `,
+      footerNote: `Ricevi questa email perché hai attivato il periodo di prova di Jurio. Puoi gestire le comunicazioni dalle ${link(`${SITE_URL}/profilo/modifica`, "preferenze email")}.`,
+    });
+  }
+
+  const planLabelHtml = planName ? ` <strong>${escapeHtml(planName)}</strong>` : "";
   return renderEmailLayout({
     title: "Piano scaduto | Jurio",
-    preheader: "Il tuo account è passato al piano gratuito. Puoi riattivare l'accesso completo in qualsiasi momento.",
+    preheader: "Il tuo piano Jurio è scaduto. I tuoi dati restano nel tuo account: puoi riattivare l'accesso in qualsiasi momento.",
     eyebrow: "Stato dell'abbonamento",
     heading: "Il tuo piano è scaduto",
     body: `
       ${paragraph(`Ciao ${escapeHtml(nome)},`)}
-      ${paragraph("ti informiamo che il periodo di validità del tuo piano Jurio è terminato. Il tuo account è stato riportato al <strong>piano gratuito</strong>: i tuoi dati, i fascicoli e lo storico restano disponibili.")}
+      ${paragraph(`il tuo piano${planLabelHtml} è giunto a scadenza. I piani Jurio non si rinnovano automaticamente, quindi l'accesso alle funzionalità è stato sospeso.`)}
       ${featureList([
-        {
-          title: "Cosa cambia",
-          text: "Il piano gratuito include un numero limitato di utilizzi e non comprende le funzionalità avanzate.",
-        },
-        {
-          title: "Come riattivare l'accesso completo",
-          text: "Con un nuovo piano tornerai a disporre di ricerca giurisprudenziale completa, analisi dei documenti, consulente legale e analisi approfondite.",
-        },
-        {
-          title: "Serve un consiglio?",
-          text: "Se non sei sicuro di quale piano scegliere, il nostro team è a disposizione per aiutarti.",
-        },
+        { title: "Cosa resta", text: "I tuoi dati, i fascicoli e lo storico restano nel tuo account." },
+        { title: "Cosa si ferma", text: MCP_ACCESS_NOTE },
+        { title: "Per riattivare", text: "Acquista un nuovo periodo dalla pagina dei piani: l'accesso, compreso il connettore MCP, torna attivo subito." },
       ])}
-      ${button(`${SITE_URL}/prezzi`, "Scopri i piani")}
+      ${button(trackedUrl("/profilo/piani", "plan_expired"), "Riattiva il piano")}
+      ${REPLY_INVITE}
     `,
     footerNote: `Ricevi questa email perché sei titolare di un account Jurio. Puoi verificare lo stato del piano dal tuo ${link(`${SITE_URL}/profilo/piani`, "profilo")}.`,
+  });
+};
+
+export interface RenewalReminderEmailData {
+  nome: string;
+  step: RenewalStep;
+  planName: string;
+  /** Data di scadenza già formattata, es. "19 ottobre 2026". */
+  expireLabel: string;
+  /** Giorni alla scadenza (solo per gli avvisi prima della scadenza). */
+  daysLeft: number;
+  mcpCalls30d: number;
+}
+
+const giorni = (n: number) => (n === 1 ? "1 giorno" : `${n} giorni`);
+
+const mcpUsageBlock = (calls: number, caption: string) =>
+  calls > 0 ? statHighlight(String(calls), caption) : "";
+
+/** Oggetto dell'avviso di rinnovo, coerente con il contenuto. */
+export const renewalReminderSubject = ({ step, expireLabel, daysLeft }: Pick<RenewalReminderEmailData, "step" | "expireLabel" | "daysLeft">): string => {
+  if (step === "after_7") return "Il tuo accesso a Jurio è sospeso: puoi riattivarlo quando vuoi";
+  if (step === "before_3") return daysLeft <= 1 ? "Il tuo piano Jurio scade domani" : `Il tuo piano Jurio scade tra ${giorni(daysLeft)}`;
+  return `Il tuo piano Jurio scade il ${expireLabel}`;
+};
+
+export const generateRenewalReminderEmail = (data: RenewalReminderEmailData) => {
+  const nome = escapeHtml(data.nome);
+  const plan = escapeHtml(data.planName);
+  const scadenza = escapeHtml(data.expireLabel);
+  const footerNote = `Ricevi questo promemoria perché hai acquistato un piano Jurio. Puoi disattivare queste comunicazioni dalle ${link(`${SITE_URL}/profilo/modifica`, "preferenze email")}.`;
+
+  if (data.step === "after_7") {
+    return renderEmailLayout({
+      title: "Accesso sospeso | Jurio",
+      preheader: "I tuoi dati sono ancora nel tuo account. Con un nuovo piano l'accesso torna attivo subito.",
+      eyebrow: "Promemoria",
+      heading: "Il tuo accesso a Jurio è sospeso",
+      body: `
+        ${paragraph(`Ciao ${nome},`)}
+        ${paragraph(`il tuo piano <strong>${plan}</strong> è scaduto il <strong>${scadenza}</strong>. I tuoi dati e i fascicoli sono ancora nel tuo account e puoi riattivare l'accesso in qualsiasi momento.`)}
+        ${mcpUsageBlock(data.mcpCalls30d, "richieste a Jurio dal tuo assistente AI negli ultimi 30 giorni")}
+        ${paragraph("Con un nuovo piano la ricerca giurisprudenziale e il connettore MCP in Claude, ChatGPT e Mistral Vibe tornano attivi subito, senza nuove configurazioni.")}
+        ${button(trackedUrl("/profilo/piani", "renew_after_7"), "Riattiva il piano")}
+        ${paragraph("Se Jurio non ti è stato utile come speravi, rispondi a questa email e dicci cosa è mancato: leggiamo ogni risposta.", "margin-top:16px; font-size:14px; color:#5f6672;")}
+      `,
+      footerNote: `È l'ultimo promemoria su questo piano. ${footerNote}`,
+      showPreferences: true,
+    });
+  }
+
+  const urgent = data.step === "before_3";
+  return renderEmailLayout({
+    title: "Rinnovo del piano | Jurio",
+    preheader: `Il tuo piano ${data.planName} scade il ${data.expireLabel}. Rinnova ora senza perdere i giorni residui.`,
+    eyebrow: "Promemoria di rinnovo",
+    heading: urgent && data.daysLeft <= 1 ? "Il tuo piano scade domani" : `Il tuo piano scade tra ${giorni(data.daysLeft)}`,
+    body: `
+      ${paragraph(`Ciao ${nome},`)}
+      ${paragraph(`ti ricordiamo che il tuo piano <strong>${plan}</strong> scade il <strong>${scadenza}</strong>. I piani Jurio non si rinnovano automaticamente: senza un nuovo acquisto, alla scadenza l'accesso verrà sospeso, compreso il connettore MCP nel tuo assistente AI.`)}
+      ${mcpUsageBlock(data.mcpCalls30d, "richieste a Jurio dal tuo assistente AI negli ultimi 30 giorni")}
+      ${callout("<strong>Puoi rinnovare già adesso senza perdere giorni.</strong> Se rinnovi lo stesso piano, il nuovo periodo si aggiunge alla scadenza attuale.", "accent")}
+      ${button(trackedUrl("/profilo/piani", `renew_${data.step}`), "Rinnova il piano")}
+      ${REPLY_INVITE}
+    `,
+    footerNote,
+    showPreferences: true,
   });
 };
 

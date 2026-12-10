@@ -3,7 +3,9 @@ import {
   button,
   detailsTable,
   escapeHtml,
+  htmlToText,
   renderEmailLayout,
+  trackedUrl,
 } from "../../../functions/src/email/_layout";
 import { generateRequestEmail, generateWelcomeEmail } from "../../../functions/src/email/comms/html";
 import { generateVoucherInviteEmail } from "../../../functions/src/email/team/html";
@@ -81,5 +83,44 @@ describe("email layout", () => {
       expect(html).toContain("&lt;script&gt;");
     }
     expect(internal).not.toContain("Il team di Jurio");
+  });
+
+  it("aggiunge i parametri UTM ai link, anche se il percorso ha già una query", () => {
+    // Act / Assert
+    expect(trackedUrl("/profilo/piani", "renew before 3")).toBe(
+      "https://jurio.it/profilo/piani?utm_source=email&utm_medium=lifecycle&utm_campaign=renew%20before%203");
+    expect(trackedUrl("/prezzi?ciclo=annuale", "x")).toBe(
+      "https://jurio.it/prezzi?ciclo=annuale&utm_source=email&utm_medium=lifecycle&utm_campaign=x");
+  });
+
+  it("ricava il testo semplice senza head, stili e preheader, con i link in chiaro", () => {
+    // Arrange
+    const html = renderEmailLayout({
+      title: "Titolo",
+      preheader: "Anteprima nascosta",
+      heading: "Intestazione &amp; altro",
+      body: `<p>Primo&nbsp;paragrafo con &lt;codice&gt;</p>${button("https://jurio.it/a?x=1&y=2", "Apri")}`,
+    });
+
+    // Act
+    const text = htmlToText(html);
+
+    // Assert
+    expect(text).not.toContain("Anteprima nascosta");
+    expect(text).not.toMatch(/<\/?(p|table|td|a|div|span|h1)\b/i);
+    expect(text).not.toMatch(/font-family|@media/);
+    expect(text).toContain("Intestazione & altro");
+    expect(text).toContain("Primo paragrafo con <codice>");
+    expect(text).toContain("Apri: https://jurio.it/a?x=1&y=2");
+    expect(text).toContain("Il team di Jurio");
+    expect(text).not.toMatch(/\n{3,}/);
+  });
+
+  it("scrive solo l'URL quando l'etichetta del link coincide e non ricostruisce tag annidati", () => {
+    // Act
+    const text = htmlToText(`<p><a href="https://jurio.it">https://jurio.it</a></p><p><scr<b>ipt>x</p>`);
+
+    // Assert
+    expect(text).toBe("https://jurio.it\nx");
   });
 });

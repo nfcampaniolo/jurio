@@ -53,10 +53,41 @@ describe("email helper", () => {
       expect(mocks.mailDoc).toHaveBeenCalledOnce();
       expect(mocks.batchSet).toHaveBeenCalledWith(
         { id: "mail-id" },
-        { message: { subject: "Oggetto", html: "<p>Test</p>" }, from: "Jurio Support <info@jurio.it>", to: "utente@example.com" },
+        { message: { subject: "Oggetto", html: "<p>Test</p>", text: "Test" }, from: "Jurio Support <info@jurio.it>", to: "utente@example.com" },
       );
       expect(mocks.batchCommit).toHaveBeenCalledOnce();
       expect(serverTimestampSpy).not.toHaveBeenCalled();
+    });
+
+    it("usa il testo esplicito e il reply-to quando forniti", async () => {
+      // Act
+      await helper.dispatchMailAndNotification({
+        to: "utente@example.com",
+        replyTo: "contatti@jurio.it",
+        subject: "Oggetto",
+        html: "<p>Html</p>",
+        text: "Testo scritto a mano",
+      });
+
+      // Assert
+      expect(mocks.batchSet).toHaveBeenCalledWith({ id: "mail-id" }, {
+        message: { subject: "Oggetto", html: "<p>Html</p>", text: "Testo scritto a mano" },
+        from: "Jurio Support <info@jurio.it>",
+        replyTo: "contatti@jurio.it",
+        to: "utente@example.com",
+      });
+    });
+
+    it("non aggiunge il testo quando l'HTML è vuoto", async () => {
+      // Act
+      await helper.dispatchMailAndNotification({ to: "utente@example.com", subject: "Solo notifica", html: "" });
+
+      // Assert
+      expect(mocks.batchSet).toHaveBeenCalledWith({ id: "mail-id" }, {
+        message: { subject: "Solo notifica", html: "" },
+        from: "Jurio Support <info@jurio.it>",
+        to: "utente@example.com",
+      });
     });
 
     it("inserisce from, to, cc e bcc personalizzati insieme a una singola notifica", async () => {
@@ -76,7 +107,7 @@ describe("email helper", () => {
 
       // Assert
       expect(mocks.batchSet).toHaveBeenNthCalledWith(1, { id: "mail-id" }, {
-        message: { subject: "Aggiornamento", html: "<p>Corpo</p>" },
+        message: { subject: "Aggiornamento", html: "<p>Corpo</p>", text: "Corpo" },
         from: "Support <support@example.com>",
         to: ["a@example.com", "b@example.com"],
         cc: "c@example.com",

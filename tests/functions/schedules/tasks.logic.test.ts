@@ -75,6 +75,7 @@ mocks.getDb.mockReturnValue(mocks.db);
 const {
   computeAndSaveMonthlyUsage,
   computeAndSaveWeeklyStats,
+  downgradeEmailCoversExpiry,
   executeTasksDowngrade,
 } = await import("@functions/schedules/tasks.logic");
 
@@ -373,11 +374,85 @@ describe("scheduled aggregation and downgrade tasks", () => {
     expect(mocks.txSet).toHaveBeenNthCalledWith(2, expect.objectContaining({ get: expect.any(Function) }), {
       planId: "nessuno", downgradedAt: "server-time",
     }, { merge: true });
-    expect(mocks.enqueueDowngradeEmail).toHaveBeenCalledWith({ uid: "user-1" });
+    expect(mocks.enqueueDowngradeEmail).toHaveBeenCalledWith({ uid: "user-1", previousPlanId: null });
+    expect(mocks.txSet).toHaveBeenNthCalledWith(3, mocks.userRef, {
+      downgradeEmailSentAt: "server-time", downgradeEmailSentFor: 2,
+    }, { merge: true });
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       ok: true, skipped: null, alreadyDowngraded: false, alreadyEmailed: false,
     });
+  });
+
+  it("records the expiring paid plan and passes it to the email", async () => {
+    // Arrange
+    mocks.db.collection.mockImplementation((name: string) => ({
+      doc: vi.fn(() => name === "register"
+        ? { get: vi.fn(async () => ({ exists: true, data: () => ({ planId: "personale", expire: firestoreModule.Timestamp.fromMillis(2000) }) })) }
+        : mocks.userRef),
+    }));
+    const res = response();
+
+    // Act
+    await executeTasksDowngrade({ method: "POST", body: { uid: "user-1", expireSec: 2 } } as never, res as never);
+
+    // Assert
+    expect(mocks.txSet).toHaveBeenNthCalledWith(2, expect.anything(), {
+      planId: "nessuno", downgradedAt: "server-time", downgradedFromPlan: "personale",
+    }, { merge: true });
+    expect(mocks.enqueueDowngradeEmail).toHaveBeenCalledWith({ uid: "user-1", previousPlanId: "personale" });
+  });
+
+  it("on a retry after the downgrade still knows the previous plan", async () => {
+    // Arrange
+    mocks.db.collection.mockImplementation((name: string) => ({
+      doc: vi.fn(() => name === "register"
+        ? { get: vi.fn(async () => ({ exists: true, data: () => ({ planId: "nessuno", downgradedFromPlan: "prova", expire: firestoreModule.Timestamp.fromMillis(2000) }) })) }
+        : mocks.userRef),
+    }));
+    mocks.txGet.mockResolvedValueOnce({ exists: true, data: () => ({ status: "nessuno" }) });
+    const res = response();
+
+    // Act
+    await executeTasksDowngrade({ method: "POST", body: { uid: "user-1", expireSec: 2 } } as never, res as never);
+
+    // Assert
+    expect(mocks.enqueueDowngradeEmail).toHaveBeenCalledWith({ uid: "user-1", previousPlanId: "prova" });
+  });
+
+  it("sends the paid-plan expiry email to users who already received the trial one", async () => {
+    // Arrange: email di fine prova inviata a 1000s, piano pagato in scadenza a 5000s
+    mocks.db.collection.mockImplementation((name: string) => ({
+      doc: vi.fn(() => name === "register"
+        ? { get: vi.fn(async () => ({ exists: true, data: () => ({ planId: "word", expire: firestoreModule.Timestamp.fromMillis(5_000_000) }) })) }
+        : mocks.userRef),
+    }));
+    mocks.txGet.mockResolvedValueOnce({
+      exists: true,
+      data: () => ({ status: "word", downgradeEmailSentAt: firestoreModule.Timestamp.fromMillis(1_000_000) }),
+    });
+    const res = response();
+
+    // Act
+    await executeTasksDowngrade({ method: "POST", body: { uid: "user-1", expireSec: 5000 } } as never, res as never);
+
+    // Assert
+    expect(mocks.enqueueDowngradeEmail).toHaveBeenCalledWith({ uid: "user-1", previousPlanId: "word" });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ alreadyEmailed: false }));
+  });
+
+  it.each([
+    ["no user data", undefined, 10, false],
+    ["no previous email", {}, 10, false],
+    ["email for this expiry", { downgradeEmailSentFor: 10 }, 10, true],
+    ["email for an older expiry", { downgradeEmailSentFor: 5 }, 10, false],
+    ["legacy email sent after this expiry", { downgradeEmailSentAt: { toMillis: () => 10_500 } }, 10, true],
+    ["legacy email sent before this expiry", { downgradeEmailSentAt: { toMillis: () => 9_000 } }, 10, false],
+    ["legacy Date value", { downgradeEmailSentAt: new Date(20_000) }, 10, true],
+    ["unreadable legacy value", { downgradeEmailSentAt: "yesterday" }, 10, false],
+  ])("decides whether the expiry email was sent: %s", (_case, user, expireSec, expected) => {
+    // Act / Assert
+    expect(downgradeEmailCoversExpiry(user as Record<string, unknown> | undefined, expireSec)).toBe(expected);
   });
 
   it("does not repeat status updates or email once both downgrade flags are set", async () => {

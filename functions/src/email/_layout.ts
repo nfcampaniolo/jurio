@@ -16,7 +16,69 @@ export const escapeHtml = (value: unknown): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-const P_STYLE = `margin:0 0 14px 0; font-size:15px; line-height:1.65; color:${t.text};`;
+/**
+ * Link al sito con parametri UTM, per attribuire visite e acquisti alla singola email.
+ * `campaign` identifica l'email (es. "renew_before_14").
+ */
+export const trackedUrl = (path: string, campaign: string): string => {
+  const separator = path.includes("?") ? "&" : "?";
+  const params = `utm_source=email&utm_medium=lifecycle&utm_campaign=${encodeURIComponent(campaign)}`;
+  return `${SITE_URL}${path}${separator}${params}`;
+};
+
+const TEXT_ENTITIES: Array<[RegExp, string]> = [
+  [/&nbsp;/g, " "],
+  [/&rarr;/g, "→"],
+  [/&middot;/g, "·"],
+  [/&copy;/g, "©"],
+  [/&zwnj;/g, ""],
+  [/&quot;/g, "\""],
+  [/&#39;/g, "'"],
+  [/&lt;/g, "<"],
+  [/&gt;/g, ">"],
+];
+
+/** Toglie i tag ripetendo finché il testo non cambia più (nessun tag ricostruito dalla rimozione). */
+function stripTags(html: string): string {
+  let previous: string;
+  let current = html;
+  do {
+    previous = current;
+    current = current.replace(/<[^<>]*>/g, "");
+  } while (current !== previous);
+  return current.replace(/[<>]/g, "");
+}
+
+/**
+ * Versione in testo semplice di un'email generata da renderEmailLayout.
+ * Le email solo HTML sono un segnale di spam per diversi filtri: si invia sempre anche il testo.
+ */
+export const htmlToText = (html: string): string => {
+  let text = html
+    .replace(/<head[\s\S]*?<\/head>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    // Preheader nascosto: serve solo all'anteprima del client
+    .replace(/<div style="display:none[^"]*">[\s\S]*?<\/div>/i, "")
+    .replace(/<a\s[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, label: string) => {
+      const cleanLabel = stripTags(label).replace(/&nbsp;&rarr;|&rarr;/g, "").trim();
+      const url = href.replace(/&amp;/g, "&");
+      return cleanLabel && cleanLabel !== url ? `${cleanLabel}: ${url}` : url;
+    })
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|h1|h2|h3|tr|div)>/gi, "\n")
+    .replace(/<\/td>/gi, " ");
+  text = stripTags(text);
+  for (const [pattern, value] of TEXT_ENTITIES) text = text.replace(pattern, value);
+  text = text.replace(/&amp;/g, "&");
+  return text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+};
+
+const P_STYLE =`margin:0 0 14px 0; font-size:15px; line-height:1.65; color:${t.text};`;
 
 /** Paragrafo di testo; il contenuto è HTML già sicuro. */
 export const paragraph = (html: string, extraStyle = ""): string =>

@@ -26,3 +26,16 @@ export const formatTimeSaved = (totalMinutes: number): string => {
   return `${formatValue(hours)} ${isSingular(hours) ? "ora" : "ore"}`;
 };
 
+
+/** Data in italiano nel fuso di Roma, es. "19 ottobre 2026". */
+export const formatRomeDate = (ms: number): string =>
+  new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(ms));
+
+/** Giorni interi che mancano (arrotondati per eccesso: 2,1 giorni → 3), mai negativi. */
+export const daysUntil = (targetMs: number, nowMs: number): number =>
+  Math.max(0, Math.ceil((targetMs - nowMs) / (24 * 60 * 60 * 1000)));
