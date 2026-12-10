@@ -64,7 +64,7 @@ jobs:
       # Senza SONAR_TOKEN (PR di Dependabot) il passo si salta.
       - name: SonarQube Scan
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@v6
+        uses: SonarSource/sonarqube-scan-action@v8
         env:
           SONAR_HOST_URL: https://sonarcloud.io
 
@@ -85,13 +85,13 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Set up Java (emulatori)
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
       - name: Cache emulatori Firebase
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/firebase/emulators
           key: firebase-emulators-${{ env.FIREBASE_TOOLS_VERSION }}

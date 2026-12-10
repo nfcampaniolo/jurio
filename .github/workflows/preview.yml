@@ -66,7 +66,7 @@ jobs:
           echo "Anteprima: $url" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Commento con il link
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           PREVIEW_URL: ${{ steps.channel.outputs.url }}
         with:
