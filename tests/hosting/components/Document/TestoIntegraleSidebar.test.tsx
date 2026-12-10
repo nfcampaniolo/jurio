@@ -41,7 +41,7 @@ describe("TestoIntegraleSidebar", () => {
     render(<TestoIntegraleSidebar id="doc-1" uid="user-1" />);
 
     expect(mockUseTestoIntegrale).toHaveBeenCalledWith("doc-1", true);
-    expect(screen.getByLabelText("Caricamento del testo integrale")).toBeInTheDocument();
+    expect(screen.getByLabelText("Caricamento dell'estratto anonimizzato")).toBeInTheDocument();
     expect(screen.queryByText("Espandi")).toBeNull();
   });
 
@@ -50,6 +50,8 @@ describe("TestoIntegraleSidebar", () => {
 
     render(<TestoIntegraleSidebar id="doc-1" uid="user-1" share />);
 
+    expect(screen.getByText("Estratto anonimizzato")).toBeInTheDocument();
+    expect(screen.queryByText("Testo integrale")).toBeNull();
     expect(screen.getByRole("heading", { name: "SENTENZA" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "P.Q.M." })).toBeInTheDocument();
     expect(screen.getByText("Rigetta il ricorso.")).toBeInTheDocument();
@@ -64,7 +66,7 @@ describe("TestoIntegraleSidebar", () => {
     render(<TestoIntegraleSidebar id="doc-1" uid="user-1" />);
 
     fireEvent.click(screen.getByText("Espandi"));
-    const dialog = screen.getByRole("dialog", { name: "Testo integrale" });
+    const dialog = screen.getByRole("dialog", { name: "Estratto anonimizzato" });
     expect(within(dialog).getByText("Rigetta il ricorso.")).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByLabelText("Chiudi"));
@@ -80,7 +82,7 @@ describe("TestoIntegraleSidebar", () => {
     const { container } = render(<TestoIntegraleSidebar id="doc-1" uid="user-1" />);
 
     fireEvent.click(screen.getByText("Espandi"));
-    const dialog = screen.getByRole("dialog", { name: "Testo integrale" });
+    const dialog = screen.getByRole("dialog", { name: "Estratto anonimizzato" });
 
     expect(dialog.parentElement).toBe(document.body);
     expect(container.contains(dialog)).toBe(false);

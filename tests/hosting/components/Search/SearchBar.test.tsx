@@ -240,6 +240,12 @@ describe("SearchBar Component Suite", () => {
     vi.clearAllMocks();
 
     mockSearchBarState.searchInput = "";
+    mockSearchBarState.filterGrado = "";
+    mockSearchBarState.filterSezione = "";
+    mockSearchBarState.filterTipo = "";
+    mockSearchBarState.filterTipologia = "";
+    mockSearchBarState.startDate = "";
+    mockSearchBarState.endDate = "";
     mockSearchBarState.filteredSuggestions = [];
     mockSearchBarState.activeIndex = -1;
     mockSearchBarState.showSuggestions = false;
@@ -498,5 +504,38 @@ describe("SearchBar Component Suite", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Chiudi filtri" }));
     expect(screen.queryByRole("heading", { name: "Filtri di ricerca" })).toBeNull();
+  });
+
+  test("segnala sul pulsante dei filtri quanti filtri sono attivi", () => {
+    mockSearchBarState.filterGrado = "Cassazione Civile";
+    mockSearchBarState.filterSezione = "SEZIONE LAVORO";
+    mockSearchBarState.startDate = "2024-01-01";
+    mockSearchBarState.endDate = "2024-12-31";
+
+    render(<SearchBar />);
+
+    const toggle = screen.getByRole("button", { name: "Mostra filtri (3 filtri attivi)" });
+    expect(toggle).toHaveTextContent("3");
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole("button", { name: "Nascondi filtri (3 filtri attivi)" })).toHaveTextContent("3");
+  });
+
+  test("senza filtri attivi il pulsante non mostra alcun numero", () => {
+    render(<SearchBar />);
+
+    expect(screen.getByRole("button", { name: "Mostra filtri" }).textContent).not.toMatch(/\d/);
+  });
+
+  test("su mobile segnala i filtri attivi sul menu e sulla voce Filtri Avanzati", () => {
+    window.innerWidth = 480;
+    mockSearchBarState.filterTipo = "Massima";
+
+    render(<SearchBar />);
+
+    const menu = screen.getByRole("button", { name: "Menu opzioni (1 filtro attivo)" });
+    expect(menu).toHaveTextContent("1");
+    fireEvent.click(menu);
+    expect(screen.getByRole("button", { name: /Filtri Avanzati/i })).toHaveTextContent("1");
   });
 });

@@ -70,7 +70,7 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
             <span className="h-2.5 w-2.5 rounded-full border border-(--color-border) bg-(--color-surface)" />
             <span className="h-2.5 w-2.5 rounded-full border border-(--color-border) bg-(--color-surface)" />
             <span className="h-2.5 w-2.5 rounded-full border border-(--color-border) bg-(--color-surface)" />
-            <div className="ml-2 text-xs font-medium text-(--color-muted) truncate">Testo integrale</div>
+            <div className="ml-2 text-xs font-medium text-(--color-muted) truncate">Estratto anonimizzato</div>
             {status === "ready" && (
               <button
                 type="button"
@@ -85,7 +85,7 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
 
           <div className="relative h-[75vh] lg:h-[calc(100vh-12rem)] min-h-112 overflow-y-auto px-5 py-5 sm:px-8 bg-(--color-surface)">
             {status === "loading" || status === "idle" ? (
-              <div className="animate-pulse space-y-3" aria-label="Caricamento del testo integrale">
+              <div className="animate-pulse space-y-3" aria-label="Caricamento dell'estratto anonimizzato">
                 {Array.from({ length: 10 }, (_, i) => (
                   <div key={i} className={`h-3 rounded bg-(--color-border) opacity-40 ${i % 3 === 2 ? "w-4/6" : "w-full"}`} />
                 ))}
@@ -95,8 +95,8 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
             ) : (
               <p className="pt-10 text-center text-xs text-(--color-muted) font-light leading-relaxed">
                 {status === "unavailable"
-                  ? "Il testo integrale di questo provvedimento non è disponibile."
-                  : "Impossibile caricare il testo integrale. Riprova più tardi."}
+                  ? "L'estratto anonimizzato di questo provvedimento non è disponibile."
+                  : "Impossibile caricare l'estratto anonimizzato. Riprova più tardi."}
               </p>
             )}
           </div>
@@ -113,7 +113,7 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Testo integrale"
+          aria-label="Estratto anonimizzato"
           className="fixed inset-0 z-1000 flex items-center justify-center bg-black/50 p-2 sm:p-6"
           onClick={() => setExpanded(false)}
         >
@@ -122,7 +122,7 @@ export const TestoIntegraleSidebar: React.FC<TestoIntegraleSidebarProps> = ({ id
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center px-5 py-3 border-b border-(--color-border) bg-(--color-bg)">
-              <span className="text-xs font-bold uppercase tracking-widest text-(--color-text)">Testo integrale</span>
+              <span className="text-xs font-bold uppercase tracking-widest text-(--color-text)">Estratto anonimizzato</span>
               <button
                 type="button"
                 onClick={() => setExpanded(false)}

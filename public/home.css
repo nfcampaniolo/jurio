@@ -794,9 +794,14 @@
     display: none;
 }
 
+/* sostituisce la freccia globale di styles.css (bordi ruotati) con un "+" che diventa "×" */
 .ist-faq summary::after {
     content: "+";
     flex: 0 0 auto;
+    width: auto;
+    height: auto;
+    border: 0;
+    transform: none;
     font-family: var(--ist-sans);
     font-size: 1.3rem;
     font-weight: 300;

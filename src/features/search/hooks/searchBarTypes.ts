@@ -157,3 +157,20 @@ export function buildGenkitFilters(uiState: FilterStateValues): GenkitFilter[] {
 
   return filters;
 }
+export interface ActiveFiltersState {
+  filterGrado: string;
+  filterSezione: string;
+  filterTipo: string;
+  filterTipologia: string;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Numero di filtri che restringono i risultati: corte, sezione, tipo massima, tipo documento e periodo
+ * (data iniziale e finale contano come un solo filtro). Ordinamento e numero di risultati non escludono
+ * sentenze e non sono contati.
+ */
+export function countActiveFilters(f: ActiveFiltersState): number {
+  return [f.filterGrado, f.filterSezione, f.filterTipo, f.filterTipologia, f.startDate || f.endDate].filter(Boolean).length;
+}

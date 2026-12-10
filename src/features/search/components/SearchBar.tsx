@@ -12,6 +12,7 @@ import { AccessDenied } from "@/shared/components/AccessDenied";
 import { SearchFilters } from "./SearchFilters";
 import { SearchAssistBar } from "./SearchAssistBar";
 import { SearchResultsList } from "./SearchResultsList";
+import { countActiveFilters } from "@/features/search/hooks/searchBarTypes";
 
 import type {
   ISpeechRecognition,
@@ -45,6 +46,19 @@ const blockVariants: Variants = {
 
 // Altezza massima del campo di ricerca prima di attivare lo scroll interno (~6 righe)
 const SEARCH_INPUT_MAX_HEIGHT = 168;
+
+/** Pallino con il numero di filtri attivi, sull'angolo del pulsante che apre i filtri. */
+const ActiveFiltersBadge = ({ count, inverted }: { count: number; inverted: boolean }) =>
+  count > 0 ? (
+    <span
+      aria-hidden="true"
+      className={`absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full text-[11px] font-semibold leading-5 text-center tabular-nums ring-2 ring-(--color-bg) pointer-events-none ${
+        inverted ? "bg-(--color-surface) text-(--color-primary)" : "bg-(--color-primary) text-white"
+      }`}
+    >
+      {count}
+    </span>
+  ) : null;
 
 export const SearchBar = () => {
   const {
@@ -185,6 +199,10 @@ export const SearchBar = () => {
     el.style.height = `${Math.min(el.scrollHeight, SEARCH_INPUT_MAX_HEIGHT)}px`;
     el.style.overflowY = el.scrollHeight > SEARCH_INPUT_MAX_HEIGHT ? "auto" : "hidden";
   }, [searchInput]);
+
+  const activeFilters = countActiveFilters({ filterGrado, filterSezione, filterTipo, filterTipologia, startDate, endDate });
+  const activeFiltersText = activeFilters === 1 ? "1 filtro attivo" : `${activeFilters} filtri attivi`;
+  const filtersToggleLabel = `${showFilters ? "Nascondi filtri" : "Mostra filtri"}${activeFilters ? ` (${activeFiltersText})` : ""}`;
 
   const canSubmit = !loading && Boolean(searchInput.trim() || filterGrado || filterTipo || startDate || endDate);
 
@@ -365,11 +383,12 @@ export const SearchBar = () => {
               <button
                 onClick={() => setShowFilters(prev => !prev)}
                 disabled={loading}
-                className={`h-[50px] w-[50px] rounded-lg transition-colors flex items-center justify-center disabled:opacity-60 outline-none border shadow-xs cursor-pointer ${showFilters ? 'bg-(--color-primary) text-white border-(--color-primary)' : 'bg-(--color-surface) border-(--color-border) text-(--color-text) hover:bg-(--color-bg)'}`}
-                title={showFilters ? "Nascondi filtri" : "Mostra filtri"}
-                aria-label={showFilters ? "Nascondi filtri" : "Mostra filtri"}
+                className={`relative h-[50px] w-[50px] rounded-lg transition-colors flex items-center justify-center disabled:opacity-60 outline-none border shadow-xs cursor-pointer ${showFilters ? 'bg-(--color-primary) text-white border-(--color-primary)' : 'bg-(--color-surface) border-(--color-border) text-(--color-text) hover:bg-(--color-bg)'}`}
+                title={filtersToggleLabel}
+                aria-label={filtersToggleLabel}
               >
                 {showFilters ? <X size={18} /> : <Sliders size={18} className="opacity-80" />}
+                <ActiveFiltersBadge count={activeFilters} inverted={showFilters} />
               </button>
             </div>
 
@@ -378,10 +397,11 @@ export const SearchBar = () => {
                 type="button"
                 onClick={() => setShowMobileMenu(!showMobileMenu)}
                 disabled={loading}
-                className={`h-[50px] w-10 rounded-lg transition-colors flex items-center justify-center disabled:opacity-60 outline-none border shadow-xs cursor-pointer ${showMobileMenu || showFilters ? 'bg-(--color-primary) text-white border-(--color-primary)' : 'bg-(--color-surface) border-(--color-border) text-(--color-text)'}`}
-                aria-label="Menu opzioni"
+                className={`relative h-[50px] w-10 rounded-lg transition-colors flex items-center justify-center disabled:opacity-60 outline-none border shadow-xs cursor-pointer ${showMobileMenu || showFilters ? 'bg-(--color-primary) text-white border-(--color-primary)' : 'bg-(--color-surface) border-(--color-border) text-(--color-text)'}`}
+                aria-label={activeFilters ? `Menu opzioni (${activeFiltersText})` : "Menu opzioni"}
               >
                 {showMobileMenu ? <X size={18} /> : <MoreVertical size={18} className="opacity-80" />}
+                <ActiveFiltersBadge count={activeFilters} inverted={showMobileMenu || showFilters} />
               </button>
 
               <AnimatePresence>
@@ -407,6 +427,11 @@ export const SearchBar = () => {
                       >
                         <Sliders size={15} className="opacity-70" />
                         Filtri Avanzati
+                        {activeFilters > 0 && (
+                          <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-(--color-primary) text-white text-[11px] leading-5 text-center tabular-nums" aria-label={activeFiltersText}>
+                            {activeFilters}
+                          </span>
+                        )}
                       </button>
                       <button 
                         onClick={() => { setShowMobileMenu(false); void openPicker(); }} 
