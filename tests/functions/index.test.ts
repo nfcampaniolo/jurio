@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => {
     "computeAndSaveWeeklyStats",
     "sendRenewalReminders",
     "sendTrialJourneyEmails",
+    "sendLeadsDigest",
     "computeAndSaveMonthlyUsage",
     "computeAndSaveMonthlyActivityReports",
     "executePayWithStripeCreateCheckoutSession",
@@ -171,6 +172,9 @@ vi.mock("../../functions/src/schedules/tasks.logic", () => ({
   computeAndSaveWeeklyStats: mocks.handlers.computeAndSaveWeeklyStats,
   computeAndSaveMonthlyUsage: mocks.handlers.computeAndSaveMonthlyUsage,
 }));
+vi.mock("../../functions/src/schedules/leadsDigest.logic", () => ({
+  sendLeadsDigest: mocks.handlers.sendLeadsDigest,
+}));
 vi.mock("../../functions/src/schedules/trialJourney.logic", () => ({
   sendTrialJourneyEmails: mocks.handlers.sendTrialJourneyEmails,
 }));
@@ -259,7 +263,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(52);
+    expect(exportedRegistrations).toHaveLength(53);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -415,6 +419,30 @@ describe("functions/src/index", () => {
     expect(log).toHaveBeenCalledWith(expect.stringContaining("\"trials\":4"));
     await expect(second).rejects.toBe(failure);
     expect(errorLog).toHaveBeenCalledWith("TRIAL_JOURNEY_CRON_FAILED", { errorType: "Error" });
+  });
+
+  it("schedules the leads digest at 8:30, runs it, logs the summary and rethrows failures", async () => {
+    // Arrange
+    const registration = functions.leadsDigestCron as unknown as {
+      options: Record<string, unknown>;
+      handler: (event: unknown) => Promise<void>;
+    };
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failure = new Error("digest failed");
+    mocks.handlers.sendLeadsDigest
+      .mockResolvedValueOnce({ sent: true, leads: 3 })
+      .mockRejectedValueOnce(failure);
+
+    // Act
+    await registration.handler({});
+    const second = registration.handler({});
+
+    // Assert
+    expect(registration.options).toMatchObject({ schedule: "30 8 * * *", timeZone: "Europe/Rome" });
+    expect(log).toHaveBeenCalledWith(expect.stringContaining("\"leads\":3"));
+    await expect(second).rejects.toBe(failure);
+    expect(errorLog).toHaveBeenCalledWith("LEADS_DIGEST_CRON_FAILED", { errorType: "Error" });
   });
 
   it("runs the weekly aggregation and logs the successful document count", async () => {

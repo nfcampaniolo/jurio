@@ -4,11 +4,11 @@ import { planLabel } from "../../subscriptions/_catalog";
 import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getDb, getAdminAuth } from "../../_deps";
 import { EnqueuePurchaseEmailArgs, NotificationPayload, QueuePurchaseStripeArgs, EnqueueMonthlyUsageEmailArgs, EnqueueDowngradeEmailArgs, EnqueueRenewalReminderArgs } from "../_interfaces"
-import { dispatchMailAndNotification, fmtRome, getAuthEmailAndName, LIFECYCLE_REPLY_TO } from "../_helper";
+import { dispatchMailAndNotification, fmtRome, getAuthEmailAndName, INTERNAL_TEAM_EMAIL, LIFECYCLE_REPLY_TO } from "../_helper";
 import { logSafeError } from "../../_logging";
 
 const db = getDb();
-export const INTERNAL_PURCHASE_NOTIFICATION_EMAIL = "contatti@jurio.it";
+export const INTERNAL_PURCHASE_NOTIFICATION_EMAIL = INTERNAL_TEAM_EMAIL;
 export { LIFECYCLE_REPLY_TO };
 
 async function enqueuePurchaseEmailGeneric(args: EnqueuePurchaseEmailArgs): Promise<void> {

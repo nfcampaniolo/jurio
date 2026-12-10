@@ -1,5 +1,6 @@
 import { getAuth } from "firebase-admin/auth";
-import type { Firestore } from "firebase-admin/firestore";
+import { FieldValue, type Firestore } from "firebase-admin/firestore";
+import { logSafeWarning } from "../_logging";
 import { consumePerMinuteFeature, consumeDailyFeature } from "../_utils";
 import { anonimizzaTesto } from "./anonimizza";
 
@@ -53,6 +54,24 @@ const ALLOWED_PLANS = new Set([
 /**
  * Verifica l'autenticazione dell'utente, la validità del piano e i limiti di frequenza (rate limiting).
  */
+/** Link del messaggio di piano mancante: i parametri UTM attribuiscono gli acquisti al connettore MCP. */
+export const MCP_PLAN_REQUIRED_URL = "https://jurio.it/prezzi?utm_source=mcp&utm_medium=connector&utm_campaign=plan_required";
+
+/**
+ * Chi è senza piano e prova ancora a usare Jurio dal suo assistente AI è il contatto più caldo:
+ * lo segniamo su register per il riepilogo giornaliero interno. Non lancia mai.
+ */
+async function recordMcpPlanDenial(db: Firestore, uid: string): Promise<void> {
+  try {
+    await db.collection("register").doc(uid).set({
+      mcpDeniedLastAt: FieldValue.serverTimestamp(),
+      mcpDeniedCount: FieldValue.increment(1),
+    }, { merge: true });
+  } catch (error) {
+    logSafeWarning("MCP_PLAN_DENIAL_RECORD_FAILED", error);
+  }
+}
+
 export async function verifyPlanAndLimits(
   authHeader: string,
   db: Firestore
@@ -139,10 +158,11 @@ export async function verifyPlanAndLimits(
     const planId = String(userSnap.data()?.planId ?? "");
 
     if (!ALLOWED_PLANS.has(planId)) {
+      await recordMcpPlanDenial(db, uid);
       return {
         ok: false,
         isError: false,
-        text: "Accesso non consentito: nessun piano attivo rilevato. Per utilizzare gli strumenti di ricerca giuridica di Jurio tramite MCP è necessario un abbonamento. Attiva o rinnova il tuo piano su: https://jurio.it/prezzi",
+        text: `Accesso non consentito: nessun piano attivo rilevato. Per utilizzare gli strumenti di ricerca giuridica di Jurio tramite MCP è necessario un abbonamento. Attiva o rinnova il tuo piano su: ${MCP_PLAN_REQUIRED_URL}`,
       };
     }
 

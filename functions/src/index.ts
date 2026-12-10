@@ -555,6 +555,26 @@ export const trialJourneyCron = onSchedule(
   }
 );
 
+// Riepilogo interno dei contatti caldi (a contatti@jurio.it), solo nei giorni in cui c'è qualcuno da segnalare.
+export const leadsDigestCron = onSchedule(
+  {
+    schedule: "30 8 * * *",
+    timeZone: "Europe/Rome",
+    timeoutSeconds: 300,
+    memory: "256MiB",
+  },
+  async () => {
+    try {
+      const { sendLeadsDigest } = await import("./schedules/leadsDigest.logic.js");
+      const summary = await sendLeadsDigest();
+      console.log(`✅ Riepilogo contatti: ${JSON.stringify(summary)}`);
+    } catch (error) {
+      logSafeError("LEADS_DIGEST_CRON_FAILED", error);
+      throw error;
+    }
+  }
+);
+
 export const tasksDowngrade = onRequest(async (req, res) => {
   const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
   return executeTasksDowngrade(req, res);

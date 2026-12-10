@@ -27,6 +27,7 @@ type MockQueryResult = { empty?: boolean; docs: MockDocument[] };
 function makeDb(tokenSnapshot = snapshot(undefined, false), userSnapshot = snapshot({ planId: "prova" })) {
   const tokenGet = vi.fn().mockResolvedValue(tokenSnapshot);
   const userGet = vi.fn().mockResolvedValue(userSnapshot);
+  const registerSet = vi.fn().mockResolvedValue(undefined);
   const clauses: unknown[][] = [];
   const docsByClause: Record<string, Array<{ id: string; data: () => Record<string, unknown> }>> = {};
   const get = vi.fn<() => Promise<MockQueryResult>>();
@@ -48,7 +49,7 @@ function makeDb(tokenSnapshot = snapshot(undefined, false), userSnapshot = snaps
       return { doc: vi.fn(() => ({ get: tokenGet })) };
     }
     if (name === "register") {
-      return { doc: vi.fn(() => ({ get: userGet })) };
+      return { doc: vi.fn(() => ({ get: userGet, set: registerSet })) };
     }
     return query;
   });
@@ -57,6 +58,7 @@ function makeDb(tokenSnapshot = snapshot(undefined, false), userSnapshot = snaps
     collection,
     tokenGet,
     userGet,
+    registerSet,
     clauses,
     docsByClause,
     query,
@@ -126,6 +128,47 @@ describe("MPC helpers", () => {
       const missingUser = await verifyPlanAndLimits("Bearer token", missingUserDb);
       expect(missingUser).toMatchObject({ ok: false, isError: true });
       expect(missingUser.text).toContain("Account utente non trovato");
+    });
+
+    it("records the denial for the internal leads digest and links pricing with UTM", async () => {
+      const { db, registerSet } = makeDb(
+        snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } }),
+        snapshot({ planId: "nessuno" })
+      );
+
+      const result = await verifyPlanAndLimits("Bearer token", db);
+
+      expect(result.text).toContain("https://jurio.it/prezzi?utm_source=mcp&utm_medium=connector&utm_campaign=plan_required");
+      expect(registerSet).toHaveBeenCalledWith(
+        { mcpDeniedLastAt: expect.anything(), mcpDeniedCount: expect.anything() },
+        { merge: true },
+      );
+    });
+
+    it("still answers the assistant when the denial cannot be recorded", async () => {
+      const { db, registerSet } = makeDb(
+        snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } }),
+        snapshot({ planId: "nessuno" })
+      );
+      registerSet.mockRejectedValueOnce(new Error("write failed"));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+      const result = await verifyPlanAndLimits("Bearer token", db);
+
+      expect(result).toMatchObject({ ok: false, isError: false });
+      expect(warn).toHaveBeenCalledWith("MCP_PLAN_DENIAL_RECORD_FAILED", { errorType: "Error" });
+      warn.mockRestore();
+    });
+
+    it("does not record anything for allowed plans", async () => {
+      const { db, registerSet } = makeDb(
+        snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } }),
+        snapshot({ planId: "personale" })
+      );
+
+      await verifyPlanAndLimits("Bearer token", db);
+
+      expect(registerSet).not.toHaveBeenCalled();
     });
 
     it("denies inactive plans and converts rate-limit errors to a user-facing guard", async () => {

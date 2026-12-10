@@ -13,8 +13,11 @@ const db = getDb();
  */
 export const MAIL_RETENTION_DAYS = 90;
 
+/** Casella del team: notifiche interne (acquisti, riepilogo contatti) e risposte alle email del ciclo di vita. */
+export const INTERNAL_TEAM_EMAIL = "contatti@jurio.it";
+
 /** Le risposte alle email del ciclo di vita arrivano al team (aiutano anche la reputazione del dominio). */
-export const LIFECYCLE_REPLY_TO = "contatti@jurio.it";
+export const LIFECYCLE_REPLY_TO = INTERNAL_TEAM_EMAIL;
 
 export async function getAuthEmailAndName(
   uid: string,
