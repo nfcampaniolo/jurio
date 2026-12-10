@@ -80,10 +80,11 @@ service firebase.storage {
       allow create, update: if isOwner(userId);
     }
 
-    // I documenti utente sono esclusi dalla lettura pubblica: basta che una regola consenta
-    // l'accesso perché passi, quindi qui "true" scavalcherebbe la regola su documents/ sopra
+    // Resto della cartella utente (image.jpeg, elenco per export ed eliminazione account):
+    // solo il proprietario. Basta che una regola consenta l'accesso perché passi, quindi qui
+    // non va aperto nulla in più: documents/ e l'immagine profilo hanno le loro regole.
     match /users/{userId}/{allPaths=**} {
-      allow read: if isOwner(userId) || !allPaths.matches('documents/.*');
+      allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
       allow create, update: if isOwner(userId);
     }

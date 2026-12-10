@@ -77,8 +77,10 @@ describe("altri file dell'utente", () => {
     await assertSucceeds(read(ctx(), "users/alice/image_1080x1080.jpeg"));
   });
 
-  it("oggi i file fuori da documents/ sono leggibili da chiunque (comportamento attuale, da rivedere)", async () => {
-    await assertSucceeds(read(ctx(), "users/alice/allegati/a.pdf"));
+  it("i file fuori da documents/ li legge solo il proprietario", async () => {
+    await assertSucceeds(read(ctx("alice"), "users/alice/allegati/a.pdf"));
+    await assertFails(read(ctx("eve"), "users/alice/allegati/a.pdf"));
+    await assertFails(read(ctx(), "users/alice/allegati/a.pdf"));
   });
 
   it("si scrive solo nella propria cartella", async () => {
