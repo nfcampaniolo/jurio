@@ -33,7 +33,7 @@
     "@fluentui/react-icons": "^2.0.264",
     "firebase": "^12.17.1",
     "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
@@ -43,7 +43,7 @@
     "@types/office-js": "^1.0.604",
     "@types/office-runtime": "^1.0.35",
     "@types/react": "^18.2.64",
-    "@types/react-dom": "^18.2.21",
+    "@types/react-dom": "^19.3.0",
     "@types/webpack": "^5.28.5",
     "@vitest/coverage-v8": "^5.1.1",
     "acorn": "^8.11.3",
