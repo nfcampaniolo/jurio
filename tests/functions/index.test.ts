@@ -39,6 +39,7 @@ const mocks = vi.hoisted(() => {
     "executeListCloudFiles",
     "executeDownloadCloudFile",
     "handleEmbeddingCreation",
+    "handleSentenceAnonymization",
     "handleEmbeddingDocumentCreation",
     "handleEmbeddingManualCreation",
     "handleGenerateStaticStatsJson",
@@ -171,6 +172,9 @@ vi.mock("../../functions/src/triggers/embedding.logic", () => ({
   handleEmbeddingCreation: mocks.handlers.handleEmbeddingCreation,
   handleEmbeddingDocumentCreation: mocks.handlers.handleEmbeddingDocumentCreation,
   handleEmbeddingManualCreation: mocks.handlers.handleEmbeddingManualCreation,
+}));
+vi.mock("../../functions/src/triggers/sentenceAnonymization.logic", () => ({
+  handleSentenceAnonymization: mocks.handlers.handleSentenceAnonymization,
 }));
 vi.mock("../../functions/src/triggers/triggers.logic", () => ({
   handleGenerateStaticStatsJson: mocks.handlers.handleGenerateStaticStatsJson,
@@ -345,6 +349,24 @@ describe("functions/src/index", () => {
     // Assert
     expect(result).toBe("processed");
     expect(handlerMock).toHaveBeenCalledWith(event);
+  });
+
+  it("anonymizes new sentences before embedding them, but not doctrine", async () => {
+    // Arrange
+    const order: string[] = [];
+    mocks.handlers.handleSentenceAnonymization.mockImplementation(async () => { order.push("anonymize"); });
+    mocks.handlers.handleEmbeddingCreation.mockImplementation(async () => { order.push("embed"); });
+    const sentence = functions.processSentenceEmbedding as unknown as { handler: (event: unknown) => unknown };
+    const doctrine = functions.processDoctrineEmbedding as unknown as { handler: (event: unknown) => unknown };
+
+    // Act
+    await sentence.handler({ id: "s-1" });
+    await doctrine.handler({ id: "d-1" });
+
+    // Assert
+    expect(order).toEqual(["anonymize", "embed", "embed"]);
+    expect(mocks.handlers.handleSentenceAnonymization).toHaveBeenCalledTimes(1);
+    expect(mocks.handlers.handleSentenceAnonymization).toHaveBeenCalledWith({ id: "s-1" });
   });
 
   it.each([

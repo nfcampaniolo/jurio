@@ -71,6 +71,13 @@ describe("readFullText tool", () => {
     }));
   });
 
+  it("anonymizes the parties in the full text sent to the model", async () => {
+    mocks.docGet.mockResolvedValue(sentence("abc"));
+    mocks.extract.mockResolvedValue({ text: "Mario Rossi ricorre", pages: 1 });
+    const result = await handler({ identifier: "abc" }, ctx);
+    expect(result.fullText).toBe("[omissis] ricorre");
+  });
+
   it("falls back to case-number lookup and truncates long texts", async () => {
     mocks.queryGet.mockResolvedValueOnce({ empty: false, docs: [sentence("xyz")] });
     mocks.extract.mockResolvedValue({ text: "a".repeat(50), pages: 1 });

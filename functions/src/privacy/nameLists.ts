@@ -5,6 +5,7 @@
  * - SURNAMES: cognomi italiani più frequenti.
  * - AMBIGUOUS_NAME_WORDS: nomi/cognomi che sono anche parole comuni, città o marchi ("Rosa", "Costa",
  *   "Messina"): valgono solo accanto a un altro nome ("Rosa Russo"), mai da soli o in minuscolo.
+ *   L'ultima parte dell'elenco sono cognomi che danno il nome a leggi note ("la Fornero", "la Merlin").
  */
 
 const words = (list: string) => list.split(/\s+/).filter(Boolean);
@@ -158,6 +159,10 @@ export const AMBIGUOUS_NAME_WORDS = new Set(
     primavera gioia giusti grandi gentile gentili martini ferrero cardinale abate medici
     santi grande nobili innocenti felici dini bello belli gemelli cacciatore
     turco sardo moro biondo biondi bruni rocca riva marino valente fedele clemente costanzo urbano
+    mura
     fornero cartabia biagi gozzini pinto
+    merlin mancino basaglia bassanini madia brunetta gelmini bersani tremonti sabatini merloni galasso
+    tognoli balduzzi gelli lorenzin cirielli treu severino alfano ronchey vassalli pisanu minniti
+    smuraglia giovanardi scelba
   `)
 );

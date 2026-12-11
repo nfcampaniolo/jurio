@@ -118,4 +118,27 @@ describe("admin reasoning endpoint", () => {
     expect(res.status).toHaveBeenCalledWith(403);
     expect(mocks.validate).not.toHaveBeenCalled();
   });
+
+  it("anonymizes the parties in the generated maxim before returning it", async () => {
+    // Arrange
+    mocks.create.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({
+      massima: "In tema di equa riparazione ex legge Pinto, il termine decorre dalla definitività.",
+      summary: "La Cassazione rigetta il ricorso proposto da Mario Pontrelli. Il Pontrelli lamentava la durata del processo.",
+      fattispecie_rilevante: "Il Pontrelli chiedeva l'indennizzo.",
+      presidente: "Luigi Verdi",
+    }) } }] });
+    const req = { body: { question: "testo della sentenza" } } as never;
+    const res = response();
+    const { executeReasoningAdmin } = await import("@functions/admin/reason.logic");
+
+    // Act
+    await executeReasoningAdmin(req, res as never);
+
+    // Assert
+    const { message } = res.json.mock.calls[0][0];
+    expect(message.summary).toBe("La Cassazione rigetta il ricorso proposto da [omissis]. Il [omissis] lamentava la durata del processo.");
+    expect(message.fattispecie_rilevante).toBe("Il [omissis] chiedeva l'indennizzo.");
+    expect(message.massima).toContain("legge Pinto");
+    expect(message.presidente).toBe("Luigi Verdi");
+  });
 });

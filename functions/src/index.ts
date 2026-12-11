@@ -378,6 +378,10 @@ export const processSentenceEmbedding = onDocumentCreated(
     memory: "512MiB"
   },
   async (event) => {
+    // Prima l'anonimizzazione dei campi di testo (rete di sicurezza per i caricamenti che non passano da
+    // reasoningAdmin), poi l'embedding. Solo per "sentences": la dottrina usa lo stesso handler di embedding.
+    const { handleSentenceAnonymization } = await import("./triggers/sentenceAnonymization.logic.js");
+    await handleSentenceAnonymization(event);
     const { handleEmbeddingCreation } = await import("./triggers/embedding.logic.js");
     return handleEmbeddingCreation(event);
   }

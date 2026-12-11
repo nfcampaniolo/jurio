@@ -6,6 +6,7 @@ import { PROMPT_MASSIMAZIONE } from "../genai/documentAnalysisAgent/_prompts";
 import { MAX_INPUT_CHARS_DOCUMENT } from "../_constants";
 import { ReasoningAdminRequestBody, ReasoningAdminResponse } from "./_interfaces";
 import { logSafeError } from "../_logging";
+import { anonymizeSentenceFields } from "../privacy/sentenceAnonymization";
 
 async function generateMassimazioneJson(
   client: OpenAI,
@@ -96,8 +97,12 @@ export async function executeReasoningAdmin(req: Request, res: Response): Promis
       return;
     }
 
+    // La massimazione viene salvata in "sentences" e letta dalla web app così com'è: si anonimizza qui,
+    // prima che arrivi al client, nonostante l'istruzione nel prompt (il modello a volte cita le parti).
+    const anonymized = { ...parsedJson, ...anonymizeSentenceFields(parsedJson) };
+
     const responsePayload: ReasoningAdminResponse = {
-      message: parsedJson,
+      message: anonymized,
       status: "SENT_BY_BOT",
       model: modelUsed, 
       provider: providerUsed

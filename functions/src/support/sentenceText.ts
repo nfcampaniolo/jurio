@@ -11,7 +11,7 @@
 import { anonimizzaTesto } from "../mpc/anonimizza";
 
 /** Da incrementare quando cambia l'algoritmo: invalida il testo già salvato in cache. */
-export const SENTENCE_TEXT_FORMAT_VERSION = 1;
+export const SENTENCE_TEXT_FORMAT_VERSION = 2;
 
 export type SentenceTextBlock =
   | { type: "heading"; text: string }

@@ -30,12 +30,30 @@ export const PROTECTED = new Set(
     "università ordinanza sentenza decreto motivi motivo fatto fatti diritto ritenuto considerato rilevato osserva " +
     "pqm legge codice costituzione cost cedu europea unione consiglio collegio udienza camera carabinieri polizia " +
     "guardia finanza questura prefettura prefetto sindaco gip gup tar ecli onere ragioni decisione causa svolgimento " +
-    "processo ricorso controricorso memoria memorie omissis " +
+    "processo ricorso controricorso memoria memorie omissis rv " +
     // Parole d'uso comune che spesso iniziano una frase dopo un'etichetta ("Cliente: Buongiorno…").
     "buongiorno buonasera salve gentile egregio spettabile spett cordiali saluti grazie oggetto allegato " +
     "nome cognome cliente assistito controparte mittente destinatario email telefono via viale piazza corso " +
     // Parole tipiche delle denominazioni sociali ("Rossi Costruzioni Srl").
-    "costruzioni immobiliare servizi group holding trasporti impianti consulting associati industrie commerciale"
+    "costruzioni immobiliare servizi group holding trasporti impianti consulting associati industrie commerciale " +
+    "assicurazioni finance finanziaria leasing factoring capital investimenti partecipazioni " +
+    // Regioni ("della Lombardia", "CTR Campania"). Emilia e Giulia sono anche nomi propri: solo le forme composte.
+    "abruzzo basilicata calabria campania romagna emilia-romagna friuli friuli-venezia lazio liguria lombardia " +
+    "marche molise piemonte puglia sardegna sicilia toscana trentino trentino-alto adige umbria aosta veneto " +
+    // Stati ("la consegna alla Germania", "la cooperazione con la Tunisia").
+    "germania francia spagna portogallo grecia austria svizzera belgio olanda lussemburgo polonia romania bulgaria " +
+    "albania croazia slovenia serbia ungheria ucraina russia turchia tunisia marocco algeria libia egitto nigeria " +
+    "senegal ghana cina india pakistan bangladesh brasile inghilterra irlanda svezia norvegia danimarca finlandia " +
+    "vaticano " +
+    // Enti, uffici e organi ("il Comitato", "la Capitaneria", "ai Comuni", "Codice del Consumo").
+    "comitato commissario commissari commissione capitaneria soprintendenza sovrintendenza comuni regioni province " +
+    "enti autorità garante giunta assessorato assessore dipartimento direzione ispettorato corpo nucleo comando " +
+    "stazione arma esercito aeronautica ateneo ordine cassa fondo ufficio servizio sanità salute ambiente " +
+    "territorio demanio dogane monopoli tesoro previdenza vigili fuoco protezione unione federazione associazione " +
+    "cooperativa parco consumo amministrazione municipio circoscrizione questore questori questure prefetti " +
+    // Sigle di quattro o più lettere che seguono spesso un articolo ("il DASPO", "la SCIA").
+    "daspo durc scia cila isee naspi irpef ires irap tari tasi ccnl consob ivass agcom agcm anac arera agea aima " +
+    "equitalia cnel csm coni figc siae istat ispra arpa inpgi enpam enasarco covip"
   ).split(" ")
 );
 
@@ -69,12 +87,38 @@ const TOKEN_RE = /(?:\p{L}{1,4}['’])?\p{L}+(?:-\p{L}+)*/gu;
  * "Dott." da solo non basta: precede anche consulenti, medici, commercialisti.
  */
 const JUDGE_BEFORE =
-  /(?:\bpres\.|\bcons\.|\bpresidente|\bconsigliere|\brelatore|\bestensore|\bmagistrat[oi]|\bgiudice|\bprocuratore(?:\s+generale)?|\bavvocato\s+generale|\bp\.\s?[gm]\.|\bg\.\s?[uio]\.|\bgip\b|\bgup\b)[^.;\n]{0,30}?(?:\bdott(?:\.ssa|ssa|or|ore|oressa)?\.?)?\s*:?\s*$/i;
+  /(?:\bpres\.|\bcons\.|\bpresidente|\bpresiedut[oa]\s+da|\bconsigliere|\brelatore|\bestensore|\bmagistrat[oi]|\bgiudice|\bprocuratore(?:\s+generale)?|\bavvocato\s+generale|\bp\.\s?[gm]\.|\bg\.\s?[uio]\.|\bgip\b|\bgup\b)[^.;\n]{0,30}?(?:\bdott(?:\.ssa|ssa|or|ore|oressa)?\.?)?\s*:?\s*$/i;
 const JUDGE_AFTER = /^\s*[-–—,]?\s*(?:(?:presidente|consigliere|relatore|estensore)\b|rel\.|est\.)/i;
 /** Ausiliari e professionisti: anche se nel contesto compare "P.M." o "giudice" non sono magistrati. */
 const NOT_JUDGE_BEFORE = /\b(?:consulent[ei]|perit[oi]|c\.?\s?t\.?\s?[up]\.?|ausiliari[oa]|praticante|difensor[ei]|custode|delegat[oa])\b[^;\n]*$/i;
 export const PLACE_BEFORE =
   /(?:\b(?:san|santa|santo|via|viale|piazza|piazzale|corso|largo|vicolo|reggio|venezia|ospedale|istituto|liceo|scuola|policlinico|fondazione|borgo|castel|monte|porta)\s+|\bsant['’]|\bs\.\s?)$/i;
+
+/**
+ * Ufficio o ente seguito dal nome di un luogo: "Tribunale di Torre Annunziata", "Corte d'Appello di Napoli",
+ * "TAR Puglia", "Unione dei Colli Mantovani".
+ */
+const INSTITUTION_PLACE_BEFORE = new RegExp(
+  String.raw`\b(?:tribunale(?:\s+(?:civile|penale|ordinario|per\s+i\s+minorenni|di\s+sorveglianza|amministrativo\s+regionale))?|` +
+    String.raw`corte\s+(?:d['’]\s?appello|di\s+appello|d['’]\s?assise(?:\s+d['’]\s?appello)?|dei\s+conti)|` +
+    String.raw`corte\s+di\s+giustizia\s+tributaria(?:\s+di\s+(?:primo|secondo)\s+grado)?|commissione\s+tributaria\s+(?:provinciale|regionale)|` +
+    String.raw`procura(?:\s+(?:della\s+repubblica|generale))?(?:\s+presso\s+(?:il\s+tribunale|la\s+corte\s+d['’]\s?appello))?|` +
+    String.raw`giudice\s+di\s+pace|ufficio\s+di\s+sorveglianza|sezione\s+distaccata|comune|provincia|regione|città\s+metropolitana|` +
+    String.raw`prefettura|questura|capitaneria\s+di\s+porto|diocesi|università(?:\s+degli\s+studi)?|unione(?:\s+dei\s+comuni)?|` +
+    String.raw`t\.?a\.?r\.?|c\.?t\.?[rp]\.?|c\.?g\.?t\.?|g\.?d\.?p\.?|asl|a\.?s\.?p\.?)` +
+    String.raw`\s+(?:(?:di|del|della|dello|dei|degli|delle|per\s+(?:il|la|le|l['’]))\s+|dell['’]\s?)?$`,
+  "iu"
+);
+
+/** Forma societaria dopo il nome: "Rocco Zecca e figli s.a.s.", "Castelli Re s.p.a.", "Bianchi & C. snc". */
+const COMPANY_AFTER =
+  /^\s*(?:(?:e|&)\s+(?:figli|fratelli|c\.)\s*)?,?\s*(?:s\.?\s?(?:p\.?\s?a|r\.?\s?l|a\.?\s?s|n\.?\s?c)\b\.?|s\.?\s?c\.?\s?a\.?\s?r\.?\s?l\b|soc\.|società\b)/iu;
+
+/** Vero se il testo prima della posizione introduce un luogo: "via", "Santa", "Tribunale di", "Corte d'Appello di". */
+export function isInPlaceContext(text: string, start: number): boolean {
+  const before = text.slice(Math.max(0, start - 70), start);
+  return PLACE_BEFORE.test(before) || INSTITUTION_PLACE_BEFORE.test(before);
+}
 
 const LAWYER_CUE =
   /\b(?:(?:praticante\s+)?avvocat(?:[oia]|essa)\b(?!\s+generale)|avv\.t[ioa]|avv\.ssa|avv\.|signor[ae]?\b|sig\.r[ae]|sigg\.ri|sig\.)\s*:?\s*/gi;
@@ -209,7 +253,8 @@ export function detectPersonNames(text: string): PersonNameDetection {
         spanTokens.filter(isNameToken).forEach((t) => judgeWords.add(bare(t)));
         return;
       }
-      if (PLACE_BEFORE.test(before)) return;
+      if (isInPlaceContext(text, start)) return;
+      if (COMPANY_AFTER.test(text.slice(end, end + 25))) return;
     }
     spans.push({ start, end, text: text.slice(start, end), tokens: spanTokens });
   };
@@ -292,9 +337,38 @@ const INSTITUTIONAL_WORDS = new Set(
   (
     "regolamento convenzione direttiva trattato carta commissione parlamento senato governo garante fondo cassa " +
     "difensore difesa legislatore territoriale amministrazione autorità ufficio cancelleria segreteria ordine " +
-    "primo secondo terzo quarto quinto sesto settimo ottavo nono decimo"
+    "primo secondo terzo quarto quinto sesto settimo ottavo nono decimo " +
+    "magistratura squadra gestione sezione risoluzione delibera circolare santuario basilica cattedrale stadio " +
+    "aeroporto carcere tribunale farmacia struttura principato missione presidenza dipartimento rettore " +
+    "direttore rai tariffa bingo lotto giubileo onlus"
   ).split(" ")
 );
+
+/** Suffissi dei sostantivi comuni ("la Risoluzione", "la Gestione", "il Regolamento", "la Dirigenza", "l'Autorità"). */
+const COMMON_NOUN_SUFFIX = /(?:zion[ei]|sion[ei]|stion[ei]|ment[oi]|enz[ae]|anz[ae]|ità|ismo|ismi)$/;
+
+/** Vero se la parola, o il suo singolare ("Comitati" → "comitato", "Consigli" → "consiglio"), è un ente o un atto. */
+export function isInstitutionalWord(word: string): boolean {
+  const lower = bareWord(word);
+  if (INSTITUTIONAL_WORDS.has(lower) || PROTECTED.has(lower) || COMMON_NOUN_SUFFIX.test(lower)) return true;
+  if (!/[ie]$/.test(lower)) return false;
+  const stem = lower.slice(0, -1);
+  return [`${stem}o`, `${stem}e`, `${stem}a`, `${stem}io`].some((w) => INSTITUTIONAL_WORDS.has(w) || PROTECTED.has(w));
+}
+
+/**
+ * Vero se l'articolo segue il nome di un ente: "Corte dei Conti", "Consiglio Superiore della Magistratura",
+ * "Parco della Murgia". La parola maiuscola prima dell'articolo deve essere un ente noto o stare a metà frase
+ * (a inizio frase è solo la maiuscola: "Ritiene il Rossi").
+ */
+function followsInstitutionName(text: string, articleStart: number): boolean {
+  const m = /(?:^|([^\s]+)\s+)[("«“]?(\p{Lu}[\p{L}'’]*)\s+$/u.exec(text.slice(Math.max(0, articleStart - 60), articleStart));
+  if (!m) return false;
+  const prev = bareWord(m[2]);
+  if (CAPITALIZED_FUNCTION_WORDS.has(prev)) return false;
+  if (PROTECTED.has(prev) || INSTITUTIONAL_WORDS.has(prev)) return true;
+  return m[1] !== undefined && !/[.!?:;]$/.test(m[1]);
+}
 
 const ARTICLE_SURNAME =
   /\b(?:il|lo|la|i|gli|le|al|allo|alla|ai|del|dello|della|dei|dal|dallo|dalla|dai|col|nel|nella|sul|sulla)\s+((?:\p{Lu}\p{Ll}{0,3}['’])?(?:\p{Lu}\p{Ll}+|\p{Lu}{3,}))(?![\p{L}'’-])/gu;
@@ -307,20 +381,39 @@ const ARTICLE_SURNAME =
  */
 export function detectArticleSurnames(text: string, judgeWords: Set<string> = new Set()): string[] {
   const candidates = new Map<string, number>();
+  /** Parole che almeno una volta seguono il nome di un ente ("Parco dei Nebrodi"): sono luoghi o enti ovunque. */
+  const institutionParts = new Set<string>();
   for (const m of text.matchAll(ARTICLE_SURNAME)) {
     const word = m[1];
     const lower = bareWord(word);
     const after = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 3);
-    if (/^[ \t]+\p{Lu}/u.test(after)) continue;
-    if (!isNameLikeWord(word) || CAPITALIZED_FUNCTION_WORDS.has(lower) || INSTITUTIONAL_WORDS.has(lower)) continue;
+    const next = text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 30);
+    // Parte di un nome composto ("la Marina Militare") o di un ente con sede ("il Banco di Napoli",
+    // "il Questore di Bologna"): esclusa in tutto il testo, anche dove compare da sola ("nella Marina").
+    if (/^[ \t]+\p{Lu}/u.test(after) || /^[ \t]+(?:di|del|della|dei|delle)[ \t]+\p{Lu}/u.test(next)) {
+      institutionParts.add(word);
+      continue;
+    }
+    if (!isNameLikeWord(word) || CAPITALIZED_FUNCTION_WORDS.has(lower) || isInstitutionalWord(lower)) continue;
+    if (followsInstitutionName(text, m.index ?? 0)) {
+      institutionParts.add(word);
+      continue;
+    }
+    // Abbreviazione breve seguita dal punto: "del Reg. CE", "della Dir. UE".
+    if (lower.length <= 3 && after.startsWith(".")) continue;
     if (judgeWords.has(lower) || AMBIGUOUS_NAME_WORDS.has(lower) || lower.length < 3) continue;
     // Sigle di tre lettere ("la CTR", "il TAR", "la ASL"): non sono cognomi.
     if (/^\p{Lu}{3}$/u.test(word)) continue;
+    // Parole tutte maiuscole: con il solo articolo sono quasi sempre sigle ("il TSAP", "la CGUE", "la NOMAV").
+    // Valgono solo i cognomi noti; gli altri cognomi in maiuscolo ("il CUTRUPI") sono coperti per propagazione
+    // quando compaiono anche con il nome ("CUTRUPI SALVATORE").
+    if (/^\p{Lu}+$/u.test(word) && !SURNAMES.has(lower)) continue;
     candidates.set(word, (candidates.get(word) ?? 0) + 1);
   }
 
   const result: string[] = [];
   for (const [word, count] of candidates) {
+    if (institutionParts.has(word)) continue;
     const lower = word.toLowerCase();
     const escaped = lower.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     if (new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "u").test(text)) continue; // usata anche come parola comune
