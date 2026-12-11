@@ -16,12 +16,12 @@ describe("handleSentenceAnonymization", () => {
   it("updates only the fields that contain personal names", async () => {
     const { event, update } = eventFor({
       massima: "Il custode risponde del danno.",
-      summary: "Ricorso proposto da Mario Rossi.",
+      fattispecie_rilevante: "Ricorso proposto da Mario Rossi.",
     });
 
     await handleSentenceAnonymization(event);
 
-    expect(update).toHaveBeenCalledWith({ summary: "Ricorso proposto da [omissis]." });
+    expect(update).toHaveBeenCalledWith({ fattispecie_rilevante: "Ricorso proposto da [omissis]." });
   });
 
   it("does not write when the document is already clean or missing", async () => {
@@ -33,7 +33,7 @@ describe("handleSentenceAnonymization", () => {
   });
 
   it("logs and swallows write errors so the embedding still runs", async () => {
-    const { event } = eventFor({ summary: "Ricorso proposto da Mario Rossi." }, vi.fn().mockRejectedValue(new Error("boom")));
+    const { event } = eventFor({ fattispecie_rilevante: "Ricorso proposto da Mario Rossi." }, vi.fn().mockRejectedValue(new Error("boom")));
 
     await expect(handleSentenceAnonymization(event)).resolves.toBeUndefined();
     expect(mocks.logError).toHaveBeenCalledWith("SENTENCE_ANONYMIZATION_FAILED", expect.any(Error));
