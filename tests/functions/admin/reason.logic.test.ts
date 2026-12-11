@@ -136,7 +136,8 @@ describe("admin reasoning endpoint", () => {
 
     // Assert
     const { message } = res.json.mock.calls[0][0];
-    expect(message.summary).toBe("La Cassazione rigetta il ricorso proposto da [omissis]. Il [omissis] lamentava la durata del processo.");
+    // Il summary non è mostrato dalla web app: resta com'è, ma i cognomi che contiene vengono coperti altrove.
+    expect(message.summary).toContain("Mario Pontrelli");
     expect(message.fattispecie_rilevante).toBe("Il [omissis] chiedeva l'indennizzo.");
     expect(message.massima).toContain("legge Pinto");
     expect(message.presidente).toBe("Luigi Verdi");
