@@ -60,6 +60,7 @@ PAGINE = {
     "tecnologia/orchestrazione-ai.html": ("cover", "images/orchestration-hero-cover.webp"),
     "tecnologia/prompt-engineering-legale.html": ("cover", "images/prompt-engineering-hero-cover.webp"),
     "tecnologia/rag-allucinazioni-ai.html": ("cover", "images/rag-hero-cover.webp"),
+    "tecnologia/anonimizzazione-gdpr-server-mcp.html": ("shot", "images/mcp-claude-jurio-integration.webp"),
     # Casi d'uso
     "caso-studio/add-in-word-revisione-contratto.html": ("cover", "images/word-addin-hero-cover.webp"),
     "caso-studio/analisi-consiglio-di-stato-adunanza-plenaria.html": ("shot", "guida-image/consiglio.webp"),
@@ -74,6 +75,7 @@ PAGINE = {
     "caso-studio/ricerca-giurisprudenziale-danno-ritardo-pubblica-amministrazione.html": ("shot", "guida-image/ricerca.webp", (0.5, 0)),
     "caso-studio/ricerca-giurisprudenziale-licenziamento-disciplinare-proporzionalita.html": ("shot", "guida-image/analisi_1.webp"),
     "caso-studio/workspace-team.html": ("shot", "guida-image/team.webp"),
+    "caso-studio/plugin-jurio-claude.html": ("shot", "guida-image/mcp_claude_3.webp"),
 }
 
 

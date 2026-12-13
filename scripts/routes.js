@@ -28,9 +28,9 @@ export const routes = [
 
   {
     path: '/mcp-ai',
-    title: 'MCP | Jurio',
+    title: 'Jurio MCP: collega la ricerca giuridica alla tua AI',
     description:
-      'Scopri l’integrazione MCP su Jurio: come utilizzare la piattaforma per la ricerca giurisprudenziale con intelligenza artificiale.',
+      'Collega Jurio a ChatGPT, Claude e Mistral Vibe tramite MCP. Cerca giurisprudenza, individua sentenze per numero o ECLI e consulta i documenti dalla tua AI.',
     changefreq: 'monthly',
     priority: '0.9'
   },
@@ -153,6 +153,15 @@ export const routes = [
   },
 
   {
+    path: '/caso-studio/plugin-jurio-claude',
+    title: 'Plugin Jurio per Claude: la giurisprudenza in un clic dalla directory',
+    description:
+      'Il plugin ufficiale Jurio è nella directory di Claude: collega la banca dati giuridica in tre passaggi, senza URL né chiavi API. Confronto con il connettore personalizzato.',
+    changefreq: 'monthly',
+    priority: '0.8'
+  },
+
+  {
     path: '/caso-studio/configurazione-vibe-mcp',
     title: 'Integrazione MCP su Vibe (Mistral AI): Giurisprudenza e AI Europea | Jurio',
     description:
@@ -184,6 +193,15 @@ export const routes = [
     title: 'Orchestrazione AI nel LegalTech: L\'architettura di Jurio | Jurio',
     description:
       'Dietro le quinte di Jurio: come trasformiamo l\'imprevedibilità dei Large Language Models in pipeline software deterministiche, sicure e tracciabili.',
+    changefreq: 'monthly',
+    priority: '0.7'
+  },
+
+  {
+    path: '/tecnologia/anonimizzazione-gdpr-server-mcp',
+    title: 'Claude e GDPR: la privacy de jure nel server MCP di Jurio',
+    description:
+      'Come il server MCP di Jurio maschera con [omissis] nomi delle parti, codici fiscali e date di nascita prima che le sentenze arrivino a Claude. GDPR, art. 52 Codice privacy e limiti.',
     changefreq: 'monthly',
     priority: '0.7'
   },
@@ -398,9 +416,9 @@ export const routes = [
 
   {
     path: '/commerciali/guida-mcp',
-    title: 'Guida MCP | Jurio',
+    title: 'Guida MCP a Jurio | Integrazione AI e Sicurezza per la Ricerca Giuridica',
     description:
-      'Guida completa all\'integrazione MCP su Jurio: come utilizzare la piattaforma per la ricerca giurisprudenziale con intelligenza artificiale.',
+      'Guida all\'integrazione MCP (Model Context Protocol) di Jurio per ChatGPT, Claude e Mistral Vibe: strumenti di ricerca giuridica e protocolli di sicurezza spiegati in modo semplice.',
     changefreq: 'monthly',
     priority: '0.8'
   }
