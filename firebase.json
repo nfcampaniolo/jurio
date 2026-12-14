@@ -100,6 +100,16 @@
           "source": "/casi-di-studio",
           "destination": "/casi-studio",
           "type": 301
+        },
+        {
+          "source": "/casi-studio/:slug",
+          "destination": "/caso-studio/:slug",
+          "type": 301
+        },
+        {
+          "source": "/analisi-consiglio-di-stato-adunanza-plenaria",
+          "destination": "/caso-studio/analisi-consiglio-di-stato-adunanza-plenaria",
+          "type": 301
         }
       ],
       "rewrites": [

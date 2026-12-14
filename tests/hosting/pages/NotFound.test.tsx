@@ -7,6 +7,18 @@ const mockNavigate = vi.fn();
 vi.mock("react-router-dom", () => ({
   __esModule: true,
   useNavigate: () => mockNavigate,
+  useLocation: () => ({ pathname: "/pagina-inesistente" }),
+}));
+
+/* ---------- mock SEO ---------- */
+const mockSeo = vi.fn();
+
+vi.mock("@/shared/components/SEO", () => ({
+  __esModule: true,
+  SEO: (props: unknown) => {
+    mockSeo(props);
+    return null;
+  },
 }));
 
 /* ---------- component under test ---------- */
@@ -25,6 +37,14 @@ describe("NotFound Page Suite", () => {
     expect(
       screen.getByText("L’indirizzo che hai inserito non esiste oppure è stato spostato.")
     ).toBeInTheDocument();
+  });
+
+  test("chiede ai motori di ricerca di non indicizzare la pagina (evita i Soft 404)", () => {
+    render(<NotFound />);
+
+    expect(mockSeo).toHaveBeenCalledWith(
+      expect.objectContaining({ noIndex: true, path: "/pagina-inesistente" })
+    );
   });
 
   test("naviga a '/chat' al click su 'Torna alla home'", () => {

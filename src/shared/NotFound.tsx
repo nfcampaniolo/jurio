@@ -1,10 +1,19 @@
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { SEO } from "@/shared/components/SEO";
 
 export default function NotFound() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   return (
     <div className="relative min-h-screen flex flex-col items-center justify-center px-6 text-center bg-(--color-surface) text-(--color-text) overflow-hidden">
+      {/* Hosting risponde 200 a ogni percorso (rewrite su app.html): noindex evita i "Soft 404" in Search Console. */}
+      <SEO
+        title="Pagina non trovata"
+        description="L’indirizzo richiesto non esiste oppure è stato spostato."
+        path={pathname}
+        noIndex
+      />
       {/* LA LINEA DI RIGORE SUPERIORE (Unico tocco di colore) */}
       <div className="absolute top-0 left-0 right-0 h-0.75 bg-(--color-primary) opacity-90 z-20" />
 

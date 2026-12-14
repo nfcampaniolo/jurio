@@ -36,15 +36,18 @@ const guida = new Set(
   )
 );
 
-const redirect = (
+const redirects = (
   JSON.parse(fs.readFileSync(path.join(ROOT, "firebase.json"), "utf8")).hosting as {
     target?: string;
-    redirects?: { source: string }[];
+    redirects?: { source: string; destination: string }[];
   }[]
-)
-  .find((h) => h.target === "app")!
-  // Glob di Firebase: tutto letterale tranne l'estensione opzionale "?(.html)".
-  .redirects!.map((r) => new RegExp("^" + escapeRegExp(r.source).replace("\\?\\(\\.html\\)", "(\\.html)?") + "$"));
+).find((h) => h.target === "app")!.redirects!;
+
+// Glob di Firebase: tutto letterale tranne l'estensione opzionale "?(.html)" e i segmenti ":param".
+const redirect = redirects.map(
+  (r) =>
+    new RegExp("^" + escapeRegExp(r.source).replace("\\?\\(\\.html\\)", "(\\.html)?").replace(/:\w+/g, "[^/]+") + "$")
+);
 
 /** File servito per un percorso, con cleanUrls; null se è una rotta dell'app; undefined se non esiste. */
 function risolvi(p: string): string | null | undefined {
@@ -67,6 +70,21 @@ function ids(file: string): Set<string> {
 function documento(pagina: string): Document {
   return new DOMParser().parseFromString(fs.readFileSync(path.join(PUBLIC, pagina), "utf8"), "text/html");
 }
+
+describe("redirect di firebase.json", () => {
+  it("ogni redirect interno porta a una pagina esistente", () => {
+    for (const r of redirects.filter((r) => r.destination.startsWith("/"))) {
+      // Un ":param" va verificato su ogni pagina che può raggiungere: qui le pagine dei casi studio.
+      const destinazioni = r.destination.includes("/:")
+        ? fs
+            .readdirSync(path.join(PUBLIC, path.dirname(r.destination)))
+            .filter((f) => f.endsWith(".html"))
+            .map((f) => r.destination.replace(/:\w+/, f.replace(/\.html$/, "")))
+        : [r.destination];
+      for (const d of destinazioni) expect(risolvi(d), `${r.source} → ${d} non esiste`).toBeTruthy();
+    }
+  });
+});
 
 describe.each(pagine)("%s", (pagina) => {
   const doc = documento(pagina);
