@@ -57,12 +57,6 @@ const standardResearchLimits = planLimits({
   word: [20, 100],
   word_m: [20, 100],
 });
-const standardBusinessLimits = planLimits({
-  prova: [20, 100],
-  admin: [20, 200],
-  business: [20, 200],
-  business_m: [20, 200],
-});
 /** Strumenti AI dell'add-in Word: disponibili anche in Essential, che ha in più il tetto mensile sotto. */
 const wordAgentLimits = planLimits({
   prova: [5, 20],
@@ -98,7 +92,8 @@ export const JURIO_USAGE_LIMITS = {
     business: [10, 20],
     business_m: [10, 20],
   }),
-  extract_document: standardBusinessLimits,
+  // Estratto anonimizzato via MCP: incluso da Essential in su (pagina prezzi: 100/giorno, Business 200/giorno).
+  extract_document: standardResearchLimits,
   // Lettura del testo integrale anonimizzato nella pagina del provvedimento (piani che leggono "sentences").
   sentence_text: planLimits({
     prova: [10, 100],

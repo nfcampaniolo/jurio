@@ -57,6 +57,26 @@ describe("Jurio Constants & Usage Limits Test Suite", () => {
       });
     });
 
+    // Servizi di Ricerca "inclusi via MCP" nella pagina prezzi: ricerca ed estratto anonimizzato da Essential in su.
+    // Un piano senza voce ha limite 0 e riceve sempre 429 ("limite raggiunto").
+    it.each(["research", "extract_document"] as const)(
+      "%s dovrebbe rispettare i limiti pubblicati per ogni piano a pagamento",
+      (feature) => {
+        const published: Record<string, number> = {
+          personale: 100,
+          personale_m: 100,
+          word: 100,
+          word_m: 100,
+          business: 200,
+          business_m: 200,
+        };
+        Object.entries(published).forEach(([plan, perDay]) => {
+          const limits = (JURIO_USAGE_LIMITS[feature] as Record<string, { perDay: number }>)[plan];
+          expect(limits?.perDay, `${feature}.${plan}`).toBe(perDay);
+        });
+      }
+    );
+
     it("i piani specificati nelle feature dovrebbero appartenere a ALLOWED_PLANS o essere 'global'", () => {
       Object.entries(JURIO_USAGE_LIMITS).forEach(([, plans]) => {
         Object.keys(plans).forEach((planKey) => {
