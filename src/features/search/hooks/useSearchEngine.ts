@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PlanDeniedError } from "@/shared/services/planDenial";
 import { toast } from "react-hot-toast";
 import { FirebaseError } from "firebase/app";
 import type { QueryDocumentSnapshot, DocumentData } from "firebase/firestore";
@@ -131,6 +132,9 @@ export function useSearchEngine(
   const [webFallback, setWebFallback] = useState<WebFallbackData | null>(null);
   const [searchStatus, setSearchStatus] = useState<string>("SUCCESS");
   const [deny, setDeny] = useState(false);
+  // Spiegazione del server quando la ricerca non è inclusa nel piano (es. nessun piano attivo).
+  const [denyReason, setDenyReason] = useState<string | null>(null);
+  const closeDeny = () => { setDeny(false); setDenyReason(null); };
 
   const executeVectorSearch = async (query: string): Promise<VectorSearchResult> => {
     const { vectorSearch } = await import("@/features/search/hooks/vectorSearch");
@@ -333,7 +337,11 @@ export function useSearchEngine(
       );
     } catch (err: unknown) {
       console.error("Errore nella ricerca:", err);
-      if (isAuthzError(err)) { setDeny(true); return []; }
+      if (isAuthzError(err)) {
+        setDenyReason(err instanceof PlanDeniedError ? err.reason : null);
+        setDeny(true);
+        return [];
+      }
       if (isUnavailableError(err)) { toast.error("Servizio non disponibile. Riprova."); return []; }
       if (isNetworkError(err)) { toast.error("Errore di rete. Controlla la connessione."); return []; }
       if (err instanceof FirebaseError) { toast.error("Errore database. Riprova."); return []; }
@@ -432,7 +440,7 @@ export function useSearchEngine(
     loading, hasSearched,
     topResults, results, visibleCount, setVisibleCount,
     detailedMatch, setDetailedMatch, normativaMatch, isDeepSearchAvailable,
-    isDbPaginatedMode, hasMoreDbResults, webFallback, searchStatus, deny,
+    isDbPaginatedMode, hasMoreDbResults, webFallback, searchStatus, deny, denyReason, closeDeny,
     handleSearch, handleDeepSearch, handleLoadMore
   };
 }

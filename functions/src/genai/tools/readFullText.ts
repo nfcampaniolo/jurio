@@ -4,6 +4,7 @@ import { formatSentenceDate, isSafeHttpUrl, normalizeQuery } from "./_utils";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
 import { validateUserPlanAndLimits } from "../../_utils";
+import { PlanFeatureError } from "../../_errors";
 import { extractPdfTextFromStorage } from "../../support/pdfText";
 import { anonimizzaTesto } from "../../mpc/anonimizza";
 
@@ -128,6 +129,9 @@ export const readFullText = ai.defineTool(
       }
       if (code === "TOO_MANY_REQUESTS") {
         return { error: "Limite di utilizzo per la lettura dei testi integrali superato. Riprova più tardi." };
+      }
+      if (error instanceof PlanFeatureError) {
+        return { error: error.reason };
       }
       if (code === "FORBIDDEN") {
         return { error: "Il piano attuale non consente la lettura dei testi integrali." };

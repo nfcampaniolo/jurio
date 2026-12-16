@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import Busboy from "busboy";
 import { SpeechClient } from "@google-cloud/speech";
 import { corsHandlerDomain, withSecureApiEndpoint, validateUserPlanAndLimits, requireAppCheck, requireUidFromAuthHeader } from "../_utils";
+import { PlanFeatureError } from "../_errors";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
 import { extractPdfTextFromStorage, extractRawPdfTextFromStorage, type ExtractedPdfText } from "./pdfText";
@@ -283,6 +284,10 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
     const msg = err instanceof Error ? err.message : "";
     if (msg === "TOO_MANY_REQUESTS") {
       res.status(429).json({ error: "Too Many Requests", details: "Limite di utilizzo superato." });
+      return;
+    }
+    if (err instanceof PlanFeatureError) {
+      res.status(403).json({ error: "Forbidden", code: "PLAN_FEATURE_NOT_INCLUDED", details: err.reason });
       return;
     }
     if (msg === "FORBIDDEN") {

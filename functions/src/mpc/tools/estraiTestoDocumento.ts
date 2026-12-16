@@ -39,9 +39,9 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
   server.registerTool(
     "estraiTestoDocumento",
     {
-      title: "Estrai Testo Documento PDF da URL",
+      title: "Estratto anonimizzato del provvedimento",
       description:
-        "Estrae e pulisce il testo integrale di un provvedimento memorizzato su Jurio a partire dal suo URL pubblico.\n" +
+        "Restituisce l'estratto anonimizzato (testo completo, ripulito) di un provvedimento memorizzato su Jurio a partire dal suo URL pubblico.\n" +
         "I nomi delle persone fisiche (parti, difensori) sono sostituiti con [omissis].\n" +
         `DOCUMENTI LUNGHI: il testo è restituito in parti da massimo ${fmt(MAX_CHARS_PER_PARTE)} caratteri. ` +
         "L'intestazione della risposta indica 'Parte N di M'. Se N < M, per leggere il seguito DEVI richiamare " +

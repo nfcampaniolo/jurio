@@ -119,6 +119,8 @@ export const LegalChatPage = () => {
     setShowTitleModal,
     setSessionTitle,
     denyOpen,
+    denyReason,
+    closeDeny,
     handleToggleFascicoloLink,
     handleDeleteDocumento,
     handleRenameDocumento,
@@ -511,7 +513,7 @@ export const LegalChatPage = () => {
       {/* ACCESSO NEGATO */}
 
       <AnimatePresence>
-        {denyOpen && <AccessDenied />}
+        {denyOpen && <AccessDenied reason={denyReason} onClose={denyReason ? closeDeny : undefined} />}
       </AnimatePresence>
 
     </>

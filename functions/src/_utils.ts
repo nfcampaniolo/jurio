@@ -9,13 +9,16 @@ import {
   ALLOWED_ORIGINS,
   ALLOWED_PLANS,
   JURIO_USAGE_LIMITS,
+  FEATURE_DISPLAY_NAMES,
+  PLAN_DISPLAY_NAMES,
   WORD_ADDIN_PROD_ORIGIN,
   WORD_ADDIN_DEV_ORIGIN,
   WORD_ADDIN_STAGING_ORIGIN,
   DEV_PROJECT_IDS,
   DEV_PREVIEW_ORIGIN_PATTERN,
 } from "./_constants";
-import { logSafeError } from "./_logging";
+import { logSafeError, logSafeWarning } from "./_logging";
+import { PlanFeatureError } from "./_errors";
 import { withPseudonymization } from "./privacy/pseudonymization";
 
 const db = getDb();
@@ -74,28 +77,76 @@ export function getWordAddinOrigins(): string[] {
 
 export const corsHandlerWordAddin = createCorsHandler((origin) => getWordAddinOrigins().includes(origin));
 
+/** Dove l'utente cambia piano: vale per webapp, add-in Word e MCP. */
+const CHANGE_PLAN_HINT = "Puoi attivare o cambiare piano su jurio.it, in Profilo › Piani.";
+/** Ordine in cui elencare i piani che includono una funzione (dal più economico). */
+const PAID_PLAN_ORDER = ["Essential", "Legal Integration", "Business"];
+
+export { PlanFeatureError };
+
+/** Diniego di piano con la spiegazione per l'utente. */
+export function planFeatureError(feature: JurioFeatureType, planId: string): PlanFeatureError {
+  return new PlanFeatureError(feature, planId, planFeatureDeniedReason(feature, planId));
+}
+
+/** Spiegazione per l'utente: quale funzione, perché il piano non la include, con quali piani è disponibile. */
+export function planFeatureDeniedReason(feature: JurioFeatureType, planId: string): string {
+  const label = FEATURE_DISPLAY_NAMES[feature];
+  const what = label ? `«${label}»` : "questa funzione";
+  const limits = JURIO_USAGE_LIMITS[feature] as Record<string, unknown> | undefined;
+  const includedIn = PAID_PLAN_ORDER.filter((name) =>
+    Object.keys(limits ?? {}).some((plan) => PLAN_DISPLAY_NAMES[plan] === name)
+  );
+  const availability = includedIn.length === 0
+    ? ""
+    : includedIn.length === 1
+      ? ` È disponibile con il piano ${includedIn[0]}.`
+      : ` È disponibile con i piani ${includedIn.slice(0, -1).join(", ")} e ${includedIn[includedIn.length - 1]}.`;
+
+  const planName = PLAN_DISPLAY_NAMES[planId];
+  if (!planName) {
+    return `Non hai un piano attivo, necessario per usare ${what}.${availability} ${CHANGE_PLAN_HINT}`;
+  }
+  if (includedIn.length === 0) {
+    return `Il piano ${planName} non include ${what}.`;
+  }
+  return `Il piano ${planName} non include ${what}.${availability} ${CHANGE_PLAN_HINT}`;
+}
+
+/** Richiesta senza token App Check o ID token validi: handleApiError risponde 401 senza dettagli. */
+export class UnauthorizedError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "UnauthorizedError";
+  }
+}
+
 export async function requireAppCheck(req: Request): Promise<void> {
   // Ignora il controllo se le funzioni girano nell'emulatore locale
   if (process.env.FUNCTIONS_EMULATOR === "true") return;
   const appCheckToken = req.headers["x-firebase-appcheck"];
   if (!appCheckToken || typeof appCheckToken !== "string") {
-    throw new Error("Missing App Check token");
+    throw new UnauthorizedError("Missing App Check token");
   }
   try {
     await getAppCheck().verifyToken(appCheckToken);
-  } catch {
-    throw new Error("Invalid App Check token");
+  } catch (err) {
+    throw new UnauthorizedError("Invalid App Check token", { cause: err });
   }
 }
 
 export async function requireUidFromAuthHeader(req: Request): Promise<string> {
   const h = req.headers?.authorization;
   if (!h || typeof h !== "string" || !h.startsWith("Bearer ")) {
-    throw new Error("Missing Authorization Bearer token");
+    throw new UnauthorizedError("Missing Authorization Bearer token");
   }
   const token = h.slice("Bearer ".length);
-  const decoded = await auth.verifyIdToken(token);
-  return decoded.uid;
+  try {
+    const decoded = await auth.verifyIdToken(token);
+    return decoded.uid;
+  } catch (err) {
+    throw new UnauthorizedError("Invalid ID token", { cause: err });
+  }
 }
 
 // ============================================================================
@@ -142,6 +193,7 @@ export function dayKeyRome(d = new Date()): string {
 
 /** Status HTTP con cui handleApiError risponde a un errore (usato anche dal tracciamento d'uso dell'add-in Word). */
 export function apiErrorStatus(err: unknown): number {
+  if (err instanceof UnauthorizedError) return 401;
   const msg = err instanceof Error ? err.message : "Internal error";
   if (msg === "NOT_FOUND" || msg.includes("not found")) return 404;
   if (msg === "FORBIDDEN" || msg.includes("Accesso alla") || msg.includes("negato")) return 403;
@@ -153,7 +205,11 @@ export function apiErrorStatus(err: unknown): number {
 
 function handleApiError(res: Response, err: unknown): void {
   const msg = err instanceof Error ? err.message : "Internal error";
-  logSafeError("API_REQUEST_FAILED", err);
+  const status = apiErrorStatus(err);
+  // Le richieste senza credenziali (spesso scanner automatici) e le funzioni fuori piano non sono errori del server.
+  if (status === 401) logSafeWarning("API_UNAUTHORIZED", err);
+  else if (err instanceof PlanFeatureError) logSafeWarning("PLAN_FEATURE_DENIED", err);
+  else logSafeError("API_REQUEST_FAILED", err);
 
   if (res.headersSent && !res.writableEnded) {
     try {
@@ -164,11 +220,18 @@ function handleApiError(res: Response, err: unknown): void {
     return;
   }
 
-  switch (apiErrorStatus(err)) {
+  switch (status) {
+    case 401:
+      res.status(401).json({ error: "Unauthorized" });
+      return;
     case 404:
       res.status(404).json({ error: "Not Found", details: msg });
       return;
     case 403:
+      if (err instanceof PlanFeatureError) {
+        res.status(403).json({ error: "Forbidden", code: "PLAN_FEATURE_NOT_INCLUDED", details: err.reason });
+        return;
+      }
       res.status(403).json({ error: "Forbidden", details: msg });
       return;
     case 429:
@@ -230,13 +293,17 @@ export async function validateUserPlanAndLimits(
 
   const planId = String(userSnap.data()?.planId ?? "");
   if (!ALLOWED_PLANS.has(planId)) {
-    throw new Error("FORBIDDEN");
+    throw planFeatureError(type, planId);
   }
 
-  // Usa la chiave dinamica basata sul feature type (es. "legal_agent") anziché "research"
-  // Le feature trasversali definiscono solo il limite "global"; per le altre, un piano senza limite esplicito resta bloccato
+  // Usa la chiave dinamica basata sul feature type (es. "legal_agent") anziché "research".
+  // Le feature trasversali definiscono solo il limite "global"; per le altre, un piano senza limite esplicito
+  // non include la funzione: 403 con la spiegazione, non 429 (non è un limite di utilizzo raggiunto).
   const featureLimits = JURIO_USAGE_LIMITS?.[type] as Record<string, { perMinute: number; perDay: number }> | undefined;
-  const limits = featureLimits?.[planId] ?? featureLimits?.global ?? { perMinute: 0, perDay: 0 };
+  const limits = featureLimits?.[planId] ?? featureLimits?.global;
+  if (!limits) {
+    throw planFeatureError(type, planId);
+  }
 
   const consumedAt = new Date();
   const [perMinute, perDay] = await Promise.allSettled([

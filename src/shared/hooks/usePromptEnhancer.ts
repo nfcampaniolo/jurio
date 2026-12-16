@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { planDenialReason } from "@/shared/services/planDenial";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { toast } from "react-hot-toast";
 
@@ -39,7 +40,8 @@ export const usePromptEnhancer = () => {
         }
 
         if (r.status === 403) {
-          toast.error("Accesso negato.");
+          // Funzione non inclusa nel piano: il server spiega perché e con quali piani è disponibile.
+          toast.error(planDenialReason(errData) ?? "Accesso negato.", { duration: 8000 });
           return null;
         }
 

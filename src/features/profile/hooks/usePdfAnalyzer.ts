@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { planDenialReason } from "@/shared/services/planDenial";
 import { toast } from "react-hot-toast";
 import { v4 as uuidv4 } from "uuid";
 import type { DocumentoGiurisprudenziale } from "@/interfaces/interfaces";
@@ -38,6 +39,9 @@ export const usePdfAnalyzer = () => {
   const [analysisResult, setAnalysisResult] = useState<string | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [denyOpen, setDenyOpen] = useState(false);
+  // Spiegazione del server quando l'analisi documentale non è inclusa nel piano.
+  const [denyReason, setDenyReason] = useState<string | null>(null);
+  const closeDeny = () => { setDenyOpen(false); setDenyReason(null); };
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [isDuplicateModalOpen, setIsDuplicateModalOpen] = useState(false);
   const [duplicateId, setDuplicateId] = useState<string | null>(null);
@@ -313,8 +317,20 @@ export const usePdfAnalyzer = () => {
             return;
           }
 
-          // 2. GESTIONE ESISTENTE: Piano non autorizzato (es. utente free)
-          if (errorObj?.error === "Access denied") {
+          // 2. Funzione non inclusa nel piano: il server spiega perché e con quali piani è disponibile.
+          const planReason = planDenialReason(serverError);
+          if (planReason) {
+            setDenyReason(planReason);
+            setDenyOpen(true);
+            void trackEvent("sentence_processed", {
+              input_type: docType,
+              success: false,
+              processing_time_ms: Math.round(performance.now() - startedAt),
+              error_type: "plan_feature_not_included_403",
+            });
+          }
+          // 3. Piano non autorizzato (es. utente free)
+          else if (errorObj?.error === "Access denied") {
             setDenyOpen(true);
             void trackEvent("sentence_processed", {
               input_type: docType,
@@ -323,7 +339,7 @@ export const usePdfAnalyzer = () => {
               error_type: "access_denied_403",
             });
           } 
-          // 3. GESTIONE ESISTENTE: Altri errori 403 sconosciuti
+          // 4. Altri errori 403 sconosciuti
           else {
             console.log("Access denied error from server:", errorObj?.error);
             setDenyOpen(true);
@@ -548,6 +564,8 @@ export const usePdfAnalyzer = () => {
     validateFile, 
     validatePdf: validateFile,
     denyOpen,
+    denyReason,
+    closeDeny,
     isDuplicateModalOpen, 
     setIsDuplicateModalOpen,
     executeAnalysis,

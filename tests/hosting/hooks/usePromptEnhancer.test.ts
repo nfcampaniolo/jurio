@@ -137,7 +137,7 @@ describe("usePromptEnhancer Hook Suite", () => {
     });
 
     expect(res).toBeNull();
-    expect(toast.error).toHaveBeenCalledWith("Accesso negato.");
+    expect(toast.error).toHaveBeenCalledWith("Accesso negato.", expect.anything());
     expect(result.current.isEnhancing).toBe(false);
   });
 

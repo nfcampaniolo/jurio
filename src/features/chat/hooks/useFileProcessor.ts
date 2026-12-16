@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { toast } from "react-hot-toast";
 import { v4 as uuidv4 } from "uuid";
 import { getReasonUrl } from "@/config/env";
+import { planDenialReason } from "@/shared/services/planDenial";
 import { trackEvent } from "@/infrastructure/analytics";
 import { withTrace } from "@/infrastructure/perf";
 import type {
@@ -17,6 +18,7 @@ export interface FileProcessorProps {
   setAttachedDocs: React.Dispatch<React.SetStateAction<AttachedDocument[]>>;
   setArchiveDocs: React.Dispatch<React.SetStateAction<AttachedDocument[]>>;
   setDenyOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  setDenyReason?: (reason: string | null) => void;
 }
 
 const MAX_CHARS = 1_000_000;
@@ -40,6 +42,8 @@ type FileFailure = {
   reason: string;
   kind: "duplicate" | "too_large" | "warning" | "http" | "error";
   status?: number;
+  /** Spiegazione del server se la funzione non è inclusa nel piano. */
+  planReason?: string | null;
 };
 
 type ProcessingResult = FileSuccess | FileFailure;
@@ -50,6 +54,7 @@ export const useFileProcessor = ({
   setAttachedDocs,
   setArchiveDocs,
   setDenyOpen,
+  setDenyReason,
 }: FileProcessorProps) => {
   const processFilesParallel = useCallback(
     async (
@@ -267,6 +272,7 @@ export const useFileProcessor = ({
                         : `Errore API (${res.status})`,
                   kind: "http",
                   status: res.status,
+                  planReason: res.status === 403 ? planDenialReason(payload) : null,
                 };
               }
 
@@ -410,8 +416,9 @@ export const useFileProcessor = ({
         );
 
         if (authorizationFailure) {
+          setDenyReason?.(authorizationFailure.planReason ?? null);
           setDenyOpen(true);
-          toast.error("Mancata autorizzazione.", { id: toastId });
+          toast.error(authorizationFailure.planReason ? "Funzione non inclusa nel piano." : "Mancata autorizzazione.", { id: toastId });
         } else if (
           failedDocs.some(
             (failure) =>
@@ -508,6 +515,7 @@ export const useFileProcessor = ({
       setAttachedDocs,
       setArchiveDocs,
       setDenyOpen,
+      setDenyReason,
     ]
   );
 

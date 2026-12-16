@@ -85,6 +85,8 @@ export const SearchBar = () => {
       clearFilters,
       loading,
       deny,
+      denyReason,
+      closeDeny,
       handleLoadMore,
       isDbPaginatedMode,
       hasMoreDbResults,
@@ -239,7 +241,7 @@ export const SearchBar = () => {
   if (deny) {
     return (
       <div className="w-full mx-auto max-w-7xl py-20">
-        <AccessDenied />
+        <AccessDenied reason={denyReason} onClose={denyReason ? closeDeny : undefined} />
       </div>
     );
   }

@@ -37,6 +37,8 @@ export const Upload: React.FC = () => {
     setAnalysisResult,
     validatePdf,
     denyOpen,
+    denyReason,
+    closeDeny,
     isDuplicateModalOpen, 
     setIsDuplicateModalOpen,
     executeAnalysis,
@@ -438,7 +440,7 @@ export const Upload: React.FC = () => {
       </AnimatePresence>
 
       <AnimatePresence>
-        {denyOpen && <AccessDenied />}
+        {denyOpen && <AccessDenied reason={denyReason} onClose={denyReason ? closeDeny : undefined} />}
       </AnimatePresence>
 
       <ConfirmModal

@@ -29,6 +29,7 @@ export async function httpErrorMessage(response: Response): Promise<string> {
   } catch {
     // corpo non JSON
   }
+  if (response.status === 401) return "Sessione scaduta. Esci e accedi di nuovo.";
   if (response.status === 429) return "Limite di utilizzo raggiunto. Riprova più tardi.";
   if (response.status === 403) return "Il tuo piano non include questa funzione.";
   return `Errore server: ${response.status}`;

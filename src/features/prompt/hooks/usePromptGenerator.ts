@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { readPlanDenialReason } from "@/shared/services/planDenial";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { type PromptBuilderForm } from "@/interfaces/interfaces";
 import { toast } from "react-hot-toast";
@@ -30,6 +31,9 @@ export const usePromptGenerator = () => {
   const [generatedPrompt, setGeneratedPrompt] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isAccessDenied, setIsAccessDenied] = useState(false);
+  // Spiegazione del server quando la creazione prompt non è inclusa nel piano.
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
+  const closeAccessDenied = () => { setIsAccessDenied(false); setAccessDeniedReason(null); };
   const [error, setError] = useState<string | null>(null);
 
   const generatePrompt = async (data: PromptBuilderForm) => {
@@ -50,6 +54,7 @@ export const usePromptGenerator = () => {
       });
 
       if (response.status === 403) {
+        setAccessDeniedReason(await readPlanDenialReason(response));
         setIsAccessDenied(true);
         return;
       }
@@ -101,7 +106,7 @@ export const usePromptGenerator = () => {
   const clearPrompt = () => setGeneratedPrompt(null);
   const clearError = () => setError(null);
 
-  return { generatedPrompt, isGenerating, isAccessDenied, error, generatePrompt, clearPrompt, clearError };
+  return { generatedPrompt, isGenerating, isAccessDenied, accessDeniedReason, closeAccessDenied, error, generatePrompt, clearPrompt, clearError };
 };
 
 export const usePromptDashboard = () => {

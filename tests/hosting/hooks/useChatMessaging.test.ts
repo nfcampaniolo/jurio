@@ -472,6 +472,25 @@ describe("useChatMessaging Hook Suite", () => {
       expect(modelMessage?.content).toContain("Accesso negato");
     });
 
+    test("su 403 per funzione fuori piano mostra la spiegazione del server nel modale e nella chat", async () => {
+      const reason = "Il piano Essential non include «Consulente Legale AI». È disponibile con il piano Business.";
+      (globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Forbidden", code: "PLAN_FEATURE_NOT_INCLUDED", details: reason }), { status: 403 })
+      );
+      const setDenyReason = vi.fn();
+
+      const { result } = renderHook(() => useChatMessaging({ ...defaultProps, setDenyReason }));
+
+      await act(async () => {
+        await result.current.handleSendMessage();
+      });
+
+      expect(setDenyReason).toHaveBeenCalledWith(reason);
+      expect(defaultProps.setDenyOpen).toHaveBeenCalledWith(true);
+      const modelMessage = messagesState.find((m) => m.role === "model");
+      expect(modelMessage?.content).toContain("non include «Consulente Legale AI»");
+    });
+
     test("gestisce errore 500 del server e ripristina agentState a idle dopo il timeout", async () => {
       vi.useFakeTimers();
 

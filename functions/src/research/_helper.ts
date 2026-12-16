@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { OpenAI } from "openai";
 import { Timestamp } from "firebase-admin/firestore";
 import { requireAppCheck, requireUidFromAuthHeader } from "../_utils";
+import { PlanFeatureError } from "../_errors";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
 
@@ -25,6 +26,8 @@ export function handleVectorSearchError(
     res.status(401).json({ error: "Unauthorized" });
   } else if (message === "NOT_FOUND") {
     res.status(404).json({ error: "Not Found" });
+  } else if (error instanceof PlanFeatureError) {
+    res.status(403).json({ error: "Forbidden", code: "PLAN_FEATURE_NOT_INCLUDED", message: error.reason, details: error.reason });
   } else if (message === "FORBIDDEN") {
     res.status(403).json({ error: "Forbidden", message: "Piano non abilitato." });
   } else if (message === "TOO_MANY_REQUESTS") {

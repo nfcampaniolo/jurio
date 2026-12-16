@@ -199,6 +199,43 @@ export function wordPlanTier(planId: string): "essential" | "word" | "business" 
   return "nessuno";
 }
 
+/** Nome commerciale dei piani, per i messaggi all'utente ("nessuno" = nessun piano attivo). */
+export const PLAN_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  prova: "Prova gratuita",
+  personale: "Essential",
+  personale_m: "Essential",
+  word: "Legal Integration",
+  word_m: "Legal Integration",
+  business: "Business",
+  business_m: "Business",
+  admin: "Admin",
+};
+
+/**
+ * Nome mostrato all'utente delle funzioni che dipendono dal piano (stessi nomi di pagina prezzi,
+ * webapp e add-in Word). Le funzioni con solo il limite "global" non possono essere negate dal piano.
+ */
+export const FEATURE_DISPLAY_NAMES: Partial<Record<JurioFeatureType, string>> = {
+  research: "Ricerca giurisprudenziale",
+  web: "Ricerca web certificata",
+  extract_document: "Estratto anonimizzato",
+  sentence_text: "Estratto anonimizzato",
+  deep_analysis: "Approfondimento giurisprudenziale",
+  speech_to_text: "Trascrizione vocale",
+  reasoning: "Analisi documentale",
+  legal_agent: "Consulente Legale AI",
+  prompting: "Creazione e libreria prompt",
+  prompt_enhancer: "Miglioramento del prompt",
+  admin: "Funzioni di amministrazione",
+  embedding: "Ricerca semantica nei documenti caricati",
+  research_agent: "Redazione con fonti (add-in Word)",
+  review_agent: "Revisione con semaforo (add-in Word)",
+  redraft_agent: "Riscrittura (add-in Word)",
+  ask_agent: "Chiedi al documento (add-in Word)",
+  case_law_agent: "Giurisprudenza per il documento (add-in Word)",
+  word_dictation: "Dettatura (add-in Word)",
+};
+
 export const ALLOWED_PLANS = new Set([
   "prova",
   "nessuno",

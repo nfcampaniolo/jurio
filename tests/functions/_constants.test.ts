@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   JURIO_USAGE_LIMITS,
+  FEATURE_DISPLAY_NAMES,
+  PLAN_DISPLAY_NAMES,
   ALLOWED_PLANS,
   ALLOWED_ORIGINS,
   MAX_INPUT_CHARS_DOCUMENT,
@@ -13,6 +15,21 @@ import {
 } from "@functions/_constants";
 
 describe("Jurio Constants & Usage Limits Test Suite", () => {
+  describe("nomi mostrati nei dinieghi di piano", () => {
+    it("ogni funzione con limiti per piano ha un nome da spiegare all'utente", () => {
+      const perPiano = Object.entries(JURIO_USAGE_LIMITS)
+        .filter(([, limits]) => !("global" in limits))
+        .map(([feature]) => feature as JurioFeatureType);
+      expect(perPiano.filter((feature) => !FEATURE_DISPLAY_NAMES[feature])).toEqual([]);
+    });
+
+    it("ogni piano attivo ha un nome commerciale (\"nessuno\" = nessun piano attivo)", () => {
+      const senzaNome = [...ALLOWED_PLANS].filter((plan) => plan !== "nessuno" && !PLAN_DISPLAY_NAMES[plan]);
+      expect(senzaNome).toEqual([]);
+      expect(PLAN_DISPLAY_NAMES).not.toHaveProperty("nessuno");
+    });
+  });
+
   describe("JURIO_USAGE_LIMITS", () => {
     // Lista di tutte le feature definite nel tipo JurioFeatureType
     const expectedFeatures: JurioFeatureType[] = [
