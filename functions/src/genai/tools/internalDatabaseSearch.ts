@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ai, CFG } from "../_config";
 import { getSafeLimit, normalizeQuery, passesUiFilters, isSafeHttpUrl, getDistance, applyUiFilters, variantiNumeroSentenza, formatSentenceDate, isIdentifiableSentence } from "./_utils";
 import { safeIncrementRagCounter, mapToObject, createResearchEmbedding} from "./_helper";
+import { toolErrorText } from "../../_errors";
 import { makeRiferimentiNormativiKeys } from "../../_riferimenti_normativi";
 import {
   describeRequestFilters, extractRequestFilters, hasRequestFilters, mergeRequestFilters, passesRequestFilters,
@@ -309,8 +310,7 @@ export const internalDatabaseSearch = ai.defineTool(
       logSafeError("INTERNAL_DATABASE_SEARCH_FAILED", error);
       return [
         {
-          error:
-            "Errore temporaneo durante la ricerca nel database giurisprudenziale.",
+          error: toolErrorText(error, "Errore temporaneo durante la ricerca nel database giurisprudenziale."),
         },
       ];
     }
@@ -406,8 +406,7 @@ export const analyzeDistinguishingFacts = ai.defineTool(
       logSafeError("DISTINGUISHING_FACTS_ANALYSIS_FAILED", error);
       return [
         {
-          error:
-            "Errore temporaneo durante l'analisi della fattispecie.",
+          error: toolErrorText(error, "Errore temporaneo durante l'analisi della fattispecie."),
         },
       ];
     }

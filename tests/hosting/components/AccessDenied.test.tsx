@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { HTMLAttributes, ReactNode, SVGProps } from "react";
 import { AccessDenied } from "@/shared/components/AccessDenied";
 import { useReducedMotion } from "framer-motion";
@@ -55,6 +55,19 @@ vi.mock("react-icons/fa", () => ({
 describe("AccessDenied Component Suite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  test("con una spiegazione di piano mostra il motivo, il link ai piani e la chiusura, senza invito alla prova", () => {
+    const onClose = vi.fn();
+    render(<AccessDenied reason="Il piano Essential non include «Consulente Legale AI»." onClose={onClose} />);
+
+    expect(screen.getByRole("heading", { name: "Funzione non inclusa nel piano" })).toBeInTheDocument();
+    expect(screen.getByText("Il piano Essential non include «Consulente Legale AI».")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Vedi i piani/ })).toHaveAttribute("href", "/profilo/piani");
+    expect(screen.queryByText(/Inizia la prova gratuita/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Chiudi" }));
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   test("renderizza la sezione modale accessibile con aria-labelledby, il titolo principale e il testo informativo", () => {

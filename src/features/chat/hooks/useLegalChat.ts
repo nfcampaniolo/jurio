@@ -82,6 +82,9 @@ export const useLegalChat = (initialData?: {
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
   const [showTitleModal, setShowTitleModal] = useState(false);
   const [denyOpen, setDenyOpen] = useState(false);
+  // Spiegazione del server quando la funzione non è nel piano: il modale la mostra e si può chiudere.
+  const [denyReason, setDenyReason] = useState<string | null>(null);
+  const closeDeny = () => { setDenyOpen(false); setDenyReason(null); };
   const [activeQuote, setActiveQuote] = useState<string[]>([]);
   const [isReadOnly, setIsReadOnly] = useState<boolean>(false);
 
@@ -96,14 +99,14 @@ export const useLegalChat = (initialData?: {
   };
 
   const { processFilesParallel } = useFileProcessor({
-    user, setIsProcessingFiles, setAttachedDocs, setArchiveDocs, setDenyOpen
+    user, setIsProcessingFiles, setAttachedDocs, setArchiveDocs, setDenyOpen, setDenyReason
   });
 
   const { handleSendMessage, handleContinue } = useChatMessaging({
     user, inputValue, attachedDocs, activeQuote, activeFiltersCount, filterState,
     sessionType, chatId, threadId, fascicoloId, sessionTitle, activeThreadId,
     isStreaming, setMessages, setInputValue, setAgentState, setAgentStatusText,
-    setShowFilters, setDenyOpen, setSessionTitle, setThreadTitle, setThreads
+    setShowFilters, setDenyOpen, setDenyReason, setSessionTitle, setThreadTitle, setThreads
   });
 
   // Prefetch del fascicolo in parallelo all'elenco utente, invece che in sequenza dopo di esso
@@ -533,7 +536,7 @@ export const useLegalChat = (initialData?: {
     seo: getSeoData(), startTempChat, startFascicoloSetup, finalizeFascicoloCreation, convertChatToFascicolo, closeSession,
     createNewThread, sessionTitle, setSessionTitle, threadTitle, setThreadTitle, 
     threads, activeThreadId, archiveDocs, pastFascicoli, pastChats, isLoadingData, isLoadingSession, isSessionReady, processFilesParallel, isProcessingFiles,
-    handleSourceClick, showTitleModal, setShowTitleModal, startThread, denyOpen,
+    handleSourceClick, showTitleModal, setShowTitleModal, startThread, denyOpen, denyReason, closeDeny,
     renameFascicolo, renameChat, deleteChat, deleteFascicolo, deleteThread, renameThread,
     handleToggleFascicoloLink, handleDeleteDocumento, handleRenameDocumento,
     setActiveQuote, activeQuote, isReadOnly,

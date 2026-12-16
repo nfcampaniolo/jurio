@@ -87,8 +87,16 @@ export async function mcpFetch<T>(
         };
       }
       if (response.status === 403) {
+        // Funzione non inclusa nel piano: il backend spiega quale funzione e con quali piani è disponibile.
+        let reason: string | null = null;
+        try {
+          const denied = (await response.json()) as { code?: unknown; details?: unknown } | null;
+          if (denied?.code === "PLAN_FEATURE_NOT_INCLUDED" && typeof denied.details === "string") reason = denied.details;
+        } catch {
+          // corpo non JSON: messaggio generico
+        }
         return {
-          errorText: "Accesso non consentito: nessun piano attivo rilevato. Attiva o rinnova il tuo piano su: https://jurio.it/prezzi",
+          errorText: reason ?? "Accesso non consentito: nessun piano attivo rilevato. Attiva o rinnova il tuo piano su: https://jurio.it/prezzi",
           isError: false,
         };
       }

@@ -1,6 +1,7 @@
 // src/features/analisi/hooks/useDeepAnalysis.ts
 
 import { useState, useEffect } from "react";
+import { planDenialReason } from "@/shared/services/planDenial";
 import { collection, doc, onSnapshot, query, where, orderBy, updateDoc, addDoc, serverTimestamp, deleteDoc } from "firebase/firestore";
 import { getDb } from "@/infrastructure/db";
 import { useAuth } from "@/context/useAuth";
@@ -21,6 +22,9 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
   const [loading, setLoading] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isAccessDenied, setIsAccessDenied] = useState(false);
+  // Spiegazione del server quando l'Approfondimento non è incluso nel piano.
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null);
+  const closeAccessDenied = () => { setIsAccessDenied(false); setAccessDeniedReason(null); };
 
   // 1. Fetch Lista Sessioni (Sidebar)
   useEffect(() => {
@@ -193,8 +197,9 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
     return sanitized;
   };
 
-  const checkUnauthorized = (res: Response, errorDetail: string) => {
+  const checkUnauthorized = (res: Response, errorDetail: string, errorData?: unknown) => {
     if (res.status === 401 || res.status === 403 || errorDetail.includes("unauthorized") || errorDetail.includes("forbidden") || errorDetail.includes("access_denied")) {
+      setAccessDeniedReason(planDenialReason(errorData));
       setIsAccessDenied(true);
       return true;
     }
@@ -251,7 +256,7 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
           throw new Error(ATTACHMENT_REQUIRED_ERROR);
         }
         
-        if (checkUnauthorized(res, errorDetail)) {
+        if (checkUnauthorized(res, errorDetail, errorData)) {
           throw new Error("ACCESS_DENIED");
         }
         if (res.status === 429 || errorDetail.includes("quota_exceeded")) {
@@ -295,7 +300,7 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
         const errorData = await res.json().catch(() => ({}));
         const errorDetail = errorData?.details || errorData?.error || "";
 
-        if (checkUnauthorized(res, errorDetail)) {
+        if (checkUnauthorized(res, errorDetail, errorData)) {
           throw new Error("ACCESS_DENIED");
         }
         if (res.status === 429 || errorDetail.includes("quota_exceeded")) {
@@ -338,7 +343,7 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
         const errorData = await res.json().catch(() => ({}));
         const errorDetail = errorData?.details || errorData?.error || "";
 
-        if (checkUnauthorized(res, errorDetail)) {
+        if (checkUnauthorized(res, errorDetail, errorData)) {
           throw new Error("ACCESS_DENIED");
         }
         if (res.status === 429 || errorDetail.includes("quota_exceeded")) {
@@ -380,7 +385,9 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
     avviaGenerazioneSintesi,
     isCompleted: activeSession?.status === "completed",
     isAccessDenied,
-    setIsAccessDenied
+    setIsAccessDenied,
+    accessDeniedReason,
+    closeAccessDenied,
   };
 }
 

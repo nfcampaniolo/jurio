@@ -64,7 +64,9 @@ export const WorkspaceIndagine: React.FC<Props> = ({
     avviaIntegrazioneRicerca,
     avviaGenerazioneSintesi,
     isCompleted,
-    isAccessDenied
+    isAccessDenied,
+    accessDeniedReason,
+    closeAccessDenied
   } = useDeepAnalysisSession(sessioneId);
 
   const reduceMotion = useReducedMotion();
@@ -199,7 +201,7 @@ export const WorkspaceIndagine: React.FC<Props> = ({
       />
 
       {/* 🛡️ Access Gate attivabile in caso di 401/403 o permessi negati */}
-      {isAccessDenied && <AccessDenied />}
+      {isAccessDenied && <AccessDenied reason={accessDeniedReason} onClose={accessDeniedReason ? closeAccessDenied : undefined} />}
 
       <div className="relative z-10 print:hidden">
         <WorkspaceHeader

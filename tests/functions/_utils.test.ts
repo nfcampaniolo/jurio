@@ -22,10 +22,24 @@ const mocks = vi.hoisted(() => {
     WORD_ADDIN_STAGING_ORIGIN: "https://word-dev.example.web.app",
     DEV_PROJECT_IDS: ["jurio-dev"],
     DEV_PREVIEW_ORIGIN_PATTERN: /^https:\/\/jurio-dev--[a-z0-9-]+\.web\.app$/,
-    ALLOWED_PLANS: new Set(["prova", "admin"]),
+    ALLOWED_PLANS: new Set(["prova", "admin", "personale"]),
     JURIO_USAGE_LIMITS: {
-      research: { prova: { perMinute: 2, perDay: 5 } },
-      legal_agent: { prova: { perMinute: 3, perDay: 7 } },
+      research: { prova: { perMinute: 2, perDay: 5 }, personale: { perMinute: 2, perDay: 5 } },
+      legal_agent: { prova: { perMinute: 3, perDay: 7 }, business: { perMinute: 3, perDay: 7 } },
+      web: { prova: { perMinute: 1, perDay: 1 }, word: { perMinute: 1, perDay: 1 }, business: { perMinute: 1, perDay: 1 } },
+      admin: { admin: { perMinute: 1, perDay: 1 } },
+    },
+    PLAN_DISPLAY_NAMES: {
+      prova: "Prova gratuita",
+      personale: "Essential",
+      word: "Legal Integration",
+      business: "Business",
+      admin: "Admin",
+    },
+    FEATURE_DISPLAY_NAMES: {
+      research: "Ricerca giurisprudenziale",
+      legal_agent: "Consulente Legale AI",
+      web: "Ricerca web certificata",
     },
   };
 
@@ -80,6 +94,10 @@ import {
   validateUserPlanAndLimits,
   withSecureApiEndpoint,
   apiErrorStatus,
+  UnauthorizedError,
+  PlanFeatureError,
+  planFeatureError,
+  planFeatureDeniedReason,
 } from "@functions/_utils";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -213,15 +231,17 @@ describe("functions/src/_utils", () => {
       expect(mocks.verifyIdToken).toHaveBeenCalledWith("abc.def");
     });
 
-    it("propagates Firebase token verification failures", async () => {
+    it("converts Firebase token verification failures to UnauthorizedError, keeping the cause", async () => {
       // Arrange
-      mocks.verifyIdToken.mockRejectedValueOnce(new Error("expired"));
+      const cause = new Error("expired");
+      mocks.verifyIdToken.mockRejectedValueOnce(cause);
 
       // Act
       const result = requireUidFromAuthHeader({ headers: { authorization: "Bearer expired-token" } });
 
       // Assert
-      await expect(result).rejects.toThrow("expired");
+      await expect(result).rejects.toBeInstanceOf(UnauthorizedError);
+      await expect(result).rejects.toMatchObject({ message: "Invalid ID token", cause });
     });
   });
 
@@ -428,6 +448,54 @@ describe("functions/src/_utils", () => {
       expect(apiErrorStatus(new Error(message))).toBe(status);
     });
 
+    it.each([
+      ["a missing App Check token", { authorization: "Bearer token" }, () => undefined],
+      [
+        "an invalid ID token",
+        { authorization: "Bearer token", "x-firebase-appcheck": "app-check" },
+        () => mocks.verifyIdToken.mockRejectedValueOnce(new Error("auth/argument-error")),
+      ],
+      ["a missing Authorization header", { "x-firebase-appcheck": "app-check" }, () => undefined],
+    ])("answers 401 without details for %s and never calls the handler", async (_case, headers, arrange) => {
+      // Arrange
+      process.env.FUNCTIONS_EMULATOR = "false";
+      arrange();
+      const req = { method: "POST", headers };
+      const res = responseMock();
+      const handler = vi.fn<(uid: string) => Promise<void>>();
+
+      // Act
+      await withSecureApiEndpoint(req as unknown as SecureRequest, res as unknown as SecureResponse, handler);
+
+      // Assert
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ error: "Unauthorized" });
+      expect(handler).not.toHaveBeenCalled();
+    });
+
+    it("answers 403 with the plan explanation when the handler hits a feature outside the plan", async () => {
+      // Arrange
+      const req = { method: "POST", headers: { authorization: "Bearer token" } };
+      const res = responseMock();
+      const handler = vi.fn<(uid: string) => Promise<void>>().mockRejectedValue(planFeatureError("legal_agent", "personale"));
+
+      // Act
+      await withSecureApiEndpoint(req as unknown as SecureRequest, res as unknown as SecureResponse, handler);
+
+      // Assert
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(res.json).toHaveBeenCalledWith({
+        error: "Forbidden",
+        code: "PLAN_FEATURE_NOT_INCLUDED",
+        details: expect.stringContaining("Il piano Essential non include «Consulente Legale AI»"),
+      });
+      expect(apiErrorStatus(planFeatureError("legal_agent", "personale"))).toBe(403);
+    });
+
+    it("maps UnauthorizedError to 401 for the Word add-in usage tracking", () => {
+      expect(apiErrorStatus(new UnauthorizedError("Missing App Check token"))).toBe(401);
+    });
+
     it("returns a generic internal error for non-Error throws", async () => {
       // Arrange
       const req = { method: "POST", headers: { authorization: "Bearer token" } };
@@ -520,6 +588,28 @@ describe("functions/src/_utils", () => {
       expect(mocks.db.runTransaction).not.toHaveBeenCalled();
     });
 
+    it("rejects a feature the plan does not include with 403 FORBIDDEN and an explanation, not a rate limit", async () => {
+      // Arrange
+      const snapshot = { exists: true, data: () => ({ planId: "personale" }) };
+
+      // Act
+      const result = validateUserPlanAndLimits(
+        "user-1",
+        "legal_agent",
+        snapshot as unknown as Parameters<typeof validateUserPlanAndLimits>[2]
+      );
+
+      // Assert
+      await expect(result).rejects.toBeInstanceOf(PlanFeatureError);
+      await expect(result).rejects.toMatchObject({
+        message: "FORBIDDEN",
+        reason:
+          "Il piano Essential non include «Consulente Legale AI». È disponibile con il piano Business. " +
+          "Puoi attivare o cambiare piano su jurio.it, in Profilo › Piani.",
+      });
+      expect(mocks.db.runTransaction).not.toHaveBeenCalled();
+    });
+
     it.each([undefined, null, "unknown"])("throws FORBIDDEN for unsupported plans: %s", async (planId) => {
       // Arrange
       const snapshot = { exists: true, data: () => ({ planId }) };
@@ -533,7 +623,15 @@ describe("functions/src/_utils", () => {
 
       // Assert
       await expect(result).rejects.toThrow("FORBIDDEN");
+      await expect(result).rejects.toMatchObject({ reason: expect.stringMatching(/^Non hai un piano attivo, necessario per usare «Ricerca giurisprudenziale»\./) });
       expect(mocks.db.runTransaction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["web", "prova", "Il piano Prova gratuita non include «Ricerca web certificata». È disponibile con i piani Legal Integration e Business."],
+      ["admin", "personale", "Il piano Essential non include questa funzione."],
+    ] as const)("explains %s denials for plan %s", (feature, planId, expected) => {
+      expect(planFeatureDeniedReason(feature, planId).startsWith(expected)).toBe(true);
     });
 
     it("wraps any rate-limit failure as TOO_MANY_REQUESTS", async () => {

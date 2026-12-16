@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ai, CFG } from "../_config";
 import { safeIncrementRagCounter, createResearchEmbedding } from "./_helper";
+import { toolErrorText } from "../../_errors";
 import { getSafeLimit, normalizeQuery, getDistance, chunkArray } from "./_utils";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
@@ -356,8 +357,7 @@ export const userFileSearch = ai.defineTool(
       logSafeError("USER_FILE_SEARCH_FAILED", error);
       return [
         {
-          error:
-            "Errore temporaneo durante la consultazione dell'archivio utente.",
+          error: toolErrorText(error, "Errore temporaneo durante la consultazione dell'archivio utente."),
         },
       ];
     }

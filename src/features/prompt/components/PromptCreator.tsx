@@ -182,6 +182,8 @@ export const PromptCreator: React.FC<PromptCreatorProps> = ({
     isGenerating,
     generatePrompt,
     isAccessDenied,
+    accessDeniedReason,
+    closeAccessDenied,
     error,
     clearError,
   } = usePromptGenerator();
@@ -268,7 +270,7 @@ export const PromptCreator: React.FC<PromptCreatorProps> = ({
   return (
     <div className="w-full max-w-6xl mx-auto">
       <AnimatePresence>
-        {isAccessDenied && <AccessDenied />}
+        {isAccessDenied && <AccessDenied reason={accessDeniedReason} onClose={accessDeniedReason ? closeAccessDenied : undefined} />}
       </AnimatePresence>
 
       {/* HEADER */}

@@ -1,4 +1,5 @@
 import { ensureAnonAuth } from "@/features/auth/hooks/auth";
+import { PlanDeniedError, readPlanDenialReason } from "@/shared/services/planDenial";
 import type {
   SearchFilter,
   DocumentoGiurisprudenza,
@@ -181,6 +182,9 @@ async function executeVectorSearch(
       console.error(
         `[VectorSearch] Errore API backend. Status: ${response.status} - ${response.statusText}`
       );
+
+      const planReason = await readPlanDenialReason(response);
+      if (planReason) throw new PlanDeniedError(planReason);
 
       throw new Error(
         `Errore API: ${response.status}`

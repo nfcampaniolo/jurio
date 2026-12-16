@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   JURIO_USAGE_LIMITS,
+  FEATURE_DISPLAY_NAMES,
+  PLAN_DISPLAY_NAMES,
   ALLOWED_PLANS,
   ALLOWED_ORIGINS,
   MAX_INPUT_CHARS_DOCUMENT,
@@ -13,6 +15,21 @@ import {
 } from "@functions/_constants";
 
 describe("Jurio Constants & Usage Limits Test Suite", () => {
+  describe("nomi mostrati nei dinieghi di piano", () => {
+    it("ogni funzione con limiti per piano ha un nome da spiegare all'utente", () => {
+      const perPiano = Object.entries(JURIO_USAGE_LIMITS)
+        .filter(([, limits]) => !("global" in limits))
+        .map(([feature]) => feature as JurioFeatureType);
+      expect(perPiano.filter((feature) => !FEATURE_DISPLAY_NAMES[feature])).toEqual([]);
+    });
+
+    it("ogni piano attivo ha un nome commerciale (\"nessuno\" = nessun piano attivo)", () => {
+      const senzaNome = [...ALLOWED_PLANS].filter((plan) => plan !== "nessuno" && !PLAN_DISPLAY_NAMES[plan]);
+      expect(senzaNome).toEqual([]);
+      expect(PLAN_DISPLAY_NAMES).not.toHaveProperty("nessuno");
+    });
+  });
+
   describe("JURIO_USAGE_LIMITS", () => {
     // Lista di tutte le feature definite nel tipo JurioFeatureType
     const expectedFeatures: JurioFeatureType[] = [
@@ -56,6 +73,26 @@ describe("Jurio Constants & Usage Limits Test Suite", () => {
         });
       });
     });
+
+    // Servizi di Ricerca "inclusi via MCP" nella pagina prezzi: ricerca ed estratto anonimizzato da Essential in su.
+    // Un piano senza voce ha limite 0 e riceve sempre 429 ("limite raggiunto").
+    it.each(["research", "extract_document"] as const)(
+      "%s dovrebbe rispettare i limiti pubblicati per ogni piano a pagamento",
+      (feature) => {
+        const published: Record<string, number> = {
+          personale: 100,
+          personale_m: 100,
+          word: 100,
+          word_m: 100,
+          business: 200,
+          business_m: 200,
+        };
+        Object.entries(published).forEach(([plan, perDay]) => {
+          const limits = (JURIO_USAGE_LIMITS[feature] as Record<string, { perDay: number }>)[plan];
+          expect(limits?.perDay, `${feature}.${plan}`).toBe(perDay);
+        });
+      }
+    );
 
     it("i piani specificati nelle feature dovrebbero appartenere a ALLOWED_PLANS o essere 'global'", () => {
       Object.entries(JURIO_USAGE_LIMITS).forEach(([, plans]) => {

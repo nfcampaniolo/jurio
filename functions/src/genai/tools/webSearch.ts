@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ai, CFG, getWebDomains } from "../_config";
 import { validateUserPlanAndLimits } from "../../_utils";
 import { safeIncrementRagCounter, createResearchEmbedding } from "./_helper";
+import { toolErrorText } from "../../_errors";
 import { getSafeLimit, normalizeQuery, getHostname, isSafeHttpUrl, getDistance, normalizePrecedenti, serializeFirestoreDate } from "./_utils";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
@@ -123,7 +124,7 @@ export const webSearch = ai.defineTool(
       logSafeError("WEB_SEARCH_FAILED", error);
       return [
         {
-          error: "Servizio di ricerca web non raggiungibile.",
+          error: toolErrorText(error, "Servizio di ricerca web non raggiungibile."),
         },
       ];
     }
@@ -293,8 +294,7 @@ export const doctrineSearch = ai.defineTool(
       logSafeError("DOCTRINE_SEARCH_FAILED", error);
       return [
         {
-          error:
-            "Errore temporaneo durante la ricerca nella banca dati Doctrine.",
+          error: toolErrorText(error, "Errore temporaneo durante la ricerca nella banca dati Doctrine."),
         },
       ];
     }

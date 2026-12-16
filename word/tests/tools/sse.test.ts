@@ -65,6 +65,7 @@ describe("readSseStream", () => {
 
   it.each([
     [{ details: "Il documento supera 200000 caratteri" }, 413, "Il documento supera 200000 caratteri"],
+    [{ error: "Unauthorized" }, 401, "Sessione scaduta. Esci e accedi di nuovo."],
     [null, 429, "Limite di utilizzo raggiunto. Riprova più tardi."],
     [null, 403, "Il tuo piano non include questa funzione."],
     [null, 500, "Errore server: 500"],

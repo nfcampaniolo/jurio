@@ -4,6 +4,7 @@ import { ensureAnonAuth } from "@/features/auth/hooks/auth";
 import { getDb } from "@/infrastructure/db";
 import { buildGenkitFilters } from "@/features/search/hooks/searchBarTypes";
 import { getChatUrl } from "@/config/env";
+import { readPlanDenialReason } from "@/shared/services/planDenial";
 import type { AttachedDocument, Message, SessionType } from "@/interfaces/interfaces";
 import type { User } from "firebase/auth";
 import type { AgentState } from "./useLegalChat";
@@ -42,6 +43,8 @@ export interface MessagingProps {
   setAgentStatusText: React.Dispatch<React.SetStateAction<string>>;
   setShowFilters: React.Dispatch<React.SetStateAction<boolean>>;
   setDenyOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Spiegazione del server quando il piano non include il Consulente. */
+  setDenyReason?: (reason: string | null) => void;
   setSessionTitle: React.Dispatch<React.SetStateAction<string>>;
   setThreadTitle: React.Dispatch<React.SetStateAction<string>>;
   setThreads: React.Dispatch<React.SetStateAction<{id: string, title: string, createdAt: Date}[]>>;
@@ -51,7 +54,7 @@ export const useChatMessaging = ({
   user, inputValue, attachedDocs, activeQuote, activeFiltersCount, filterState,
   sessionType, chatId, threadId, fascicoloId, sessionTitle, activeThreadId,
   isStreaming, setMessages, setInputValue, setAgentState, setAgentStatusText,
-  setShowFilters, setDenyOpen, setSessionTitle, setThreadTitle, setThreads
+  setShowFilters, setDenyOpen, setDenyReason, setSessionTitle, setThreadTitle, setThreads
 }: MessagingProps) => {
 
   const handleSendMessage = async () => {
@@ -113,7 +116,12 @@ export const useChatMessaging = ({
       if (appCheckToken) headers["X-Firebase-AppCheck"] = appCheckToken;
 
       const response = await fetch(LEGAL_AGENT_ENDPOINT, { method: "POST", headers, body: JSON.stringify(payload) });
-      if (response.status === 403) { setDenyOpen(true); throw new Error("Accesso negato o piano scaduto."); }
+      if (response.status === 403) {
+        const reason = await readPlanDenialReason(response);
+        setDenyReason?.(reason);
+        setDenyOpen(true);
+        throw new Error(reason ?? "Accesso negato o piano scaduto.");
+      }
       if (!response.ok || !response.body) throw new Error(`Errore Server: ${response.status}`);
 
       setAgentState("streaming");
