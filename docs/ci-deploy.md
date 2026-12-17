@@ -6,7 +6,7 @@
 | `quality.yml` (schedule) | ogni lunedì alle 5 UTC | solo `audit-ci`, per le vulnerabilità nuove su codice che non cambia |
 | `deploy.yml` | solo a mano (dev/prod) | verifica che Quality Checks sia verde sul commit → regole e indici → functions → hosting web app → hosting add-in Word |
 
-Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili qui sotto non esistono, si pubblica da terminale con `firebase deploy`.
+Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili di Workload Identity non esistono, si pubblica da terminale (vedi *Deploy da terminale*).
 
 Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, poi *Review deployments* → *Approve* sull'environment `production`. La conferma scritta "jurio-it" è stata tolta il 2026-12-17: la sostituisce l'approvazione. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
 
@@ -44,39 +44,107 @@ Per aggiornare npm si cambia solo `packageManager`, dopo aver verificato `npm ci
 
 In Settings → Branches → regola di `main` → *Require status checks to pass* basta il controllo **CI ok**: dipende da tutti gli altri job di `quality.yml` e fallisce se uno di questi fallisce o viene annullato. Aggiungere o rinominare un job non richiede di cambiare la regola: basta metterlo in `needs` di `ci-ok`.
 
-## Accesso a Google Cloud (una tantum)
+## Iter di una modifica
 
-La CI non usa chiavi JSON: GitHub ottiene un token OIDC e lo scambia con un service account tramite Workload Identity Federation. Un pool per progetto; il provider di prod accetta solo `deploy.yml` eseguito da `main`.
+1. **Branch nuovo da `main`**: `git fetch origin && git switch -c <nome> origin/main`. Le PR si uniscono con *squash*: dopo il merge il vecchio branch non si riusa.
+2. **PR verso `main`**: parte Quality Checks. Il merge si sblocca solo con **CI ok** verde (ruleset su `main`, nessun push diretto).
+3. **Prova su dev** (facoltativa, prima del merge): Actions → *Deploy* → branch della PR, ambiente `dev`. Senza WIF: dal branch, i comandi da terminale con `-P dev`.
+4. **Merge**, poi `git switch main && git pull && git branch -D <nome>`.
+5. **Prod**, con Quality Checks verde sul commit del merge: Actions → *Deploy* → `main`, ambiente `prod` → *Approve*. Senza WIF: da `main` aggiornato e pulito, i comandi con `-P prod`.
+6. **Rollback**: *Deploy* lanciato su un commit precedente di `main`, che ha già la CI verde.
 
-### Dev (`jurio-it-dev`)
+## Deploy da terminale (emergenze, o finché WIF non è configurato)
+
+Usa il tuo account (`firebase login`), non il service account della CI: **nessun controllo automatico**, né CI verde né branch. Prima: `git switch main && git pull && git status` (vuoto), e Quality Checks verde su quel commit.
 
 ```sh
+# Ordine: regole → functions → web app → add-in. Sempre -P dev oppure -P prod.
+firebase deploy --only firestore:rules,firestore:indexes,storage -P prod
+firebase deploy --only functions -P prod                  # una sola: --only functions:<nomeExport>
+npm run build:prod && firebase deploy --only hosting:app -P prod
+cd word && npm run deploy:prod && cd ..                  # dev: npm run deploy:dev
+```
+
+- Mai `--only hosting` da solo: pubblica anche l'add-in. Mai `--force` sulle functions.
+- In `.firebaserc` il progetto `default` è **dev** (dal 2026-12-17): un comando senza `-P` non tocca la produzione. Il progetto *attivo* scelto con `firebase use` ha però la precedenza: tenere `firebase use dev` (controllo: `firebase use`).
+
+## Accesso a Google Cloud: Workload Identity (una tantum)
+
+La CI non usa chiavi JSON: GitHub ottiene un token OIDC e lo scambia con un service account tramite Workload Identity Federation. Il tuo accesso da terminale resta invariato: WIF aggiunge la strada GitHub, non toglie la tua.
+
+Scelte di sicurezza:
+
+- **un pool per progetto**: il provider di dev non può dare accesso a prod;
+- **repository riconosciuto dagli ID numerici** (`repository_id`, `repository_owner_id`), non dal nome: un repository ricreato con lo stesso nome non passa;
+- **solo `deploy.yml` avviato a mano** (`event_name == 'workflow_dispatch'`), sia in dev sia in prod; in prod in più solo da `main` e solo con la versione di `deploy.yml` presente su `main`;
+- **service account legato all'environment GitHub**: quello di prod si usa solo dall'environment `production`, che chiede l'approvazione;
+- **ruoli minimi**, mai `owner`/`editor`, mai chiavi; `iam.serviceAccountUser` solo sul service account con cui girano le functions;
+- `google-github-actions/auth` fissata allo SHA del commit.
+
+Prima **dev**, provato con *Deploy* → `dev` → `rules`; solo dopo **prod**. I comandi si lanciano dal Mac con `gcloud` autenticato come Owner del progetto.
+
+### 1. Variabili
+
+```sh
+# Dev
 PROJECT=jurio-it-dev
+ENV_NAME=development
+# Prod (dopo aver provato dev)
+# PROJECT=jurio-it
+# ENV_NAME=production
+
 NUM=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
 SA=github-deploy@$PROJECT.iam.gserviceaccount.com
+REPO_ID=1131312178     # nfcampaniolo/jurio
+OWNER_ID=150174713     # nfcampaniolo
+```
 
-gcloud iam workload-identity-pools create github --project=$PROJECT --location=global --display-name="GitHub Actions"
+### 2. Pool e provider
+
+```sh
+gcloud iam workload-identity-pools create github --project=$PROJECT --location=global \
+  --display-name="GitHub Actions"
+```
+
+Condizione per **dev**:
+
+```sh
+COND="assertion.repository_id == '$REPO_ID' && assertion.repository_owner_id == '$OWNER_ID' \
+&& assertion.event_name == 'workflow_dispatch' && assertion.environment == 'development' \
+&& assertion.job_workflow_ref.startsWith('nfcampaniolo/jurio/.github/workflows/deploy.yml@')"
+```
+
+Condizione per **prod**:
+
+```sh
+COND="assertion.repository_id == '$REPO_ID' && assertion.repository_owner_id == '$OWNER_ID' \
+&& assertion.event_name == 'workflow_dispatch' && assertion.environment == 'production' \
+&& assertion.ref == 'refs/heads/main' \
+&& assertion.job_workflow_ref == 'nfcampaniolo/jurio/.github/workflows/deploy.yml@refs/heads/main'"
+```
+
+Provider (uguale per entrambi):
+
+```sh
 gcloud iam workload-identity-pools providers create-oidc github --project=$PROJECT --location=global \
   --workload-identity-pool=github --display-name="GitHub" \
   --issuer-uri="https://token.actions.githubusercontent.com" \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-  --attribute-condition="assertion.repository == 'nfcampaniolo/jurio'"
-
-gcloud iam service-accounts create github-deploy --project=$PROJECT --display-name="Deploy da GitHub Actions"
-gcloud iam service-accounts add-iam-policy-binding $SA --project=$PROJECT \
-  --role=roles/iam.workloadIdentityUser \
-  --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository/nfcampaniolo/jurio"
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository_id=assertion.repository_id,attribute.environment=assertion.environment" \
+  --attribute-condition="$COND"
 ```
 
-### Prod (`jurio-it`)
-
-Uguale, con `PROJECT=jurio-it` e questa condizione sul provider (solo `deploy.yml` lanciato da `main` nell'environment `production`):
+### 3. Service account legato all'environment
 
 ```sh
-  --attribute-condition="assertion.repository == 'nfcampaniolo/jurio' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production' && assertion.job_workflow_ref.startsWith('nfcampaniolo/jurio/.github/workflows/deploy.yml@')"
+gcloud iam service-accounts create github-deploy --project=$PROJECT \
+  --display-name="Deploy da GitHub Actions"
+
+gcloud iam service-accounts add-iam-policy-binding $SA --project=$PROJECT \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.environment/$ENV_NAME"
 ```
 
-### Ruoli del service account (in entrambi i progetti)
+### 4. Ruoli
 
 ```sh
 for role in roles/firebasehosting.admin roles/firebaserules.admin roles/datastore.indexAdmin \
@@ -85,16 +153,16 @@ for role in roles/firebasehosting.admin roles/firebaserules.admin roles/datastor
   gcloud projects add-iam-policy-binding $PROJECT --member="serviceAccount:$SA" --role=$role --condition=None
 done
 
-# Le functions girano con il service account di Compute predefinito: il deploy deve poterlo "usare"
-gcloud iam service-accounts add-iam-policy-binding $NUM-compute@developer.gserviceaccount.com --project=$PROJECT \
-  --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser
+# Le functions girano con il service account di Compute predefinito: il deploy deve poterlo "usare" (solo quello)
+gcloud iam service-accounts add-iam-policy-binding $NUM-compute@developer.gserviceaccount.com \
+  --project=$PROJECT --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser
 ```
 
-Se un deploy si ferma con `Permission denied` / `missing permission`, il messaggio nomina il permesso: aggiungere il ruolo che lo contiene, prima in dev e poi in prod.
+Se un deploy si ferma con `Permission denied` / `missing permission`, il messaggio nomina il permesso: aggiungere il ruolo che lo contiene, prima in dev e poi in prod. Dopo un mese di deploy: IAM → *Recommendations* sul service account, e togliere i permessi mai usati (probabilmente parte di `run.admin` e `artifactregistry.admin`).
 
-### Variabili del repository
+### 5. Variabili del repository
 
-GitHub → Settings → Secrets and variables → Actions → **Variables** (non sono segreti):
+GitHub → Settings → Secrets and variables → Actions → **Variables** (non sono segreti; `<NUM>` = `echo $NUM` dopo il passo 1):
 
 | Nome | Valore |
 |---|---|
@@ -103,7 +171,23 @@ GitHub → Settings → Secrets and variables → Actions → **Variables** (non
 | `PROD_WIF_PROVIDER` | `projects/<NUM prod>/locations/global/workloadIdentityPools/github/providers/github` |
 | `PROD_DEPLOY_SA` | `github-deploy@jurio-it.iam.gserviceaccount.com` |
 
-`SONAR_TOKEN` resta un **secret**, come prima.
+`SONAR_TOKEN` resta un **secret**. Solo i collaboratori con accesso in scrittura possono lanciare *Deploy*: tenere l'elenco in Settings → Collaborators al minimo.
+
+### 6. Verifiche e spegnimento
+
+```sh
+# Nessuna chiave creata a mano per il service account (deve tornare vuoto)
+gcloud iam service-accounts keys list --iam-account=$SA --managed-by=user --project=$PROJECT
+
+# Gli scambi di token (dopo il primo deploy)
+gcloud logging read 'protoPayload.serviceName="sts.googleapis.com"' --project=$PROJECT --limit=5 --freshness=1d
+
+# In caso di problemi: spegne subito l'accesso da GitHub
+gcloud iam workload-identity-pools providers disable github --workload-identity-pool=github \
+  --location=global --project=$PROJECT
+```
+
+Errori al primo *Deploy*: `Permission denied` → manca un ruolo (passo 4); `unauthorized` / `attribute condition` → la condizione del provider (controllare `environment`, `ref`, `job_workflow_ref`).
 
 ## Anteprime: login e API (se si riattiva `preview.yml`)
 
