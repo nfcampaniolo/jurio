@@ -82,12 +82,31 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "jsdom",
     globals: true,
-    setupFiles: ["./src/test/setup.ts"],
-    include: ["tests/**/*.{test,spec}.{ts,tsx}", "src/**/*.{test,spec}.{ts,tsx}"],
-    // Le regole si provano con gli emulatori: npm run test:rules (vitest.rules.config.ts)
-    exclude: [...configDefaults.exclude, "tests/rules/**"],
+    // Due progetti: il frontend in jsdom, le Cloud Functions in node come in produzione
+    // (con jsdom la loro suite impiegava più del doppio). include, exclude, setupFiles ed
+    // environment stanno solo nei progetti: con extends: true gli array si sommerebbero.
+    // Le regole si provano con gli emulatori: npm run test:rules (vitest.rules.config.ts).
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "app",
+          environment: "jsdom",
+          setupFiles: ["./src/test/setup.ts"],
+          include: ["tests/**/*.{test,spec}.{ts,tsx}", "src/**/*.{test,spec}.{ts,tsx}"],
+          exclude: [...configDefaults.exclude, "tests/rules/**", "tests/functions/**"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "functions",
+          environment: "node",
+          include: ["tests/functions/**/*.{test,spec}.ts"],
+        },
+      },
+    ],
     coverage: {
       reporter: ["lcov", "text", "json-summary"],
       // Soglie appena sotto i valori del 2026-12-10 (87,9 / 79,1 / 88,3 / 89,6):
