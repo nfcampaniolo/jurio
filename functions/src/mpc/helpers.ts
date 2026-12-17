@@ -30,6 +30,8 @@ export interface DoctrineDocument {
   sintesi?: string;
   norme_citate?: string[];
   url_pdf?: string;
+  /** "alta" se contiene la maggior parte delle parole chiave del quesito, "parziale" se è solo semanticamente vicino. */
+  pertinenza?: "alta" | "parziale";
   [key: string]: unknown;
 }
 

@@ -37,7 +37,7 @@ const AVVISO_ANONIMIZZAZIONE =
 
 export function registerEstraiTestoDocumento(server: McpServer, authHeader: string): void {
   server.registerTool(
-    "estraiTestoDocumento",
+    "estrattoAnonimizzato",
     {
       title: "Estratto anonimizzato del provvedimento",
       description:

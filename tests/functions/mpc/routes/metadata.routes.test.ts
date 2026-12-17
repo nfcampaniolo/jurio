@@ -45,6 +45,8 @@ describe("metadataRouter", () => {
     expect(res.json).toHaveBeenCalledWith({
       resource: "https://jurio.it/mcp",
       authorization_servers: ["https://jurio.it/mcp"],
+      scopes_supported: ["mcp"],
+      bearer_methods_supported: ["header"],
     });
   });
 
@@ -67,6 +69,7 @@ describe("metadataRouter", () => {
       authorization_endpoint: "https://jurio.it/mcp/authorize",
       token_endpoint: "https://jurio.it/mcp/token",
       code_challenge_methods_supported: ["S256"],
+      scopes_supported: ["mcp"],
     }));
   });
 });

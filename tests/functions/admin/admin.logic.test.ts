@@ -60,7 +60,7 @@ describe("admin endpoints", () => {
       get: mocks.queryGet,
       limit: vi.fn(() => ({ get: mocks.queryGet })),
     });
-    mocks.runUpdateFonte.mockResolvedValue({ updatedSentences: 4 });
+    mocks.runUpdateFonte.mockResolvedValue({ updatedSentences: 4, scanned: 6 });
     mocks.runUpdateMetadata.mockResolvedValue({ scanned: 8 });
     mocks.runCleanupDuplicates.mockResolvedValue({ deletedCount: 2 });
     mocks.dispatch.mockResolvedValue(undefined);
@@ -113,6 +113,56 @@ describe("admin endpoints", () => {
     expect(mocks.runCleanupDuplicates).toHaveBeenCalledOnce();
     expect(res.write).toHaveBeenCalledWith(expect.stringContaining('"recordDuplicatiEliminatiDalDb":2'));
     expect(res.end).toHaveBeenCalledOnce();
+  });
+
+  it("limits maintenance to the given day and skips counters unless requested", async () => {
+    // Arrange
+    const res = response();
+    const { executeAdminMaintenanceTask } = await import("@functions/admin/admin.logic");
+
+    // Act
+    await executeAdminMaintenanceTask({ body: { data: "2026-12-16" } } as never, res as never);
+
+    // Assert
+    const expectedRange = {
+      from: new Date("2026-12-15T23:00:00.000Z"),
+      to: new Date("2026-12-16T23:00:00.000Z"),
+    };
+    expect(mocks.runUpdateFonte).toHaveBeenCalledWith(expect.any(Object), expect.any(Function), expectedRange);
+    expect(mocks.runCleanupDuplicates).toHaveBeenCalledWith(expect.any(Function), expectedRange);
+    expect(mocks.runUpdateMetadata).not.toHaveBeenCalled();
+    expect(res.write).toHaveBeenCalledWith(expect.stringContaining('"documentiScansionati":6'));
+  });
+
+  it("updates counters for a given day when explicitly requested", async () => {
+    // Arrange
+    const res = response();
+    const { executeAdminMaintenanceTask } = await import("@functions/admin/admin.logic");
+
+    // Act
+    await executeAdminMaintenanceTask(
+      { body: { data: "2026-12-16", aggiornaContatori: "si" } } as never,
+      res as never
+    );
+
+    // Assert
+    expect(mocks.runUpdateMetadata).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({
+      from: new Date("2026-12-15T23:00:00.000Z"),
+    }));
+  });
+
+  it("rejects an invalid day before opening the stream", async () => {
+    // Arrange
+    const res = response();
+    const { executeAdminMaintenanceTask } = await import("@functions/admin/admin.logic");
+
+    // Act
+    await executeAdminMaintenanceTask({ body: { data: "2026-02-30" } } as never, res as never);
+
+    // Assert
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.setHeader).not.toHaveBeenCalled();
+    expect(mocks.runUpdateFonte).not.toHaveBeenCalled();
   });
 
   it("rejects maintenance when the register record is missing", async () => {

@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 import { FieldValue } from "firebase-admin/firestore";
 import { withSecureApiEndpoint } from "../_utils";
-import { requireAdminUser, runCleanupDuplicates, runUpdateFonte, runUpdateMetadata } from "./_helper";
+import { requireAdminUser, romeDayRange, runCleanupDuplicates, runUpdateFonte, runUpdateMetadata, todayRange } from "./_helper";
 import { MaintenanceTaskBody, ProgressCallback, MergeCategoryRequestBody, ManualContentRequestBody, AdminNotificationRequestBody } from "./_interfaces";
 import { dispatchMailAndNotification } from "../email/_helper";
 import { NotificationType } from "../email/_interfaces";
@@ -13,6 +13,20 @@ const db = getDb();
 export async function executeAdminMaintenanceTask(req: Request, res: Response): Promise<void> {
   return withSecureApiEndpoint(req, res, async (uid): Promise<void> => {
     if (!(await requireAdminUser(uid, res, "JURIO-ADMIN"))) return;
+
+    const body = (req.body ?? {}) as MaintenanceTaskBody;
+
+    // Data facoltativa (YYYY-MM-DD): elabora le sentenze caricate in quel giorno, dalle 00:00 alle 23:59 ora italiana.
+    const rawDate = typeof body.data === "string" ? body.data.trim() : "";
+    const dayRange = rawDate ? romeDayRange(rawDate) : null;
+    if (rawDate && !dayRange) {
+      res.status(400).json({ error: "Bad Request", details: "Data non valida: usare il formato YYYY-MM-DD." });
+      return;
+    }
+    const range = dayRange ?? todayRange();
+    // I contatori di tassonomia e magistrati vengono incrementati, non ricalcolati: rielaborare un giorno
+    // già processato li conterebbe due volte. Con una data si aggiornano solo su richiesta esplicita.
+    const updateCounters = !dayRange || body.aggiornaContatori === "si";
 
     // 3. Preparazione Server-Sent Events (SSE)
     res.setHeader("Content-Type", "text/event-stream");
@@ -34,29 +48,37 @@ export async function executeAdminMaintenanceTask(req: Request, res: Response): 
       }
     };
 
-    const body = (req.body ?? {}) as MaintenanceTaskBody;
-
-    sendSseProgress("Avvio procedura di manutenzione generale", { status: "started" });
+    sendSseProgress(
+      dayRange
+        ? `Avvio procedura di manutenzione sulle sentenze caricate il ${rawDate}`
+        : "Avvio procedura di manutenzione generale",
+      { status: "started" }
+    );
 
     // 4. Esecuzione Task (Prima fase: Aggiornamento)
-    sendSseProgress("Avvio aggiornamento fonti e metadati in corso...", { status: "updating" });
+    sendSseProgress(
+      updateCounters
+        ? "Avvio aggiornamento fonti e metadati in corso..."
+        : "Avvio aggiornamento fonti in corso (contatori metadati esclusi)...",
+      { status: "updating" }
+    );
 
     const [resultFonte, resultMetadata] = await Promise.all([
-      runUpdateFonte(body, sendSseProgress),
-      runUpdateMetadata(sendSseProgress)
+      runUpdateFonte(body, sendSseProgress, range),
+      updateCounters ? runUpdateMetadata(sendSseProgress, range) : Promise.resolve(null),
     ]);
 
     sendSseProgress("Aggiornamento completato. Avvio verifica duplicati...", { status: "updating_completed" });
 
     // 5. Rilevamento ed eliminazione duplicati dal DB (Seconda fase: Pulizia)
-    const resultCleanup = await runCleanupDuplicates(sendSseProgress);
+    const resultCleanup = await runCleanupDuplicates(sendSseProgress, range);
 
     // 6. Chiusura stream con statistiche trasmesse al client
     sendSseProgress("Tutte le operazioni completate con successo", { 
       status: "completed", 
       finalStats: { 
         fontiAggiornate: resultFonte?.updatedSentences || 0, 
-        documentiScansionati: resultMetadata?.scanned || 0,
+        documentiScansionati: resultMetadata?.scanned ?? resultFonte?.scanned ?? 0,
         recordDuplicatiEliminatiDalDb: resultCleanup?.deletedCount || 0
       }
     });

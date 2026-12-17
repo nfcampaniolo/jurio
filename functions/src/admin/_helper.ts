@@ -45,6 +45,13 @@ function romeOffsetMs(at: Date): number {
   return asUtc - Math.floor(at.getTime() / 1000) * 1000;
 }
 
+/** Mezzanotte del giorno indicato (mese 1-12) in ora italiana, indipendente dal fuso del server (UTC su Cloud Functions). */
+function startOfDayInRome(year: number, month: number, day: number): Date {
+  const utcMidnight = Date.UTC(year, month - 1, day);
+  // Il cambio d'ora avviene alle 2-3 di notte, quindi l'offset a mezzanotte è quello di utcMidnight.
+  return new Date(utcMidnight - romeOffsetMs(new Date(utcMidnight)));
+}
+
 /** Mezzanotte di oggi in ora italiana, indipendente dal fuso del server (UTC su Cloud Functions). */
 export function startOfTodayInRome(now: Date = new Date()): Date {
   const p = Object.fromEntries(
@@ -52,23 +59,52 @@ export function startOfTodayInRome(now: Date = new Date()): Date {
       timeZone: ROME_TZ, year: "numeric", month: "2-digit", day: "2-digit",
     }).formatToParts(now).map(({ type, value }) => [type, Number(value)])
   );
-  const utcMidnight = Date.UTC(p.year, p.month - 1, p.day);
-  // Il cambio d'ora avviene alle 2-3 di notte, quindi l'offset a mezzanotte è quello di utcMidnight.
-  return new Date(utcMidnight - romeOffsetMs(new Date(utcMidnight)));
+  return startOfDayInRome(p.year, p.month, p.day);
 }
 
-async function forEachTodaySentencePage(
+/** Finestra di caricamento (createdAt) delle sentenze da elaborare: `to` escluso; senza `to` nessun limite superiore. */
+export interface SentenceDateRange {
+  from: Date;
+  to?: Date;
+}
+
+/**
+ * Giorno YYYY-MM-DD in ora italiana: dalle 00:00 alle 23:59:59.999 (cioè fino alla mezzanotte successiva esclusa).
+ * Restituisce null se la stringa non è una data di calendario valida.
+ */
+export function romeDayRange(isoDate: string): SentenceDateRange | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const asUtc = new Date(Date.UTC(year, month - 1, day));
+  if (asUtc.getUTCFullYear() !== year || asUtc.getUTCMonth() !== month - 1 || asUtc.getUTCDate() !== day) {
+    return null;
+  }
+  const next = new Date(Date.UTC(year, month - 1, day + 1));
+  return {
+    from: startOfDayInRome(year, month, day),
+    to: startOfDayInRome(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate()),
+  };
+}
+
+/** Senza data: comportamento storico, tutte le sentenze caricate da mezzanotte di oggi in poi. */
+export function todayRange(): SentenceDateRange {
+  return { from: startOfTodayInRome() };
+}
+
+async function forEachSentencePageInRange(
+  range: SentenceDateRange,
   onPage: (docs: QueryDocumentSnapshot[], pageCount: number) => void | Promise<void>
 ): Promise<void> {
-  const midnightTs = Timestamp.fromDate(startOfTodayInRome());
+  const fromTs = Timestamp.fromDate(range.from);
+  const toTs = range.to ? Timestamp.fromDate(range.to) : null;
   let lastDoc: QueryDocumentSnapshot | null = null;
   let pageCount = 0;
 
   while (true) {
-    let query = db.collection("sentences")
-      .where("createdAt", ">", midnightTs)
-      .orderBy("createdAt", "asc")
-      .limit(QUERY_PAGE_SIZE);
+    let query = db.collection("sentences").where("createdAt", ">=", fromTs);
+    if (toTs) query = query.where("createdAt", "<", toTs);
+    query = query.orderBy("createdAt", "asc").limit(QUERY_PAGE_SIZE);
 
     if (lastDoc) query = query.startAfter(lastDoc);
 
@@ -82,7 +118,10 @@ async function forEachTodaySentencePage(
   }
 }
 
-export async function runCleanupDuplicates(onProgress: ProgressCallback): Promise<{ deletedCount: number }> {
+export async function runCleanupDuplicates(
+  onProgress: ProgressCallback,
+  range: SentenceDateRange = todayRange()
+): Promise<{ deletedCount: number }> {
   let deletedCount = 0;
 
   // Memoria per tenere traccia di quelli già visti in questa sessione
@@ -97,7 +136,7 @@ export async function runCleanupDuplicates(onProgress: ProgressCallback): Promis
     return false;
   });
 
-  await forEachTodaySentencePage((docs, pageCount) => {
+  await forEachSentencePageInRange(range, (docs, pageCount) => {
     docs.forEach((d) => {
       const docData = d.data() as SentenceDoc;
       const urn = docData.urn ? String(docData.urn).trim() : "";
@@ -133,7 +172,11 @@ export async function runCleanupDuplicates(onProgress: ProgressCallback): Promis
   return { deletedCount };
 }
 
-export async function runUpdateFonte(params: MaintenanceTaskBody, onProgress: ProgressCallback): Promise<{ updatedSentences: number; }> {
+export async function runUpdateFonte(
+  params: MaintenanceTaskBody,
+  onProgress: ProgressCallback,
+  range: SentenceDateRange = todayRange()
+): Promise<{ updatedSentences: number; scanned: number }> {
   const { newFonte, newFonteLogo, materia, sezione, organo_giudicante } = params;
   const baseUpdateData: Record<string, string> = {}; 
   if (newFonte?.trim()) baseUpdateData.fonte = newFonte.trim();
@@ -143,6 +186,7 @@ export async function runUpdateFonte(params: MaintenanceTaskBody, onProgress: Pr
   if (organo_giudicante?.trim()) baseUpdateData.organo_giudicante = organo_giudicante.trim();
 
   let updatedCount = 0;
+  let scannedCount = 0;
 
   onProgress("Avvio aggiornamento Fonte e URN/ECLI...", { step: 1, action: "start" });
 
@@ -155,7 +199,8 @@ export async function runUpdateFonte(params: MaintenanceTaskBody, onProgress: Pr
     return false; // Ritorna false per NON riprovare l'operazione se fallisce a livello di regole/validazione
   });
 
-  await forEachTodaySentencePage((docs, pageCount) => {
+  await forEachSentencePageInRange(range, (docs, pageCount) => {
+    scannedCount += docs.length;
     docs.forEach((d) => {
       const docData = d.data() as SentenceDoc;
       const docUpdateData: Record<string, string> = { ...baseUpdateData };
@@ -190,10 +235,13 @@ export async function runUpdateFonte(params: MaintenanceTaskBody, onProgress: Pr
   await bulkWriter.close();
   
   onProgress("Aggiornamento Fonte completato.", { step: 1, action: "done", totalUpdated: updatedCount });
-  return { updatedSentences: updatedCount };
+  return { updatedSentences: updatedCount, scanned: scannedCount };
 }
 
-export async function runUpdateMetadata(onProgress: ProgressCallback): Promise<{
+export async function runUpdateMetadata(
+  onProgress: ProgressCallback,
+  range: SentenceDateRange = todayRange()
+): Promise<{
   scanned: number;
   newSubcats: number;
   newPres: number;
@@ -210,7 +258,7 @@ export async function runUpdateMetadata(onProgress: ProgressCallback): Promise<{
   const foundRelatori = new Map<string, number>();
   
   let scanned = 0;
-  await forEachTodaySentencePage((docs, pageCount) => {
+  await forEachSentencePageInRange(range, (docs, pageCount) => {
     for (const d of docs) {
       scanned++;
       const data = d.data();

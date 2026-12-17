@@ -4,6 +4,7 @@ import { createMcpServer } from "../server";
 import { normalizeUsageKey } from "../usage";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
+import { MCP_SCOPE } from "../constants";
 
 const db = getDb();
 export const mcpRouter = Router();
@@ -102,7 +103,7 @@ function getTransportOriginFromMessage(message: string | undefined): DiagnosticO
 function setOAuthChallenge(res: Response, error: string): void {
   res.set(
     "WWW-Authenticate",
-    `Bearer realm="jurio", resource_metadata="${RESOURCE_METADATA_URL}", error="${error}"`
+    `Bearer realm="jurio", resource_metadata="${RESOURCE_METADATA_URL}", scope="${MCP_SCOPE}", error="${error}"`
   );
 }
 

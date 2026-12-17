@@ -126,7 +126,7 @@ describe("admin maintenance helpers", () => {
     const result = await runUpdateFonte({ newFonte: "  Fonte nuova  " }, progress);
 
     // Assert
-    expect(result).toEqual({ updatedSentences: 0 });
+    expect(result).toEqual({ updatedSentences: 0, scanned: 0 });
     expect(mocks.bulkClose).toHaveBeenCalledOnce();
     expect(progress).toHaveBeenCalledWith("Aggiornamento Fonte completato.", {
       step: 1, action: "done", totalUpdated: 0,
@@ -157,7 +157,7 @@ describe("admin maintenance helpers", () => {
     const result = await runUpdateFonte({ newFonte: "  Fonte nuova  " }, vi.fn());
 
     // Assert
-    expect(result).toEqual({ updatedSentences: 1 });
+    expect(result).toEqual({ updatedSentences: 1, scanned: 1 });
     expect(mocks.bulkUpdate).toHaveBeenCalledWith(ref, expect.objectContaining({
       fonte: "Fonte nuova",
       urn: "urn:nir:corte.cassazione;civile;sezione.1:sentenza:2024-03-05;12",
@@ -201,6 +201,67 @@ describe("admin maintenance helpers", () => {
     expect(result).toEqual({ scanned: 1, newSubcats: 1, newPres: 1, newRel: 1 });
     expect(mocks.batchSet).toHaveBeenCalledWith({ path: "metadata/new" }, { nome: "diritto civile", sentences: 1 });
     expect(mocks.batchCommit).toHaveBeenCalledTimes(3);
+  });
+
+  it("converts a calendar day to the Italian midnight-to-midnight window, DST included", async () => {
+    // Arrange
+    const { romeDayRange } = await import("@functions/admin/_helper");
+
+    // Act / Assert
+    expect(romeDayRange("2026-12-16")).toEqual({
+      from: new Date("2026-12-15T23:00:00.000Z"),
+      to: new Date("2026-12-16T23:00:00.000Z"),
+    });
+    expect(romeDayRange("2026-07-01")).toEqual({
+      from: new Date("2026-06-30T22:00:00.000Z"),
+      to: new Date("2026-07-01T22:00:00.000Z"),
+    });
+    // Ultima domenica di marzo: giornata di 23 ore.
+    expect(romeDayRange("2026-03-29")).toEqual({
+      from: new Date("2026-03-28T23:00:00.000Z"),
+      to: new Date("2026-03-29T22:00:00.000Z"),
+    });
+    expect(romeDayRange("2026-12-31")?.to).toEqual(new Date("2026-12-31T23:00:00.000Z"));
+  });
+
+  it("rejects strings that are not real calendar days", async () => {
+    // Arrange
+    const { romeDayRange } = await import("@functions/admin/_helper");
+
+    // Act / Assert
+    for (const value of ["", "16/12/2026", "2026-02-30", "2026-13-01", "2026-12-16T00:00"]) {
+      expect(romeDayRange(value)).toBeNull();
+    }
+  });
+
+  it("bounds the sentence query to the given day", async () => {
+    // Arrange
+    const { romeDayRange, runUpdateFonte } = await import("@functions/admin/_helper");
+    const range = romeDayRange("2026-12-16")!;
+
+    // Act
+    await runUpdateFonte({}, vi.fn(), range);
+
+    // Assert
+    const toMillis = (value: { toMillis?: () => number; date?: Date }) =>
+      value.toMillis ? value.toMillis() : value.date!.getTime();
+    const bounds = mocks.where.mock.calls.map(([field, op, value]) => [field, op, toMillis(value)]);
+    expect(bounds).toEqual([
+      ["createdAt", ">=", Date.parse("2026-12-15T23:00:00.000Z")],
+      ["createdAt", "<", Date.parse("2026-12-16T23:00:00.000Z")],
+    ]);
+  });
+
+  it("without a day reads from today's midnight with no upper bound", async () => {
+    // Arrange
+    const { runCleanupDuplicates } = await import("@functions/admin/_helper");
+
+    // Act
+    await runCleanupDuplicates(vi.fn());
+
+    // Assert
+    expect(mocks.where).toHaveBeenCalledTimes(1);
+    expect(mocks.where).toHaveBeenCalledWith("createdAt", ">=", expect.anything());
   });
 
   it("propagates Firestore query failures instead of reporting a false success", async () => {

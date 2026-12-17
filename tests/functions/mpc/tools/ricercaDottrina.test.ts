@@ -8,16 +8,16 @@ vi.mock("@functions/mpc/utils/mcpFetch", () => ({ mcpFetch: mocks.mcpFetch }));
 vi.mock("@functions/mpc/helpers", () => ({ formatDoctrineDocument: mocks.formatDoctrineDocument }));
 
 import { JURIO_DOCTRINE_SEARCH_URL } from "@functions/mpc/constants";
-import { registerdoctrineSearch } from "@functions/mpc/tools/ricercaDottrina";
+import { registerRicercaDottrina } from "@functions/mpc/tools/ricercaDottrina";
 
 function setup() {
   const handler = vi.fn();
   const server = { registerTool: vi.fn((_name: string, _config: unknown, callback: typeof handler) => handler.mockImplementation(callback)) };
-  registerdoctrineSearch(server as never, "Bearer doctrine");
+  registerRicercaDottrina(server as never, "Bearer doctrine");
   return { handler, server };
 }
 
-describe("registerdoctrineSearch", () => {
+describe("registerRicercaDottrina", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -28,11 +28,33 @@ describe("registerdoctrineSearch", () => {
 
     const result = await handler({ query: "risoluzione del contratto", limit: 7 });
 
-    expect(server.registerTool).toHaveBeenCalledWith("doctrineSearch", expect.any(Object), expect.any(Function));
+    expect(server.registerTool).toHaveBeenCalledWith("ricercaDottrina", expect.any(Object), expect.any(Function));
     expect(mocks.mcpFetch).toHaveBeenCalledWith(JURIO_DOCTRINE_SEARCH_URL, "Bearer doctrine", {
       query: "risoluzione del contratto", limit: 7,
     });
-    expect(result.content[0].text).toBe("formatted:contratto");
+    // 1 risultato su 7 richiesti: l'intestazione lo dichiara.
+    expect(result.content[0].text).toBe(
+      "Trovati 1 documento sopra la soglia di pertinenza (richiesti: 7).\n\nformatted:contratto"
+    );
+  });
+
+  it("marks partially matching documents", async () => {
+    const { handler } = setup();
+    mocks.mcpFetch.mockResolvedValue({
+      data: {
+        results: [
+          { tematica: "claims made", pertinenza: "alta" },
+          { tematica: "assicurazione", pertinenza: "parziale" },
+        ],
+      },
+    });
+
+    const result = await handler({ query: "clausola claims made", limit: 2 });
+
+    expect(result.content[0].text).toBe(
+      "formatted:claims made\n\n---\n\nformatted:assicurazione\n" +
+      "PERTINENZA: parziale (non tutte le parole chiave del quesito compaiono nel documento)."
+    );
   });
 
   it("uses a default limit, caps excessive limits, and handles no matches", async () => {

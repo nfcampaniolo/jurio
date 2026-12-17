@@ -6,6 +6,7 @@ import {
   generateHighlightRegex,
   getKeywordStems,
   SENTENCE_MULTIPLIER,
+  tokenize,
 } from "@functions/research/_utils";
 
 describe("research search utilities", () => {
@@ -25,6 +26,42 @@ describe("research search utilities", () => {
     expect(result.length).toBeGreaterThan(0);
     expect(result.some(({ original, stem }) => original === "giudice" && stem.length > 0)).toBe(true);
     expect(result.some(({ original }) => /^\d+$/.test(original))).toBe(false);
+  });
+
+  it("keeps accented letters inside words and filters accented stop words", () => {
+    // Arrange: "responsabilità" scritta anche con l'accento come segno combinante (NFD).
+    const text = "Perché la responsabilità dell’appaltatore, l'età e la nullità? Responsabilita\u0300 così";
+
+    // Act
+    const originals = getKeywordStems(text).map(({ original }) => original);
+
+    // Assert
+    expect(tokenize("dell’appaltatore è")).toEqual(["dell", "appaltatore", "è"]);
+    expect(originals).toEqual(["responsabilità", "appaltatore", "età", "nullità", "responsabilità"]);
+    expect(originals).not.toContain("perch");
+  });
+
+  it("matches accented keywords in the target text", () => {
+    // Arrange
+    const keywords = getKeywordStems("nullità clausola");
+
+    // Act
+    const result = calculateMatchScore("Sulla nullità della clausola vessatoria", keywords);
+
+    // Assert
+    // 2 termini trovati + bonus di prossimità 2/2 (posizioni 1 e 3).
+    expect(result.textMatchScore).toBe(3);
+  });
+
+  it("highlights whole accented words and not matches inside other words", () => {
+    // Arrange
+    const regex = generateHighlightRegex(["responsabilità", "città"], []);
+
+    // Act
+    const highlighted = applyHighlightWithRegex("La responsabilità della città, non della felicità", regex);
+
+    // Assert
+    expect(highlighted).toBe("La <mark>responsabilità</mark> della <mark>città</mark>, non della felicità");
   });
 
   it("scores matching terms with authority and recency bonuses", () => {

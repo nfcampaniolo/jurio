@@ -77,6 +77,10 @@ describe("mcpRouter", () => {
     await routeMiddleware()({ method: "GET", headers: {} }, missing);
     expect(missing.status).toHaveBeenCalledWith(401);
     expect(missing.json).toHaveBeenCalledWith(expect.objectContaining({ error: "unauthorized" }));
+    expect(missing.set).toHaveBeenCalledWith(
+      "WWW-Authenticate",
+      expect.stringContaining('scope="mcp"')
+    );
 
     const malformed = makeResponse();
     await routeMiddleware()({ method: "GET", headers: { authorization: "Bearer nope" } }, malformed);

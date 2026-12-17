@@ -18,6 +18,10 @@ export interface AdminMaintenanceParams {
   materia?: string;
   sezione?: string;
   organo_giudicante?: string;
+  /** Giorno di caricamento YYYY-MM-DD: se assente il backend elabora le sentenze caricate da mezzanotte di oggi. */
+  data?: string;
+  /** "si" per incrementare anche i contatori di tassonomia e magistrati quando si indica una data. */
+  aggiornaContatori?: string;
 }
 
 export interface MaintenanceProgressData {

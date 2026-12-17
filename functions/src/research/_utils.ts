@@ -4,24 +4,29 @@ import stopwords from "stopwords-iso";
 // -- UTILITY E SETUP (mantenuto intatto) --
 
 export const SENTENCE_MULTIPLIER = 0.95; // Boost per hit in massima/fattispecie
-const tokenizer = new natural.WordTokenizer();
 const stemmer = natural.PorterStemmerIt;
+
+/**
+ * Divide il testo in parole minuscole. Non usa natural.WordTokenizer: considera parola solo [A-Za-z0-9_],
+ * quindi spezzava le lettere accentate ("responsabilità" → "responsabilit", "perché" → "perch", "età" → "et").
+ * NFC ricompone gli accenti scritti come lettera + segno combinante, che lo stemmer italiano non riconosce.
+ */
+export const tokenize = (text: string): string[] =>
+  text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 interface KeywordStem {
   original: string;
   stem: string;
 }
 
-const getStopWords = (): string[] => {
-  try { return stopwords?.it || []; } 
-  catch (e) { return []; }
-};
+const IT_STOP_WORDS = new Set<string>(
+  (stopwords?.it ?? []).map((word: string) => word.normalize("NFC").toLowerCase())
+);
 
 export const getKeywordStems = (text: string): KeywordStem[] => {
-  const itStopWords = getStopWords();
-  const tokens: string[] = tokenizer.tokenize(text.toLowerCase()) || [];
+  const tokens = tokenize(text);
   return tokens
-    .filter((word: string) => word.length > 2 && !itStopWords.includes(word) && !/^[0-9]+$/.test(word))
+    .filter((word: string) => word.length > 2 && !IT_STOP_WORDS.has(word) && !/^[0-9]+$/.test(word))
     .map((word: string): KeywordStem => ({ original: word, stem: stemmer.stem(word) }));
 };
 
@@ -35,7 +40,7 @@ export const calculateMatchScore = (targetText: string, kwObjects: any[], docDat
       return { textMatchScore: 0, authorityBonus: 0, recencyBonus: 0 };
   }
 
-  const textTokens: string[] = tokenizer.tokenize(targetText.toLowerCase()) || [];
+  const textTokens: string[] = tokenize(targetText);
   if (textTokens.length === 0) {
       return { textMatchScore: 0, authorityBonus: 0, recencyBonus: 0 };
   }
@@ -116,25 +121,16 @@ export const calculateMatchScore = (targetText: string, kwObjects: any[], docDat
 
 export function applyHighlight(text: string, keywords: string[], stems: string[] = []): string {
   if (!text) return "";
-  
-  const allTerms = [...new Set([...keywords, ...stems])]
-    .map(t => t.trim())
-    .filter(t => t.length > 3)
-    .sort((a, b) => b.length - a.length);
-
-  if (allTerms.length === 0) return text;
-
-  const pattern = allTerms
-    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join('|');
-
-  const regex = new RegExp(`\\b(${pattern})`, "gi");
-  return text.replace(regex, "<mark>$1</mark>");
+  return applyHighlightWithRegex(text, generateHighlightRegex(keywords, stems));
 }
 
+/**
+ * Regex che evidenzia le parole che iniziano con una parola chiave o con il suo tema.
+ * L'inizio parola si verifica sulle lettere Unicode e non con \b, che non riconosce le lettere accentate.
+ */
 export function generateHighlightRegex(keywords: string[], stems: string[] = []): RegExp | null {
   const allTerms = [...new Set([...keywords, ...stems])]
-    .map(t => t.trim())
+    .map(t => t.normalize("NFC").trim())
     .filter(t => t.length > 3)
     .sort((a, b) => b.length - a.length);
 
@@ -144,7 +140,7 @@ export function generateHighlightRegex(keywords: string[], stems: string[] = [])
     .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
     .join('|');
 
-  return new RegExp(`\\b(${pattern})`, "gi");
+  return new RegExp(`(?<![\\p{L}\\p{N}_])(${pattern})`, "giu");
 }
 
 export function applyHighlightWithRegex(text: string, regex: RegExp | null): string {

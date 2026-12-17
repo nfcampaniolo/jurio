@@ -112,6 +112,42 @@ describe("AdminMaintenanceSection", () => {
     expect(screen.queryByText(/Stato Avanzamento/i)).not.toBeInTheDocument();
   });
 
+  test("campo data facoltativo: la casella dei contatori compare solo con una data", () => {
+    const { rerender } = render(
+      <AdminMaintenanceSection
+        maintenanceParams={defaultParams}
+        isUpdating={false}
+        progressData={null}
+        onParamChange={mockOnParamChange}
+        onMaintenanceSubmit={mockOnMaintenanceSubmit}
+      />
+    );
+
+    const dateInput = screen.getByLabelText(/Giorno di caricamento/i);
+    expect(dateInput).toHaveAttribute("type", "date");
+    expect(dateInput).toHaveAttribute("name", "data");
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    fireEvent.change(dateInput, { target: { value: "2026-12-16" } });
+    expect(mockOnParamChange).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <AdminMaintenanceSection
+        maintenanceParams={{ ...defaultParams, data: "2026-12-16" }}
+        isUpdating={false}
+        progressData={null}
+        onParamChange={mockOnParamChange}
+        onMaintenanceSubmit={mockOnMaintenanceSubmit}
+      />
+    );
+
+    expect(screen.getByText(/caricate il 16\/12\/2026, dalle 00:00 alle 23:59/)).toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: /Aggiorna anche i contatori/i });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    expect(mockOnParamChange).toHaveBeenCalledTimes(2);
+  });
+
   test("gestisce lo stato di aggiornamento in corso (isUpdating = true)", () => {
     render(
       <AdminMaintenanceSection

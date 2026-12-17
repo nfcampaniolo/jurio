@@ -15,6 +15,10 @@ export interface MaintenanceTaskBody {
   materia?: string;
   sezione?: string;
   organo_giudicante?: string;
+  /** Giorno di caricamento YYYY-MM-DD (ora italiana). Assente: da mezzanotte di oggi. */
+  data?: string;
+  /** Con una data: "si" per incrementare anche i contatori di tassonomia e magistrati. */
+  aggiornaContatori?: string;
   [key: string]: unknown; 
 }
 

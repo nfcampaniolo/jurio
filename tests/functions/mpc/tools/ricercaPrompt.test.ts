@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@functions/_deps", () => ({ getDb: mocks.getDb }));
 vi.mock("@functions/mpc/helpers", () => ({ verifyPlanAndLimits: mocks.verifyPlanAndLimits }));
 
-import { registerGetPromptList } from "@functions/mpc/tools/ricercaPrompt";
+import { registerCatalogoPrompt } from "@functions/mpc/tools/ricercaPrompt";
 
 function setup() {
   const handler = vi.fn();
@@ -16,7 +16,7 @@ function setup() {
       handler.mockImplementation(callback)
     ),
   };
-  registerGetPromptList(server as never, "Bearer prompt");
+  registerCatalogoPrompt(server as never, "Bearer prompt");
   return { handler, server };
 }
 
@@ -46,7 +46,7 @@ function makeDb(
   return { db, query, docGet };
 }
 
-describe("registerGetPromptList", () => {
+describe("registerCatalogoPrompt", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.verifyPlanAndLimits.mockResolvedValue({ ok: true, isError: false, text: "ok" });
@@ -55,7 +55,7 @@ describe("registerGetPromptList", () => {
   it("registers the tool as read-only with validated id and optional type inputs", () => {
     const { server } = setup();
 
-    expect(server.registerTool).toHaveBeenCalledWith("getPromptList", expect.any(Object), expect.any(Function));
+    expect(server.registerTool).toHaveBeenCalledWith("catalogoPrompt", expect.any(Object), expect.any(Function));
 
     const config = server.registerTool.mock.calls[0][1] as {
       annotations: { readOnlyHint: boolean };
@@ -106,7 +106,7 @@ describe("registerGetPromptList", () => {
     expect(text).toContain("**Alfa** (id: `p-a`, tipo: analisi)");
     expect(text).toContain("**Zeta** (id: `p-b`, tipo: analisi) — Obiettivo Z");
     expect(text.indexOf("Alfa")).toBeLessThan(text.indexOf("Zeta"));
-    expect(text).toContain("richiama getPromptList con il suo 'id'");
+    expect(text).toContain("richiama catalogoPrompt con il suo 'id'");
 
     // il catalogo non espone le istruzioni e non include i prompt senza chatContent
     expect(text).not.toContain("Istruzioni");

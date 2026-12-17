@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { MCP_SCOPE } from "../constants";
 
 export const metadataRouter = Router();
 
@@ -19,7 +20,9 @@ metadataRouter.get([
 ], (req, res) => {
   res.status(200).json({
     resource: "https://jurio.it/mcp",
-    authorization_servers: ["https://jurio.it/mcp"]
+    authorization_servers: ["https://jurio.it/mcp"],
+    scopes_supported: [MCP_SCOPE],
+    bearer_methods_supported: ["header"],
   });
 });
 
@@ -41,6 +44,7 @@ metadataRouter.get([
     token_endpoint_auth_methods_supported: ["client_secret_post"],
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code"],
-    code_challenge_methods_supported: ["S256"]
+    code_challenge_methods_supported: ["S256"],
+    scopes_supported: [MCP_SCOPE],
   });
 });
