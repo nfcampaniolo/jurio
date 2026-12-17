@@ -18,6 +18,7 @@ dist
 dist-ssr
 build/
 coverage/
+.tmp-vitest.json
 
 # Environment variables
 # .env.development e .env.production sono versionati: contengono solo valori VITE_*,

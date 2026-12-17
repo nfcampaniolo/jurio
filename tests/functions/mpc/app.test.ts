@@ -62,7 +62,7 @@ describe("MPC Express app", () => {
 
   describe("rimando alla guida per chi apre l'indirizzo nel browser", () => {
     const browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
-    const redirectMiddleware = () => app.router.stack[5].handle as (
+    const redirectMiddleware = () => app.router.stack[5].handle as unknown as (
       req: unknown,
       res: { redirect: ReturnType<typeof vi.fn> },
       next: () => void,

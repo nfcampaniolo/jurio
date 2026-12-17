@@ -65,7 +65,7 @@ const makeRes = () => {
 const call = async (body: Doc, headers: Doc = {}) => {
   const res = makeRes();
   await executeWordAuth({ method: "POST", body, headers, ip: "1.2.3.4" } as never, res as never);
-  return { status: (res.status.mock.calls.at(-1) as [number])[0], body: (res.json.mock.calls.at(-1) as [Doc])[0] };
+  return { status: (res.status.mock.calls.at(-1) as unknown as [number])[0], body: (res.json.mock.calls.at(-1) as unknown as [Doc])[0] };
 };
 const startSession = async () => (await call({ action: "start", challenge: CHALLENGE })).body as Doc;
 const sessionPath = (id: string) => `${WORD_LOGIN.collection}/${id}`;

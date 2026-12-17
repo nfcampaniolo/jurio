@@ -160,12 +160,15 @@ describe("functions/src/_utils", () => {
   });
 
   describe("App Check and authentication", () => {
+    // Richieste parziali, anche con header non validi di proposito: il cast è voluto.
+    const fakeRequest = (req: { headers?: unknown }) => req as Parameters<typeof requireAppCheck>[0];
+
     it("skips App Check in the Functions emulator", async () => {
       // Arrange
       process.env.FUNCTIONS_EMULATOR = "true";
 
       // Act
-      await expect(requireAppCheck({ headers: {} })).resolves.toBeUndefined();
+      await expect(requireAppCheck(fakeRequest({ headers: {} }))).resolves.toBeUndefined();
 
       // Assert
       expect(mocks.getAppCheck).not.toHaveBeenCalled();
@@ -176,7 +179,7 @@ describe("functions/src/_utils", () => {
       process.env.FUNCTIONS_EMULATOR = "false";
 
       // Act
-      const result = requireAppCheck({ headers: { "x-firebase-appcheck": token } });
+      const result = requireAppCheck(fakeRequest({ headers: { "x-firebase-appcheck": token } }));
 
       // Assert
       await expect(result).rejects.toThrow("Missing App Check token");
@@ -188,7 +191,7 @@ describe("functions/src/_utils", () => {
       process.env.FUNCTIONS_EMULATOR = "false";
 
       // Act
-      await requireAppCheck({ headers: { "x-firebase-appcheck": "valid-token" } });
+      await requireAppCheck(fakeRequest({ headers: { "x-firebase-appcheck": "valid-token" } }));
 
       // Assert
       expect(mocks.getAppCheck).toHaveBeenCalledOnce();
@@ -201,7 +204,7 @@ describe("functions/src/_utils", () => {
       mocks.verifyToken.mockRejectedValueOnce(new Error("verification details"));
 
       // Act
-      const result = requireAppCheck({ headers: { "x-firebase-appcheck": "bad-token" } });
+      const result = requireAppCheck(fakeRequest({ headers: { "x-firebase-appcheck": "bad-token" } }));
 
       // Assert
       await expect(result).rejects.toThrow("Invalid App Check token");
@@ -211,7 +214,7 @@ describe("functions/src/_utils", () => {
       "rejects invalid authorization headers",
       async (headers) => {
         // Arrange / Act
-        const result = requireUidFromAuthHeader({ headers });
+        const result = requireUidFromAuthHeader(fakeRequest({ headers }));
 
         // Assert
         await expect(result).rejects.toThrow(/Missing Authorization/);
@@ -224,7 +227,7 @@ describe("functions/src/_utils", () => {
       mocks.verifyIdToken.mockResolvedValueOnce({ uid: "decoded-user" });
 
       // Act
-      const result = await requireUidFromAuthHeader({ headers: { authorization: "Bearer abc.def" } });
+      const result = await requireUidFromAuthHeader(fakeRequest({ headers: { authorization: "Bearer abc.def" } }));
 
       // Assert
       expect(result).toBe("decoded-user");
@@ -237,7 +240,7 @@ describe("functions/src/_utils", () => {
       mocks.verifyIdToken.mockRejectedValueOnce(cause);
 
       // Act
-      const result = requireUidFromAuthHeader({ headers: { authorization: "Bearer expired-token" } });
+      const result = requireUidFromAuthHeader(fakeRequest({ headers: { authorization: "Bearer expired-token" } }));
 
       // Assert
       await expect(result).rejects.toBeInstanceOf(UnauthorizedError);
@@ -449,13 +452,15 @@ describe("functions/src/_utils", () => {
     });
 
     it.each([
-      ["a missing App Check token", { authorization: "Bearer token" }, () => undefined],
+      ["a missing App Check token", { authorization: "Bearer token" }, (): void => undefined],
       [
         "an invalid ID token",
         { authorization: "Bearer token", "x-firebase-appcheck": "app-check" },
-        () => mocks.verifyIdToken.mockRejectedValueOnce(new Error("auth/argument-error")),
+        (): void => {
+          mocks.verifyIdToken.mockRejectedValueOnce(new Error("auth/argument-error"));
+        },
       ],
-      ["a missing Authorization header", { "x-firebase-appcheck": "app-check" }, () => undefined],
+      ["a missing Authorization header", { "x-firebase-appcheck": "app-check" }, (): void => undefined],
     ])("answers 401 without details for %s and never calls the handler", async (_case, headers, arrange) => {
       // Arrange
       process.env.FUNCTIONS_EMULATOR = "false";

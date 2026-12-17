@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Ogni lunedì solo l'audit: le vulnerabilità nuove compaiono anche se il codice non cambia.
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,6 +26,7 @@ jobs:
     name: App e functions — lint, test, build
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    if: github.event_name != 'schedule'
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -31,11 +36,9 @@ jobs:
         with:
           fetch-depth: 0 # Sonar usa la storia per i "new code"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Node.js e npm
+        uses: ./.github/actions/setup-node
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: |
             package-lock.json
             functions/package-lock.json
@@ -61,6 +64,11 @@ jobs:
       - name: Type-check Cloud Functions
         run: npm --prefix functions run build
 
+      # tsconfig.app.json esclude tests/functions e il tsc delle functions guarda solo src:
+      # senza questo passo i mock con tipi sbagliati passano inosservati.
+      - name: Type-check dei test delle functions
+        run: npm run typecheck:functions-tests
+
       # Stesso report di coverage dei test sopra: niente seconda esecuzione della suite.
       # Senza SONAR_TOKEN (PR di Dependabot) il passo si salta.
       - name: SonarQube Scan
@@ -73,17 +81,14 @@ jobs:
     name: Regole Firestore e Storage (emulatori)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    if: github.event_name != 'schedule'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: package-lock.json
+      - name: Set up Node.js e npm
+        uses: ./.github/actions/setup-node
 
       - name: Set up Java (emulatori)
         uses: actions/setup-java@v5
@@ -110,16 +115,15 @@ jobs:
     name: Add-in Word — lint, typecheck, test, build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    if: github.event_name != 'schedule'
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Node.js e npm
+        uses: ./.github/actions/setup-node
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: word/package-lock.json
 
       - name: Install dependencies
@@ -147,10 +151,8 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
+      - name: Set up Node.js e npm
+        uses: ./.github/actions/setup-node
 
       # Solo dipendenze di produzione, high e critical; eccezioni motivate in audit-ci.jsonc.
       - name: npm audit (app, functions, add-in Word)
@@ -162,3 +164,25 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+
+  # Unico controllo da rendere obbligatorio nella protezione di main (Settings → Branches):
+  # si possono aggiungere, rinominare o saltare job senza toccare le impostazioni di GitHub.
+  ci-ok:
+    name: CI ok
+    if: always()
+    needs: [app, rules, word, audit]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - name: Esito dei job
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Esiti: $RESULTS"
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::Almeno un job non è andato a buon fine ($result)"; exit 1 ;;
+            esac
+          done

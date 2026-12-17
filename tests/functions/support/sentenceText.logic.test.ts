@@ -100,7 +100,7 @@ describe("executeGetSentenceText", () => {
 
     expect(mocks.extractRaw).toHaveBeenCalledWith("sentences/abc-123.pdf");
     expect(res.status).toHaveBeenCalledWith(200);
-    const payload = res.json.mock.calls[0][0] as { id: string; pages: number; blocks: { type: string; text: string }[] };
+    const payload = (res.json.mock.calls[0] as unknown[])[0] as { id: string; pages: number; blocks: { type: string; text: string }[] };
     expect(payload.id).toBe("abc-123");
     expect(payload.pages).toBe(2);
     const all = payload.blocks.map((b) => b.text).join("\n");

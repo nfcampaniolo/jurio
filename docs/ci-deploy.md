@@ -2,12 +2,47 @@
 
 | Workflow | Quando | Cosa fa |
 |---|---|---|
-| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`. Nessun deploy automatico |
-| `deploy.yml` | solo a mano (dev/prod) | regole e indici → functions → hosting web app → hosting add-in Word |
+| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, typecheck dei test delle functions, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`; job finale `CI ok`. Nessun deploy automatico |
+| `quality.yml` (schedule) | ogni lunedì alle 5 UTC | solo `audit-ci`, per le vulnerabilità nuove su codice che non cambia |
+| `deploy.yml` | solo a mano (dev/prod) | verifica che Quality Checks sia verde sul commit → regole e indici → functions → hosting web app → hosting add-in Word |
 
 Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili qui sotto non esistono, si pubblica da terminale con `firebase deploy`.
 
-Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
+Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`, poi *Review deployments* → *Approve* sull'environment `production`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
+
+### Solo commit con la CI verde
+
+Il primo passo di `deploy.yml` cerca un'esecuzione riuscita di **Quality Checks** sullo stesso commit (push su `main`, PR o avvio manuale; l'audit del lunedì non conta perché salta lint, test e build):
+
+- **verde** → il deploy prosegue;
+- **in corso** → aspetta fino a 20 minuti, quindi si può lanciare il deploy subito dopo il merge;
+- **rossa o annullata** → si ferma, con il link all'esecuzione;
+- **nessuna esecuzione** (branch senza PR) → si ferma: aprire una PR, oppure Actions → *Quality Checks* → *Run workflow* su quel branch.
+
+Per un rollback basta lanciare il deploy su un commit precedente di `main`: aveva già la CI verde. Dal terminale (`firebase deploy`) il controllo non c'è: resta per le emergenze.
+
+### Environment GitHub (una tantum)
+
+Il job usa l'environment `production` per prod e `development` per dev. GitHub li crea al primo uso senza regole; le regole si impostano in Settings → Environments → `production`:
+
+- **Deployment branches and tags** → *Selected branches and tags* → `main`;
+- **Required reviewers** → il proprio utente (con *Prevent self-review* disattivato, se si è da soli);
+- facoltativo, **Wait timer**.
+
+`development` può restare senza regole.
+
+## Versioni di Node e npm
+
+Una sola fonte, letta dalla composite action `.github/actions/setup-node` in ogni job:
+
+- **Node**: `.nvmrc` (major 24, come il runtime delle Cloud Functions). In locale: `nvm install && nvm use`.
+- **npm**: `packageManager` in `package.json` (versione esatta). La CI la installa se diversa da quella inclusa in Node. In locale: `npm install --global npm@<versione>`, oppure `corepack enable npm`.
+
+Per aggiornare npm si cambia solo `packageManager`, dopo aver verificato `npm ci --dry-run` in `.`, `functions/` e `word/` con la nuova versione.
+
+## Controllo obbligatorio su main
+
+In Settings → Branches → regola di `main` → *Require status checks to pass* basta il controllo **CI ok**: dipende da tutti gli altri job di `quality.yml` e fallisce se uno di questi fallisce o viene annullato. Aggiungere o rinominare un job non richiede di cambiare la regola: basta metterlo in `needs` di `ci-ok`.
 
 ## Accesso a Google Cloud (una tantum)
 
@@ -35,10 +70,10 @@ gcloud iam service-accounts add-iam-policy-binding $SA --project=$PROJECT \
 
 ### Prod (`jurio-it`)
 
-Uguale, con `PROJECT=jurio-it` e questa condizione sul provider (solo `deploy.yml` lanciato da `main`):
+Uguale, con `PROJECT=jurio-it` e questa condizione sul provider (solo `deploy.yml` lanciato da `main` nell'environment `production`):
 
 ```sh
-  --attribute-condition="assertion.repository == 'nfcampaniolo/jurio' && assertion.ref == 'refs/heads/main' && assertion.job_workflow_ref.startsWith('nfcampaniolo/jurio/.github/workflows/deploy.yml@')"
+  --attribute-condition="assertion.repository == 'nfcampaniolo/jurio' && assertion.ref == 'refs/heads/main' && assertion.environment == 'production' && assertion.job_workflow_ref.startsWith('nfcampaniolo/jurio/.github/workflows/deploy.yml@')"
 ```
 
 ### Ruoli del service account (in entrambi i progetti)

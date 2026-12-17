@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  db: { collection: vi.fn() },
+  db: { collection: vi.fn(), runTransaction: vi.fn() },
   secure: vi.fn((_req: unknown, _res: unknown, handler: (uid: string) => unknown) => handler("u1")),
   validate: vi.fn(),
   research: vi.fn(),
@@ -71,7 +71,7 @@ describe("deep-analysis request helpers", () => {
       set: vi.fn(),
     };
     const sessionRef = { get: vi.fn().mockResolvedValue({ exists: false }) };
-    mocks.db.runTransaction = vi.fn(async (fn: (t: typeof tx) => Promise<void>) => fn(tx));
+    mocks.db.runTransaction.mockImplementation(async (fn: (t: typeof tx) => Promise<void>) => fn(tx));
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue(userSnap) }) }
       : { doc: () => sessionRef });
@@ -103,7 +103,7 @@ describe("deep-analysis request helpers", () => {
 
   it("starts when the user confirms that the attachment does not exist", async () => {
     const tx = { get: vi.fn().mockResolvedValue({ exists: false, data: () => undefined }), set: vi.fn() };
-    mocks.db.runTransaction = vi.fn(async (fn: (t: typeof tx) => Promise<void>) => fn(tx));
+    mocks.db.runTransaction.mockImplementation(async (fn: (t: typeof tx) => Promise<void>) => fn(tx));
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true }) }) }
       : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }) }) });

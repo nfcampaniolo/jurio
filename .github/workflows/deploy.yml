@@ -1,7 +1,8 @@
 name: Deploy
 
 # Solo a mano (Actions → Deploy → Run workflow). Il deploy automatico su dev dopo ogni push è disattivato.
-# prod: solo da main, scrivendo "jurio-it" come conferma.
+# Si pubblica solo un commit con Quality Checks verde (quality.yml).
+# prod: solo da main, scrivendo "jurio-it" come conferma, nell'environment GitHub "production".
 # Accesso a GCP senza chiavi: Workload Identity Federation (variabili del repo, vedi docs/ci-deploy.md).
 
 on:
@@ -25,6 +26,7 @@ on:
 permissions:
   contents: read
   id-token: write
+  actions: read # per leggere l'esito di quality.yml sul commit
 
 concurrency:
   group: deploy-${{ inputs.environment }}
@@ -38,6 +40,9 @@ jobs:
     name: Deploy ${{ inputs.environment }} (${{ inputs.targets }})
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # Regole in Settings → Environments (docs/ci-deploy.md): "production" accetta solo main e chiede l'approvazione.
+    # Il token OIDC riporta l'environment: il provider WIF di prod lo richiede.
+    environment: ${{ inputs.environment == 'prod' && 'production' || 'development' }}
     env:
       ALIAS: ${{ inputs.environment }}
       TARGETS: ${{ inputs.targets }}
@@ -55,14 +60,56 @@ jobs:
             [ "$CONFIRM" = "jurio-it" ] || { echo "::error::Per la produzione scrivi jurio-it nel campo di conferma"; exit 1; }
           fi
 
+      # Conta un'esecuzione verde di quality.yml su questo commit: push su main, PR (il commit di testa del branch)
+      # o avvio manuale. Non l'audit del lunedì, che salta lint, test e build.
+      - name: Controlla che la CI sia verde su questo commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          short=${SHA::7}
+          deadline=$(( $(date +%s) + 20 * 60 ))
+          while :; do
+            # Una riga: "success <url>", "pending", "none" oppure "failed <esiti> <url>"
+            summary=$(gh api "repos/$REPO/actions/workflows/quality.yml/runs?head_sha=$SHA&per_page=100" --jq '
+              [.workflow_runs[] | select(.event != "schedule")] as $runs
+              | [$runs[] | select(.conclusion == "success")] as $ok
+              | if ($ok | length) > 0 then "success \($ok[0].html_url)"
+                elif ([$runs[] | select(.status != "completed")] | length) > 0 then "pending"
+                elif ($runs | length) == 0 then "none"
+                else "failed \([$runs[].conclusion] | unique | join(",")) \($runs[0].html_url)"
+                end')
+            read -r state detail <<<"$summary"
+            case "$state" in
+              success)
+                echo "Quality Checks verde su $short: $detail"
+                break ;;
+              none)
+                echo "::error::Nessuna esecuzione di Quality Checks su $short. Apri una PR, oppure avvia Quality Checks a mano su questo branch, e riprova."
+                exit 1 ;;
+              failed)
+                echo "::error::Quality Checks non è verde su $short: $detail"
+                exit 1 ;;
+              pending)
+                if [ "$(date +%s)" -ge "$deadline" ]; then
+                  echo "::error::Quality Checks ancora in corso su $short dopo 20 minuti: riprova quando è finito."
+                  exit 1
+                fi
+                echo "Quality Checks in corso su $short, attendo..."
+                sleep 30 ;;
+              *)
+                echo "::error::Risposta inattesa dall'API di GitHub: $summary"
+                exit 1 ;;
+            esac
+          done
+
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - name: Set up Node.js e npm
+        uses: ./.github/actions/setup-node
         with:
-          node-version: 24
-          cache: npm
           cache-dependency-path: |
             package-lock.json
             functions/package-lock.json

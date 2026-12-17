@@ -182,7 +182,7 @@ describe("PseudonymizationVault", () => {
 
   it("restores placeholders split across streamed chunks", async () => {
     const received: string[] = [];
-    const generate = vi.fn(async (request: { onChunk: (chunk: unknown) => void }) => {
+    const generate = vi.fn(async (request: { prompt: string; onChunk: (chunk: { content: Array<{ text: string }> }) => void }) => {
       request.onChunk({ content: [{ text: "Gentile {NO" }] });
       request.onChunk({ content: [{ text: "ME_1}, la" }] });
       request.onChunk({ content: [{ text: " pratica di {COGNOME_" }] });

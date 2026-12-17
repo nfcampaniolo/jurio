@@ -1,0 +1,28 @@
+name: Node.js e npm del progetto
+description: >
+  Node dalla versione in .nvmrc e npm esattamente alla versione di "packageManager" in package.json,
+  con la cache di npm. Così CI, Dependabot e il Mac scrivono e leggono i lockfile con lo stesso npm
+  (il 2026-11-12 un lockfile valido per npm 10 ha rotto `npm ci` con npm 11).
+
+inputs:
+  cache-dependency-path:
+    description: Lockfile che formano la chiave della cache npm (uno per riga)
+    required: false
+    default: package-lock.json
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+    - name: npm alla versione del progetto
+      shell: bash
+      run: |
+        want=$(node -p "require('./package.json').packageManager.replace(/^npm@/, '').split('+')[0]")
+        if [ "$(npm -v)" != "$want" ]; then npm install --global "npm@$want"; fi
+        echo "Node $(node -v), npm $(npm -v)"

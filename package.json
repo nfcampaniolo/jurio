@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "packageManager": "npm@11.21.3",
   "scripts": {
     "dev": "vite",
     "build:dev": "tsc -b && vite build --mode development && node scripts/generate-sitemap.js && node scripts/generate-llms.js",
@@ -12,6 +13,7 @@
     "git-push": "node scripts/git-push.js",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "typecheck:functions-tests": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit -p tests/functions/tsconfig.json",
     "test:rules": "firebase emulators:exec --only firestore,storage --project demo-jurio \"vitest run --config vitest.rules.config.ts\"",
     "emulators": "firebase emulators:start --project dev"
   },
