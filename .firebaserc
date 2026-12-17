@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "jurio-it",
+    "default": "jurio-it-dev",
     "prod": "jurio-it",
     "dev": "jurio-it-dev"
   },

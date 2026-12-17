@@ -57,8 +57,12 @@ updates:
       word-minor-patch:
         update-types: [minor, patch]
 
+  # Le action sono fissate allo SHA con la versione in commento: Dependabot aggiorna entrambi.
+  # La composite action locale va elencata a parte, altrimenti il suo setup-node non viene aggiornato.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/setup-node
     schedule:
       interval: monthly
       timezone: Europe/Rome
