@@ -35,7 +35,7 @@ describe("registerEstraiTestoDocumento", () => {
     });
 
     expect(server.registerTool).toHaveBeenCalledWith(
-      "estraiTestoDocumento",
+      "estrattoAnonimizzato",
       expect.any(Object),
       expect.any(Function)
     );

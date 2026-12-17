@@ -4,6 +4,16 @@ import type { AdminMaintenanceParams, AdminReportType, MaintenanceProgressData }
 import { ADMIN_REPORT_OPTIONS, downloadLatestAdminReport } from "../hooks/admin";
 import { Download, Loader2 } from "lucide-react";
 
+/** Data odierna YYYY-MM-DD in ora italiana, limite massimo del selettore. */
+function todayInRome(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome" }).format(new Date());
+}
+
+function formatItalianDate(isoDate: string): string {
+  const [year, month, day] = isoDate.split("-");
+  return year && month && day ? `${day}/${month}/${year}` : isoDate;
+}
+
 interface AdminMaintenanceSectionProps {
   maintenanceParams: AdminMaintenanceParams;
   isUpdating: boolean;
@@ -130,7 +140,42 @@ export const AdminMaintenanceSection: React.FC<AdminMaintenanceSectionProps> = (
             <option value="https://www.cortecostituzionale.it/assets/image/logos/logo_70_orizzontale-d02ce0dafa4c8ec5c1ea75bd8929183b.svg">Logo Corte Costituzionale</option>
             <option value="https://www.giustizia-amministrativa.it/image/layout_set_logo?img_id=116864&t=1771425463926">Logo Giustizia Amministrativa</option>
           </select>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[11px] sm:text-xs text-(--color-muted) font-light">
+              Giorno di caricamento (facoltativo, vuoto = oggi da mezzanotte)
+            </span>
+            <input
+              type="date"
+              name="data"
+              value={maintenanceParams.data ?? ""}
+              max={todayInRome()}
+              onChange={onParamChange}
+              className="w-full px-3.5 py-2.5 rounded-md border border-(--color-border) bg-(--color-bg) text-xs sm:text-sm text-(--color-text) font-light focus:border-(--color-text) outline-none transition-colors"
+            />
+          </label>
         </div>
+
+        {maintenanceParams.data && (
+          <div className="flex flex-col gap-2 text-xs sm:text-sm text-(--color-muted) font-light leading-relaxed">
+            <p>
+              Verranno elaborate solo le sentenze caricate il {formatItalianDate(maintenanceParams.data)}, dalle 00:00 alle 23:59.
+            </p>
+            <label className="flex items-start gap-2 text-(--color-text)">
+              <input
+                type="checkbox"
+                name="aggiornaContatori"
+                checked={maintenanceParams.aggiornaContatori === "si"}
+                onChange={onParamChange}
+                className="mt-0.5"
+              />
+              <span>
+                Aggiorna anche i contatori di tassonomia e magistrati. Lasciare deselezionato se la manutenzione
+                di quel giorno è già stata eseguita: i contatori verrebbero incrementati due volte.
+              </span>
+            </label>
+          </div>
+        )}
 
         <div className="flex justify-end">
           <button

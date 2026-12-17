@@ -52,7 +52,9 @@ export const Admin: React.FC = () => {
     sezione: "", 
     organo_giudicante: "", 
     newFonte: "", 
-    newFonteLogo: ""
+    newFonteLogo: "",
+    data: "",
+    aggiornaContatori: ""
   });
 
   // --- STATI: UNIFICAZIONE CATEGORIA ---
@@ -221,7 +223,13 @@ export const Admin: React.FC = () => {
                     maintenanceParams={maintenanceParams}
                     isUpdating={isUpdating}
                     progressData={progressData}
-                    onParamChange={(e) => setMaintenanceParams({ ...maintenanceParams, [e.target.name]: e.target.value })}
+                    onParamChange={(e) => {
+                      const target = e.target;
+                      const nextValue = target instanceof HTMLInputElement && target.type === "checkbox"
+                        ? (target.checked ? "si" : "")
+                        : target.value;
+                      setMaintenanceParams({ ...maintenanceParams, [target.name]: nextValue });
+                    }}
                     onMaintenanceSubmit={handleMaintenance}
                   />
                 )}

@@ -289,7 +289,7 @@ describe("oauthRouter", () => {
       }));
       const token = res.json.mock.calls[0][0];
       expect(res.status).toHaveBeenCalledWith(200);
-      expect(token).toMatchObject({ token_type: "Bearer", expires_in: 30 * 24 * 60 * 60 });
+      expect(token).toMatchObject({ token_type: "Bearer", expires_in: 30 * 24 * 60 * 60, scope: "mcp" });
       expect(token.access_token).toMatch(/^[a-f0-9]{64}$/);
       // Dopo il salvataggio del token, prima della risposta: registra il primo collegamento
       expect(mocks.recordFirstMcpConnection).toHaveBeenCalledWith("user-1", "claude");

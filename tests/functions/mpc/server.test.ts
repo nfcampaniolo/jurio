@@ -2,20 +2,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   registerRicercaSemantica: vi.fn(),
-  registerdoctrineSearch: vi.fn(),
+  registerRicercaDottrina: vi.fn(),
   registerRicercaNormativa: vi.fn(),
   registerRicercaIdentificativo: vi.fn(),
   registerRicercaPerMateria: vi.fn(),
-  registerGetPromptList: vi.fn(),
+  registerCatalogoPrompt: vi.fn(),
   registerEstraiTestoDocumento: vi.fn(),
 }));
 
 vi.mock("@functions/mpc/tools/ricercaSemantica", () => ({ registerRicercaSemantica: mocks.registerRicercaSemantica }));
-vi.mock("@functions/mpc/tools/ricercaDottrina", () => ({ registerdoctrineSearch: mocks.registerdoctrineSearch }));
+vi.mock("@functions/mpc/tools/ricercaDottrina", () => ({ registerRicercaDottrina: mocks.registerRicercaDottrina }));
 vi.mock("@functions/mpc/tools/ricercaNormativa", () => ({ registerRicercaNormativa: mocks.registerRicercaNormativa }));
 vi.mock("@functions/mpc/tools/ricercaIdentificativo", () => ({ registerRicercaIdentificativo: mocks.registerRicercaIdentificativo }));
 vi.mock("@functions/mpc/tools/ricercaPerMateria", () => ({ registerRicercaPerMateria: mocks.registerRicercaPerMateria }));
-vi.mock("@functions/mpc/tools/ricercaPrompt", () => ({ registerGetPromptList: mocks.registerGetPromptList }));
+vi.mock("@functions/mpc/tools/ricercaPrompt", () => ({ registerCatalogoPrompt: mocks.registerCatalogoPrompt }));
 vi.mock("@functions/mpc/tools/estraiTestoDocumento", () => ({ registerEstraiTestoDocumento: mocks.registerEstraiTestoDocumento }));
 
 describe("createMcpServer", () => {
@@ -32,11 +32,11 @@ describe("createMcpServer", () => {
 
     expect(typeof result.connect).toBe("function");
     expect(mocks.registerRicercaSemantica).toHaveBeenCalledWith(expect.any(Object), authHeader);
-    expect(mocks.registerdoctrineSearch).toHaveBeenCalledWith(expect.any(Object), authHeader);
+    expect(mocks.registerRicercaDottrina).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaNormativa).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaIdentificativo).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaPerMateria).toHaveBeenCalledWith(expect.any(Object), authHeader);
-    expect(mocks.registerGetPromptList).toHaveBeenCalledWith(expect.any(Object), authHeader);
+    expect(mocks.registerCatalogoPrompt).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerEstraiTestoDocumento).toHaveBeenCalledWith(expect.any(Object), authHeader);
   });
 });

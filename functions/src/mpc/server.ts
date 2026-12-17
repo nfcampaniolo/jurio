@@ -1,10 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { registerRicercaSemantica } from "./tools/ricercaSemantica";
-import { registerdoctrineSearch } from "./tools/ricercaDottrina";
+import { registerRicercaDottrina } from "./tools/ricercaDottrina";
 import { registerRicercaNormativa } from "./tools/ricercaNormativa";
 import { registerRicercaIdentificativo } from "./tools/ricercaIdentificativo";
 import { registerRicercaPerMateria } from "./tools/ricercaPerMateria";
-import { registerGetPromptList } from "./tools/ricercaPrompt";
+import { registerCatalogoPrompt } from "./tools/ricercaPrompt";
 import { registerEstraiTestoDocumento } from "./tools/estraiTestoDocumento";
 import { recordMcpToolCall, type McpUsageContext } from "./usage";
 
@@ -40,11 +40,11 @@ export function createMcpServer(authHeader: string, usage?: McpUsageContext): Mc
   if (usage) instrumentToolCalls(server, usage);
 
   registerRicercaSemantica(server, authHeader);
-  registerdoctrineSearch(server, authHeader);
+  registerRicercaDottrina(server, authHeader);
   registerRicercaNormativa(server, authHeader);
   registerRicercaIdentificativo(server, authHeader);
   registerRicercaPerMateria(server, authHeader);
-  registerGetPromptList(server, authHeader);
+  registerCatalogoPrompt(server, authHeader);
   registerEstraiTestoDocumento(server, authHeader);
 
   return server;

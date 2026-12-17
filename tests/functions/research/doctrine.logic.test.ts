@@ -99,9 +99,40 @@ describe("doctrine vector search endpoint", () => {
       input: "Contesto giuridico italiano dottrinale: responsabilità civile",
     }));
     expect(res.status).toHaveBeenCalledWith(200);
+    expect(mocks.nearest).toHaveBeenCalledWith(expect.objectContaining({ limit: 30, distanceThreshold: 0.75 }));
+    expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       results: [expect.objectContaining({ id: "doctrine-1", tipo_documento: "dottrina", sintesi: "Sintesi giuridica" })],
     });
+  });
+
+  it("re-ranks candidates by query keywords, drops distant ones and trims to the limit", async () => {
+    // Arrange
+    mocks.get.mockResolvedValue({
+      docs: [
+        // Vettorialmente il più vicino, ma non parla della clausola cercata.
+        { id: "vicino-generico", data: () => ({ tematica: "Contratto di assicurazione", distance: 0.30 }) },
+        // Un po' più lontano, ma contiene tutte le parole chiave.
+        { id: "pertinente", data: () => ({ tematica: "Clausola claims made", questione_di_diritto: "Validità e meritevolezza", distance: 0.36 }) },
+        { id: "parziale", data: () => ({ sintesi: "Sulla clausola di recesso", distance: 0.33 }) },
+        { id: "senza-distanza", data: () => ({ tematica: "Clausola claims made meritevolezza" }) },
+        { id: "lontano", data: () => ({ tematica: "Clausola claims made meritevolezza validità", distance: 0.9 }) },
+      ],
+    });
+    const { executeVectorSearchDoctrine } = await import("@functions/research/doctrine.logic");
+    const res = response();
+
+    // Act
+    await executeVectorSearchDoctrine(
+      { method: "POST", body: { query: "clausola claims made validità meritevolezza", limit: 2 } } as never,
+      res as never
+    );
+
+    // Assert
+    const { results } = res.json.mock.calls[0][0];
+    expect(results.map((r: { id: string }) => r.id)).toEqual(["pertinente", "parziale"]);
+    expect(results[0].pertinenza).toBe("alta");
+    expect(results[1].pertinenza).toBe("parziale");
   });
 
   it("maps known authentication failures to client errors", async () => {

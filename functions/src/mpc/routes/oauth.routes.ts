@@ -4,6 +4,7 @@ import { Timestamp, FieldValue } from "firebase-admin/firestore";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
 import { normalizeUsageKey } from "../usage";
+import { MCP_SCOPE } from "../constants";
 
 const db = getDb();
 export const oauthRouter = Router();
@@ -54,6 +55,7 @@ oauthRouter.post("/register", async (req, res) => {
       response_types: ["code"],
       redirect_uris: redirectUris,
       token_endpoint_auth_method: "client_secret_post",
+      scope: MCP_SCOPE,
     });
   } catch (err) {
     logSafeError("MCP_CLIENT_REGISTRATION_FAILED", err);
@@ -280,6 +282,8 @@ oauthRouter.post("/token", async (req, res) => {
       access_token: accessToken,
       token_type: "Bearer",
       expires_in: expiresInSeconds,
+      // Lo scope richiesto in /authorize non viene ristretto: il token vale sempre per l'unico scope del server.
+      scope: MCP_SCOPE,
     });
   } catch (err) {
     logSafeError("MCP_TOKEN_EXCHANGE_FAILED", err);
