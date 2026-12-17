@@ -14,7 +14,7 @@ const WORD_Y = { price: 120, durationDays: 365 };
 const BUSINESS_Y = { price: 244, durationDays: 365 };
 const ESSENTIAL_M = { price: 6.1, durationDays: 30 };
 
-const input = (over: Partial<PlanChangeInput> & { current?: Partial<PlanChangeInput["current"]> } = {}): PlanChangeInput => ({
+const input = (over: Omit<Partial<PlanChangeInput>, "current"> & { current?: Partial<PlanChangeInput["current"]> } = {}): PlanChangeInput => ({
   nowMs: NOW,
   currentPlanPrice: ESSENTIAL_Y,
   purchasedPlanId: "word",

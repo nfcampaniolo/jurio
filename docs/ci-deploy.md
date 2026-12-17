@@ -2,12 +2,26 @@
 
 | Workflow | Quando | Cosa fa |
 |---|---|---|
-| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`. Nessun deploy automatico |
+| `quality.yml` | ogni PR e ogni push su `main` | lint (app e functions), test con soglie di coverage, build, typecheck dei test delle functions, Sonar; test delle regole sugli emulatori; add-in Word; `audit-ci`; job finale `CI ok`. Nessun deploy automatico |
+| `quality.yml` (schedule) | ogni lunedì alle 5 UTC | solo `audit-ci`, per le vulnerabilità nuove su codice che non cambia |
 | `deploy.yml` | solo a mano (dev/prod) | regole e indici → functions → hosting web app → hosting add-in Word |
 
 Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili qui sotto non esistono, si pubblica da terminale con `firebase deploy`.
 
 Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
+
+## Versioni di Node e npm
+
+Una sola fonte, letta dalla composite action `.github/actions/setup-node` in ogni job:
+
+- **Node**: `.nvmrc` (major 24, come il runtime delle Cloud Functions). In locale: `nvm install && nvm use`.
+- **npm**: `packageManager` in `package.json` (versione esatta). La CI la installa se diversa da quella inclusa in Node. In locale: `npm install --global npm@<versione>`, oppure `corepack enable npm`.
+
+Per aggiornare npm si cambia solo `packageManager`, dopo aver verificato `npm ci --dry-run` in `.`, `functions/` e `word/` con la nuova versione.
+
+## Controllo obbligatorio su main
+
+In Settings → Branches → regola di `main` → *Require status checks to pass* basta il controllo **CI ok**: dipende da tutti gli altri job di `quality.yml` e fallisce se uno di questi fallisce o viene annullato. Aggiungere o rinominare un job non richiede di cambiare la regola: basta metterlo in `needs` di `ci-ok`.
 
 ## Accesso a Google Cloud (una tantum)
 
