@@ -8,7 +8,7 @@
 
 Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili qui sotto non esistono, si pubblica da terminale con `firebase deploy`.
 
-Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, conferma `jurio-it`, poi *Review deployments* → *Approve* sull'environment `production`. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
+Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, poi *Review deployments* → *Approve* sull'environment `production`. La conferma scritta "jurio-it" è stata tolta il 2026-12-17: la sostituisce l'approvazione. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
 
 ### Solo commit con la CI verde
 

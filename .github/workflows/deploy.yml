@@ -2,7 +2,7 @@ name: Deploy
 
 # Solo a mano (Actions → Deploy → Run workflow). Il deploy automatico su dev dopo ogni push è disattivato.
 # Si pubblica solo un commit con Quality Checks verde (quality.yml).
-# prod: solo da main, scrivendo "jurio-it" come conferma, nell'environment GitHub "production".
+# prod: solo da main, nell'environment GitHub "production" (solo main e approvazione obbligatoria, in Settings → Environments).
 # Accesso a GCP senza chiavi: Workload Identity Federation (variabili del repo, vedi docs/ci-deploy.md).
 
 on:
@@ -18,10 +18,6 @@ on:
         type: choice
         options: [all, rules, functions, hosting, word]
         default: all
-      confirm:
-        description: 'Solo per prod: scrivi "jurio-it"'
-        type: string
-        default: ""
 
 permissions:
   contents: read
@@ -50,14 +46,14 @@ jobs:
     steps:
       - name: Controlla la richiesta
         env:
-          CONFIRM: ${{ inputs.confirm }}
           REF: ${{ github.ref }}
         run: |
           case "$ALIAS" in dev|prod) ;; *) echo "::error::Ambiente sconosciuto: $ALIAS"; exit 1 ;; esac
           case "$TARGETS" in all|rules|functions|hosting|word) ;; *) echo "::error::Target sconosciuto: $TARGETS"; exit 1 ;; esac
-          if [ "$ALIAS" = "prod" ]; then
-            [ "$REF" = "refs/heads/main" ] || { echo "::error::La produzione si pubblica solo da main (ora: $REF)"; exit 1; }
-            [ "$CONFIRM" = "jurio-it" ] || { echo "::error::Per la produzione scrivi jurio-it nel campo di conferma"; exit 1; }
+          # Doppione voluto della regola dell'environment "production": resta anche se la regola cambia.
+          if [ "$ALIAS" = "prod" ] && [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::La produzione si pubblica solo da main (ora: $REF)"
+            exit 1
           fi
 
       # Conta un'esecuzione verde di quality.yml su questo commit: push su main, PR (il commit di testa del branch)
