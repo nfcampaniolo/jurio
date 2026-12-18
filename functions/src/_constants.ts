@@ -1,5 +1,6 @@
 export type JurioFeatureType = 
   | "research" 
+  | "mcp_authorize"
   | "web" 
   | "legal_agent"
   | "speech_to_text"
@@ -141,6 +142,8 @@ export const JURIO_USAGE_LIMITS = {
     business_m: [30, 300],
   }),
   register: planLimits({ global: [5, 20] }),
+  // Consenso OAuth del server MCP: limite per utente su /authorize/approve (solo il valore al minuto è usato).
+  mcp_authorize: planLimits({ global: [10, 100] }),
   stripe_checkout: planLimits({ global: [5, 100] }),
   apply_coupon: planLimits({ global: [10, 30] }),
   teams: planLimits({ global: [10, 50] }),

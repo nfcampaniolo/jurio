@@ -1,20 +1,15 @@
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useAuth } from "@/context/useAuth";
-import { getDb } from "@/infrastructure/db";
-import {
-  doc,
-  setDoc,
-  serverTimestamp,
-  Timestamp,
-} from "firebase/firestore";
+import { fetchWithSecurity } from "@/config/apiClient";
 
 const CONNECTION_ERROR =
   "Si è verificato un errore durante la connessione. Riprova più tardi.";
 
+/** Endpoint del server MCP sulla stessa origine (rewrite /mcp/** di Firebase Hosting). */
+export const OAUTH_APPROVE_URL = "/mcp/authorize/approve";
+
 const MAX_CLIENT_ID_LENGTH = 256;
 const MAX_STATE_LENGTH = 2048;
-const AUTH_CODE_TTL_MS = 10 * 60 * 1000;
 
 type OAuthParams = {
   clientId: string | null;
@@ -116,8 +111,6 @@ export function useOAuthLogic() {
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [asyncError, setAsyncError] = useState<string | null>(null);
 
-  const processedRef = useRef(false);
-
   // Mantiene stabili i parametri finché l'URL non cambia.
   const search = window.location.search;
 
@@ -142,7 +135,17 @@ export function useOAuthLogic() {
   const isLoading =
     authStatus === "loading" || isAuthorizing;
 
-  useEffect(() => {
+  /** Dominio a cui verrà mandato il codice: è ciò che l'utente deve riconoscere prima di autorizzare. */
+  const destinationHost = useMemo(
+    () => (validatedRedirectUri ? new URL(validatedRedirectUri).host : null),
+    [validatedRedirectUri]
+  );
+
+  /**
+   * Consenso esplicito: il codice di autorizzazione lo emette il server MCP, dopo aver verificato
+   * l'utente e che redirect_uri sia registrato per il client. Qui si segue solo il redirect restituito.
+   */
+  const approve = useCallback(async () => {
     if (
       authStatus !== "authenticated" ||
       !user ||
@@ -152,78 +155,55 @@ export function useOAuthLogic() {
       !redirectUri ||
       !codeChallenge ||
       codeChallengeMethod !== "S256" ||
-      processedRef.current
+      isAuthorizing
     ) {
       return;
     }
 
-    let isMounted = true;
+    setIsAuthorizing(true);
+    setAsyncError(null);
 
-    const processAuthorization = async () => {
-      processedRef.current = true;
-      setIsAuthorizing(true);
-      setAsyncError(null);
+    try {
+      const response = await fetchWithSecurity(OAUTH_APPROVE_URL, {
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code_challenge: codeChallenge,
+        code_challenge_method: "S256",
+        resource: resource || "https://jurio.it/mcp",
+        ...(state ? { state } : {}),
+      });
 
-      try {
-        // Generazione di un codice casuale di 256 bit.
-        const randomBytes = new Uint8Array(32);
-        window.crypto.getRandomValues(randomBytes);
+      const payload = (await response.json().catch(() => ({}))) as {
+        redirect_url?: unknown;
+        error_description?: unknown;
+      };
 
-        const authCode = Array.from(randomBytes, (byte) =>
-          byte.toString(16).padStart(2, "0")
-        ).join("");
-
-        const expiresAt = Timestamp.fromMillis(
-          Date.now() + AUTH_CODE_TTL_MS
+      if (!response.ok) {
+        throw new Error(
+          typeof payload.error_description === "string"
+            ? payload.error_description
+            : CONNECTION_ERROR
         );
-
-        const db = await getDb();
-
-        await setDoc(doc(db, "oauth_codes", authCode), {
-          user: user.uid,
-          client_id: clientId,
-          redirect_uri: redirectUri,
-          code_challenge: codeChallenge,
-          code_challenge_method: "S256",
-          resource: resource || "https://jurio.it/mcp",
-          createdAt: serverTimestamp(),
-          expiresAt,
-        });
-
-        if (!isMounted) {
-          return;
-        }
-
-        const returnUrl = new URL(validatedRedirectUri);
-
-        returnUrl.searchParams.set("code", authCode);
-
-        if (state) {
-          returnUrl.searchParams.set("state", state);
-        }
-
-        window.location.replace(returnUrl.toString());
-      } catch (err) {
-        console.error(
-          "[JURIO-OAUTH] Errore durante la generazione/salvataggio del codice OAuth:",
-          err
-        );
-
-        if (isMounted) {
-          setAsyncError(CONNECTION_ERROR);
-          setIsAuthorizing(false);
-
-          // Consente un nuovo tentativo dopo un errore.
-          processedRef.current = false;
-        }
       }
-    };
 
-    void processAuthorization();
+      // Difesa in profondità: si segue solo un redirect verso l'origine mostrata all'utente.
+      const target =
+        typeof payload.redirect_url === "string" ? new URL(payload.redirect_url) : null;
+      if (!target || target.origin !== new URL(validatedRedirectUri).origin) {
+        throw new Error(CONNECTION_ERROR);
+      }
 
-    return () => {
-      isMounted = false;
-    };
+      window.location.replace(target.toString());
+    } catch (err) {
+      console.error(
+        "[JURIO-OAUTH] Errore durante l'autorizzazione:",
+        err
+      );
+      setAsyncError(
+        err instanceof Error && err.message ? err.message : CONNECTION_ERROR
+      );
+      setIsAuthorizing(false);
+    }
   }, [
     authStatus,
     user,
@@ -235,12 +215,27 @@ export function useOAuthLogic() {
     codeChallengeMethod,
     resource,
     state,
+    isAuthorizing,
   ]);
+
+  /** Rifiuto: si torna al client con access_denied (RFC 6749 §4.1.2.1), senza emettere codici. */
+  const deny = useCallback(() => {
+    if (!validatedRedirectUri) return;
+    const returnUrl = new URL(validatedRedirectUri);
+    returnUrl.searchParams.set("error", "access_denied");
+    if (state) {
+      returnUrl.searchParams.set("state", state);
+    }
+    window.location.replace(returnUrl.toString());
+  }, [validatedRedirectUri, state]);
 
   return {
     authStatus,
     isLoading,
     isAuthorizing,
     error,
+    destinationHost,
+    approve,
+    deny,
   };
 }

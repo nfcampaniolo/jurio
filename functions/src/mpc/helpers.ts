@@ -8,8 +8,12 @@ export interface JurioDocument {
   id?: string;
   tipo_documento?: string;
   organo_giudicante?: string;
+  sezione?: string;
+  materia?: string;
   numero_sentenza?: string;
-  data_decisione?: string;
+  /** Timestamp Firestore (lettura diretta), oggetto {_seconds} (JSON della ricerca vettoriale) o stringa ISO. */
+  dataSentenza?: unknown;
+  data_sentenza?: unknown;
   massima?: string;
   fattispecie_rilevante?: string;
   area?: string;
@@ -186,18 +190,39 @@ export async function verifyPlanAndLimits(
   }
 }
 
+const trimmed = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+
+/** Data del provvedimento in formato gg/mm/aaaa (ora italiana), o "" se assente o non leggibile. */
+export function formatDataProvvedimento(value: unknown): string {
+  if (typeof value === "string" && /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value.trim())) return value.trim();
+  const millis = toMillis(value);
+  if (!millis) return "";
+  return new Intl.DateTimeFormat("it-IT", {
+    timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric",
+  }).format(new Date(millis));
+}
+
+/**
+ * Scheda di un provvedimento per il modello. Sezione, data ed ECLI servono a distinguere provvedimenti con lo
+ * stesso numero (es. un'ordinanza civile e una sentenza penale 28586/2026) e a verificare il filtro per sezione.
+ */
 export function formatDocument(doc: JurioDocument): string {
   const lines: string[] = [];
   const intestazione =
     [doc.tipo_documento, doc.organo_giudicante]
-      .map((v) => (typeof v === "string" ? v.trim() : ""))
+      .map(trimmed)
       .filter(Boolean)
       .join(" ") || "Provvedimento";
-  const numero = typeof doc.numero_sentenza === "string" && doc.numero_sentenza.trim()
-    ? doc.numero_sentenza.trim()
-    : "n.d.";
+  const numero = trimmed(doc.numero_sentenza) || "n.d.";
   lines.push(`DOCUMENTO: ${intestazione}, N. ${numero}`);
-  if (doc.data_decisione) lines.push(`DATA: ${doc.data_decisione}`);
+  const sezione = trimmed(doc.sezione);
+  if (sezione) lines.push(`SEZIONE: ${sezione}`);
+  const materia = trimmed(doc.materia);
+  if (materia) lines.push(`MATERIA: ${materia}`);
+  const data = formatDataProvvedimento(doc.dataSentenza ?? doc.data_sentenza);
+  if (data) lines.push(`DATA: ${data}`);
+  const ecli = trimmed(doc.ecli);
+  if (ecli) lines.push(`ECLI: ${ecli}`);
   if (doc.massima?.trim()) lines.push(`MASSIMA: ${anonimizzaTesto(doc.massima.trim())}`);
   if (doc.fattispecie_rilevante?.trim()) {
     lines.push(`FATTISPECIE: ${anonimizzaTesto(doc.fattispecie_rilevante.trim())}`);
@@ -300,10 +325,15 @@ function toMillis(value: unknown): number {
   if (value && typeof (value as { toMillis?: unknown }).toMillis === "function") {
     return (value as { toMillis: () => number }).toMillis();
   }
-  if (value instanceof Date) return value.getTime();
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? 0 : value.getTime();
   if (typeof value === "string") {
     const parsed = Date.parse(value);
     if (!Number.isNaN(parsed)) return parsed;
+  }
+  // Timestamp arrivato come JSON (risposta HTTP della ricerca vettoriale): {_seconds, _nanoseconds}.
+  if (value && typeof value === "object") {
+    const seconds = (value as { _seconds?: unknown; seconds?: unknown })._seconds ?? (value as { seconds?: unknown }).seconds;
+    if (typeof seconds === "number" && Number.isFinite(seconds)) return seconds * 1000;
   }
   return 0;
 }

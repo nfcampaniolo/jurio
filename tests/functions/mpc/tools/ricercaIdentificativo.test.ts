@@ -40,6 +40,17 @@ describe("registerRicercaIdentificativo", () => {
     expect(result.content[0].text).toBe("formatted:case-1");
   });
 
+  it("warns that several documents share the identifier and must be told apart", async () => {
+    const { handler } = setup();
+    mocks.findByNumeroSentenzaAdmin.mockResolvedValueOnce([{ id: "civile" }, { id: "penale" }]);
+
+    const result = await handler({ identificativo: "28586/2026" });
+
+    expect(result.content[0].text).toMatch(/^ATTENZIONE: l'identificativo "28586\/2026" corrisponde a 2 provvedimenti DIVERSI/);
+    expect(result.content[0].text).toContain("organo, sezione, data ed ECLI");
+    expect(result.content[0].text).toContain("formatted:civile\n\n---\n\nformatted:penale");
+  });
+
   it("returns authorization failures without querying", async () => {
     const { handler } = setup();
     mocks.verifyPlanAndLimits.mockResolvedValue({ ok: false, isError: true, text: "Invalid token" });

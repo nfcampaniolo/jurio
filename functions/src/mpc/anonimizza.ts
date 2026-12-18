@@ -10,47 +10,108 @@
  * - cognomi usati da soli con l'articolo ("il Cutrupi", "i Pirrone");
  * - ogni altra occorrenza, nello stesso testo, dei nomi e cognomi già individuati.
  *
- * Non maschera i magistrati (Presidente, Consigliere, Relatore, P.M.) né enti, società, sigle o luoghi
- * (regioni, sedi degli uffici: "Tribunale di Torre Annunziata", "CTR Lombardia").
- * Non maschera nemmeno i nomi usati come citazione, come fanno le banche dati giuridiche: leggi
- * ("legge Pinto", "riforma Cartabia") e precedenti ("De Tommaso c. Italia", "n. 12232/2012, Di Giacomo, Rv.",
- * "Sez. U, Dasgupta"), anche quando una parte ha lo stesso cognome.
+ * - le parti dei precedenti citati ("n. 12232/2012, Di Giacomo, Rv." → "n. 12232/2012, [omissis], Rv.",
+ *   "Sez. U, Dasgupta", "la sentenza Mannino"): nel penale sono il cognome dell'imputato (dato giudiziario,
+ *   art. 10 GDPR) e il precedente resta citabile per numero e Rv.
+ *
+ * Non maschera i magistrati (Presidente, Consigliere, Relatore, P.M.), che esercitano una funzione pubblica,
+ * né enti, società, sigle o luoghi (regioni, sedi degli uffici: "Tribunale di Torre Annunziata", "CTR Lombardia").
+ * Non maschera i nomi delle leggi ("legge Pinto", "riforma Cartabia") né i titoli delle sentenze CEDU
+ * ("De Tommaso c. Italia"), pubblicati così dalla Corte, anche quando una parte ha lo stesso cognome.
  * È un filtro euristico: riduce l'esposizione di dati personali, ma non garantisce
  * un'anonimizzazione completa.
  */
 
 import {
+  bareWord,
+  CAPITALIZED_FUNCTION_WORDS,
   detectArticleSurnames,
   detectPersonNames,
   firstNamesOf,
   isAfterPlaceWord,
   isInPlaceContext,
   isInstitutionalWord,
+  PARTICLES,
   surnamesOf,
 } from "../privacy/personNames";
 
 export const OMISSIS = "[omissis]";
 
-/** Prima di un nome: lo introduce come nome di una legge o di un precedente. */
+/** Prima di un nome: lo introduce come nome di una legge ("legge Pinto", "c.d. riforma Cartabia", "ex Cirielli"). */
 const CITATION_BEFORE = new RegExp(
   [
-    // "legge Pinto", "c.d. riforma Cartabia", "decreto Balduzzi", "sentenza Mannino", "ex Cirielli", "(c.d. De Maria)"
-    String.raw`\b(?:legge|leggi|l\.|decreto|d\.\s?l\.|d\.\s?lgs\.|riforma|lodo|codice|sentenz[ae]|sent\.|pronuncia|caso|criteri|ex)\s+$`,
+    String.raw`\b(?:legge|leggi|l\.|decreto|d\.\s?l\.|d\.\s?lgs\.|riforma|lodo|codice|ex)\s+$`,
     String.raw`(?:\bc\.\s?d\.|\bcd\.|\bcosiddett[oaie])\s*$`,
-    // "Sez. U, Dasgupta", "S.U. Mannino", "Sez. Un., Beschi"
-    String.raw`\b(?:sez(?:ioni)?\.?\s*u(?:n(?:ite)?)?\.?|s\.\s?u\.)\s*,?\s*$`,
-    // "n. 12232/2012, Di Giacomo", "n. 48044 del 2/7/2019, Di Giacinto", "1996, n. 15, Di Francesco",
-    // "n. 20416 del 04/03/2021 (La Rosa)"
-    String.raw`\bn\.\s*\d+(?:\s*\/\s*\d{2,4}|\s+del\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})?\s*[,(]\s*$`,
   ].join("|"),
   "iu"
 );
-/** Dopo un nome: "De Tommaso c. Italia", "Di Giacomo, Rv. 252923". */
-const CITATION_AFTER = /^(?:\s+c\.\s+\p{Lu}|\s*,\s*rv\.)/iu;
+/** Dopo un nome: titolo di una sentenza CEDU ("De Tommaso c. Italia"). */
+const CITATION_AFTER = /^\s+c\.\s+\p{Lu}/u;
 
-/** Vero se il tratto [start, end) è il nome di una legge o di un precedente citato. */
+/** Vero se il tratto [start, end) è il nome di una legge o il titolo di una sentenza CEDU. */
 export function isCitationName(text: string, start: number, end: number): boolean {
   return CITATION_BEFORE.test(text.slice(Math.max(0, start - 40), start)) || CITATION_AFTER.test(text.slice(end, end + 12));
+}
+
+// Parti dei precedenti citati. Un nome è una sequenza di 1-4 parole maiuscole ("Di Giacomo", "Okoronko Samuel",
+// "D'aguanno", "La Rosa"); il controllo `isPrecedentPartyName` scarta sezioni, sigle e parole istituzionali.
+const NAME_TOKEN = String.raw`(?:\p{Lu}\p{Ll}{0,3}['’]\s?\p{L}+|\p{Lu}\p{L}*)(?:-\p{L}+)*`;
+const NAME = String.raw`${NAME_TOKEN}(?:[ \t]+${NAME_TOKEN}){0,3}(?![ \t]+\p{Lu})`;
+const NUMERO = String.raw`\bn\.\s*\d+(?:\s*\/\s*\d{2,4}|\s+del\s+\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})?`;
+const SEZIONI_UNITE = String.raw`(?:\b[Ss]ez(?:ioni)?\.?\s*[Uu](?:n(?:ite)?)?\.?|\b[Ss]\.\s?[Uu]\.)`;
+const PRECEDENT_PATTERNS = [
+  // "Sez. 1, n. 12232/2012, Di Giacomo, Rv. 252923"
+  new RegExp(String.raw`(,[ \t]*)(${NAME})(?=[ \t]*,[ \t]*(?:Rv|RV|rv)\b)`, "gu"),
+  // "n. 12232/2012, Di Giacomo;", "n. 20416 del 04/03/2021 (La Rosa)"
+  new RegExp(String.raw`(${NUMERO}[ \t]*[,(][ \t]*)(${NAME})(?=[ \t]*[,;)]|\.(?:\s|$)|[ \t]*$)`, "gmu"),
+  // "Sez. U, Dasgupta, ha affermato", "S.U. Mannino"
+  new RegExp(String.raw`(${SEZIONI_UNITE}[ \t]*,?[ \t]*)(${NAME})(?=[ \t]*[,;.)]|[ \t]+\p{Ll}|[ \t]*$)`, "gmu"),
+  // "la sentenza Mannino", "i criteri Franzese", "il caso Englaro"
+  new RegExp(String.raw`(\b(?:[Ss]entenz[ae]|[Ss]ent\.|[Pp]ronunci[ae]|[Cc]aso|[Cc]riteri)[ \t]+)(${NAME})`, "gu"),
+];
+/** Parole che dopo un numero o una sezione non sono la parte: sezioni, abbreviazioni, organi. */
+const PRECEDENT_STOP_WORDS = new Set(
+  (
+    "sez sezione sezioni u un unite rv cass civ pen pres rel est ord sent conf cfr mass ud dep cons cost " +
+    "costituzionale trib app grande camera plenaria adunanza ss n nn vedi contra conforme difforme art artt " +
+    "corte cedu edu cgue ue " +
+    // Riviste e banche dati citate dopo il numero ("n. 123/2019, Giust. civ.", "Foro it.", "CED").
+    "giust foro riv dir giur rep guida nuova resp ced dejure"
+  ).split(" ")
+);
+
+function isPrecedentPartyName(name: string): boolean {
+  const words = name.split(/[ \t]+/);
+  if (CAPITALIZED_FUNCTION_WORDS.has(words[0].toLowerCase())) return false;
+  if (words.some((w) => PRECEDENT_STOP_WORDS.has(w.toLowerCase()) || isInstitutionalWord(w))) return false;
+  return words.some((w) => !PARTICLES.has(bareWord(w)));
+}
+
+/** Articolo o preposizione articolata davanti al nome di un precedente già citato ("la Mannino", "della Franzese"). */
+const ARTICLE_BEFORE = String.raw`\b(?:[Ii]l|[Ll]o|[Ll]a|[Ii]|[Gg]li|[Ll]e|[Dd]el|[Dd]ello|[Dd]ella|[Dd]ei|[Dd]egli|[Dd]elle|[Nn]el|[Nn]ella|[Dd]al|[Dd]alla|[Aa]l|[Aa]lla|[Ss]ul|[Ss]ulla)[ \t]+`;
+
+/**
+ * Maschera la parte nei precedenti citati e, nello stesso testo, lo stesso nome preceduto dall'articolo
+ * ("la sentenza Mannino… la Mannino"). Il titolo di una sentenza CEDU ("X c. Italia") resta.
+ */
+export function maskPrecedentParties(text: string): string {
+  const names = new Set<string>();
+  const masked = PRECEDENT_PATTERNS.reduce(
+    (out, pattern) =>
+      out.replace(pattern, (found: string, before: string, name: string, offset: number, whole: string) => {
+        const after = whole.slice(offset + found.length, offset + found.length + 12);
+        if (CITATION_AFTER.test(after) || !isPrecedentPartyName(name)) return found;
+        names.add(name);
+        return before + OMISSIS;
+      }),
+    text
+  );
+  let out = masked;
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    out = out.replace(new RegExp(String.raw`(${ARTICLE_BEFORE})${escaped}(?![\p{L}])`, "gu"), `$1${OMISSIS}`);
+  }
+  return out;
 }
 
 /** Parole che nel testo compaiono almeno una volta come citazione ("sentenza Mannino" → "Mannino"). */
@@ -86,7 +147,8 @@ function maskStructuredData(text: string): string {
  */
 export function partySurnamesOf(input: string): string[] {
   if (!input) return [];
-  const text = maskStructuredData(input);
+  // Le parti dei precedenti si coprono solo dove sono citate: spesso sono parole comuni ("Testi", "Rosa").
+  const text = maskPrecedentParties(maskStructuredData(input));
   const { matches, judgeWords } = detectPersonNames(text);
   return matches
     .filter((m) => !isCitationName(text, m.start, m.end))
@@ -101,7 +163,7 @@ export function partySurnamesOf(input: string): string[] {
  */
 export function anonimizzaTesto(input: string, extraSurnames: Iterable<string> = []): string {
   if (!input) return input;
-  const text = maskStructuredData(input);
+  const text = maskPrecedentParties(maskStructuredData(input));
   const detection = detectPersonNames(text);
   const { judgeWords } = detection;
   const matches = detection.matches.filter((m) => !isCitationName(text, m.start, m.end));

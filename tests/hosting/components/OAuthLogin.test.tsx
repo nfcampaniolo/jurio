@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import  { type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { OAuthLogin } from "@/features/auth/components/OAuthLogin";
@@ -179,5 +179,34 @@ describe("OAuthLogin Component Suite", () => {
 
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByTestId("auth-layout")).not.toBeInTheDocument();
+  });
+
+  test("da autenticato mostra il consenso con il dominio di destinazione e non autorizza da solo", () => {
+    const approve = vi.fn();
+    const deny = vi.fn();
+    setMockOAuthState({
+      authStatus: "authenticated",
+      destinationHost: "claude.ai",
+      approve,
+      deny,
+    });
+
+    render(
+      <MemoryRouter>
+        <OAuthLogin />
+      </MemoryRouter>
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Collega Jurio al tuo assistente" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("claude.ai")).toBeInTheDocument();
+    expect(approve).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Autorizza" }));
+    expect(approve).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
+    expect(deny).toHaveBeenCalledOnce();
   });
 });

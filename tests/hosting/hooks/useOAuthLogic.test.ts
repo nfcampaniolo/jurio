@@ -1,4 +1,3 @@
-
 import {
   describe,
   test,
@@ -8,13 +7,11 @@ import {
   afterEach,
 } from "vitest";
 
-import { renderHook, waitFor } from "@testing-library/react";
-import { Timestamp } from "firebase/firestore";
-import { useOAuthLogic } from "@/features/auth/hooks/useOAuthLogic";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { OAUTH_APPROVE_URL, useOAuthLogic } from "@/features/auth/hooks/useOAuthLogic";
 
-const { mockGetDb, mockSetDoc, mockUseAuth } = vi.hoisted(() => ({
-  mockGetDb: vi.fn(),
-  mockSetDoc: vi.fn(),
+const { mockFetchWithSecurity, mockUseAuth } = vi.hoisted(() => ({
+  mockFetchWithSecurity: vi.fn(),
   mockUseAuth: vi.fn(),
 }));
 
@@ -22,23 +19,14 @@ vi.mock("@/context/useAuth", () => ({
   useAuth: () => mockUseAuth(),
 }));
 
-vi.mock("@/infrastructure/db", () => ({
-  getDb: () => mockGetDb(),
+vi.mock("@/config/apiClient", () => ({
+  fetchWithSecurity: (...args: unknown[]) => mockFetchWithSecurity(...args),
 }));
 
-vi.mock("firebase/firestore", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("firebase/firestore")>();
-
-  return {
-    ...actual,
-    doc: vi.fn(
-      (_db: unknown, collection: string, id: string) =>
-        `${collection}/${id}`
-    ),
-    setDoc: (...args: unknown[]) => mockSetDoc(...args),
-    serverTimestamp: vi.fn(() => "mock-server-timestamp"),
-  };
+const jsonResponse = (status: number, body: unknown) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: () => Promise.resolve(body),
 });
 
 describe("useOAuthLogic Hook Suite", () => {
@@ -54,15 +42,15 @@ describe("useOAuthLogic Hook Suite", () => {
     `&code_challenge=${validCodeChallenge}` +
     "&code_challenge_method=S256";
 
-  const expectedAuthCode = "01".repeat(32);
+  const authenticated = () =>
+    mockUseAuth.mockReturnValue({
+      user: { uid: "usr_flv_2026" },
+      status: "authenticated",
+    });
 
   beforeEach(() => {
     vi.clearAllMocks();
-
     vi.spyOn(console, "error").mockImplementation(() => {});
-
-    mockGetDb.mockResolvedValue("mock-db-instance");
-    mockSetDoc.mockResolvedValue(undefined);
 
     originalLocation = window.location;
     mockReplace = vi.fn();
@@ -77,19 +65,6 @@ describe("useOAuthLogic Hook Suite", () => {
         replace: mockReplace,
       },
     });
-
-    vi.spyOn(window.crypto, "getRandomValues").mockImplementation(
-      <T extends ArrayBufferView>(array: T): T => {
-        const view = new Uint8Array(
-          array.buffer,
-          array.byteOffset,
-          array.byteLength
-        );
-
-        view.fill(1);
-        return array;
-      }
-    );
   });
 
   afterEach(() => {
@@ -104,111 +79,155 @@ describe("useOAuthLogic Hook Suite", () => {
 
   test("restituisce un errore immediato se manca redirect_uri", () => {
     window.location.search = "?client_id=jurio_client_app";
-
-    mockUseAuth.mockReturnValue({
-      user: null,
-      status: "unauthenticated",
-    });
+    mockUseAuth.mockReturnValue({ user: null, status: "unauthenticated" });
 
     const { result } = renderHook(() => useOAuthLogic());
 
     expect(result.current.error).toBe(
       "Richiesta non valida: manca il parametro 'redirect_uri'."
     );
-
     expect(result.current.authStatus).toBe("unauthenticated");
     expect(result.current.isLoading).toBe(false);
-    expect(mockGetDb).not.toHaveBeenCalled();
+    expect(result.current.destinationHost).toBeNull();
+  });
+
+  test("rifiuta redirect_uri con schema diverso da http/https", () => {
+    window.location.search =
+      "?client_id=x&redirect_uri=javascript%3Aalert(1)" +
+      `&code_challenge=${validCodeChallenge}&code_challenge_method=S256`;
+    mockUseAuth.mockReturnValue({ user: null, status: "unauthenticated" });
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    expect(result.current.error).toBe("Schema del redirect_uri non consentito.");
   });
 
   test("imposta isLoading a true durante il caricamento dell'autenticazione", () => {
-    mockUseAuth.mockReturnValue({
-      user: null,
-      status: "loading",
-    });
+    mockUseAuth.mockReturnValue({ user: null, status: "loading" });
 
     const { result } = renderHook(() => useOAuthLogic());
 
     expect(result.current.isLoading).toBe(true);
     expect(result.current.authStatus).toBe("loading");
     expect(result.current.error).toBeNull();
-    expect(mockGetDb).not.toHaveBeenCalled();
   });
 
-  test("non esegue il flusso se l'utente non è autenticato", async () => {
-    mockUseAuth.mockReturnValue({
-      user: null,
-      status: "unauthenticated",
-    });
+  test("da autenticato non autorizza da solo: aspetta il consenso e mostra il dominio di destinazione", async () => {
+    authenticated();
 
     const { result } = renderHook(() => useOAuthLogic());
 
     await waitFor(() => {
-      expect(result.current.authStatus).toBe("unauthenticated");
+      expect(result.current.authStatus).toBe("authenticated");
     });
 
-    expect(mockGetDb).not.toHaveBeenCalled();
-    expect(mockSetDoc).not.toHaveBeenCalled();
+    expect(result.current.destinationHost).toBe("client.external.it");
+    expect(mockFetchWithSecurity).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.error).toBeNull();
   });
 
-  test("genera il codice OAuth, lo salva su Firestore e reindirizza", async () => {
-    mockUseAuth.mockReturnValue({
-      user: { uid: "usr_flv_2026" },
-      status: "authenticated",
-    });
+  test("approve chiede il codice al server e segue il redirect restituito", async () => {
+    authenticated();
+    const redirectUrl = "https://client.external.it/callback?code=abc&state=xyz_state_123";
+    mockFetchWithSecurity.mockResolvedValue(jsonResponse(200, { redirect_url: redirectUrl }));
 
     const { result } = renderHook(() => useOAuthLogic());
 
-    await waitFor(() => {
-      expect(mockGetDb).toHaveBeenCalledTimes(1);
-
-      expect(mockSetDoc).toHaveBeenCalledWith(
-        `oauth_codes/${expectedAuthCode}`,
-        expect.objectContaining({
-          user: "usr_flv_2026",
-          client_id: "jurio_client_app",
-          redirect_uri:
-            "https://client.external.it/callback",
-          code_challenge: validCodeChallenge,
-          code_challenge_method: "S256",
-          createdAt: "mock-server-timestamp",
-          expiresAt: expect.any(Timestamp),
-        })
-      );
-
-      expect(mockReplace).toHaveBeenCalledWith(
-        `https://client.external.it/callback?code=${expectedAuthCode}&state=xyz_state_123`
-      );
+    await act(async () => {
+      await result.current.approve();
     });
 
+    expect(mockFetchWithSecurity).toHaveBeenCalledWith(OAUTH_APPROVE_URL, {
+      client_id: "jurio_client_app",
+      redirect_uri: "https://client.external.it/callback",
+      code_challenge: validCodeChallenge,
+      code_challenge_method: "S256",
+      resource: "https://jurio.it/mcp",
+      state: "xyz_state_123",
+    });
+    expect(mockReplace).toHaveBeenCalledWith(redirectUrl);
     expect(result.current.error).toBeNull();
   });
 
-  test("gestisce gli errori asincroni quando Firestore fallisce", async () => {
-    mockUseAuth.mockReturnValue({
-      user: { uid: "usr_flv_2026" },
-      status: "authenticated",
-    });
-
-    mockGetDb.mockRejectedValue(
-      new Error("Firestore offline")
+  test("non segue un redirect verso un'origine diversa da quella mostrata", async () => {
+    authenticated();
+    mockFetchWithSecurity.mockResolvedValue(
+      jsonResponse(200, { redirect_url: "https://evil.example/callback?code=abc" })
     );
 
     const { result } = renderHook(() => useOAuthLogic());
 
-    await waitFor(() => {
-      expect(result.current.error).toBe(
-        "Si è verificato un errore durante la connessione. Riprova più tardi."
-      );
+    await act(async () => {
+      await result.current.approve();
     });
 
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(result.current.error).toBe(
+      "Si è verificato un errore durante la connessione. Riprova più tardi."
+    );
+    expect(result.current.isAuthorizing).toBe(false);
+  });
+
+  test("mostra l'errore del server quando l'autorizzazione è rifiutata", async () => {
+    authenticated();
+    mockFetchWithSecurity.mockResolvedValue(
+      jsonResponse(400, {
+        error: "invalid_request",
+        error_description: "redirect_uri non autorizzato per questo client.",
+      })
+    );
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    await act(async () => {
+      await result.current.approve();
+    });
+
+    expect(result.current.error).toBe("redirect_uri non autorizzato per questo client.");
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("gestisce gli errori di rete", async () => {
+    authenticated();
+    mockFetchWithSecurity.mockRejectedValue(new TypeError(""));
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    await act(async () => {
+      await result.current.approve();
+    });
+
+    expect(result.current.error).toBe(
+      "Si è verificato un errore durante la connessione. Riprova più tardi."
+    );
     expect(result.current.isAuthorizing).toBe(false);
     expect(result.current.isLoading).toBe(false);
-    expect(mockSetDoc).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test("approve non fa nulla se l'utente non è autenticato", async () => {
+    mockUseAuth.mockReturnValue({ user: null, status: "unauthenticated" });
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    await act(async () => {
+      await result.current.approve();
+    });
+
+    expect(mockFetchWithSecurity).not.toHaveBeenCalled();
+  });
+
+  test("deny torna al client con access_denied e lo state, senza chiedere codici", () => {
+    authenticated();
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    act(() => {
+      result.current.deny();
+    });
+
+    expect(mockReplace).toHaveBeenCalledWith(
+      "https://client.external.it/callback?error=access_denied&state=xyz_state_123"
+    );
+    expect(mockFetchWithSecurity).not.toHaveBeenCalled();
   });
 });

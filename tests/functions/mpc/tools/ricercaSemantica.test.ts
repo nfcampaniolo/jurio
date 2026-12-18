@@ -93,6 +93,15 @@ describe("registerRicercaSemantica", () => {
     expect(result.content[0].text).toContain("senza filtro");
   });
 
+  it("states the applied sezione filter above the results so the model can check each SEZIONE", async () => {
+    const { handler } = setup();
+    mocks.mcpFetch.mockResolvedValue({ data: { topMatches: [{ id: "one" }] } });
+
+    const result = await handler({ query: "colpa medica nesso causale", limit: 1, sezione: "QUARTA SEZIONE PENALE" });
+
+    expect(result.content[0].text).toBe("Filtro applicato: sezione = QUARTA SEZIONE PENALE.\n\nformatted:one");
+  });
+
   it("exposes the section legend with exact uppercase values in the input schema", () => {
     const { server } = setup();
     const config = server.registerTool.mock.calls[0][1] as {

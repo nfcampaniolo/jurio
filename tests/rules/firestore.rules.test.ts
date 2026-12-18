@@ -336,9 +336,10 @@ describe("dati solo lato server", () => {
 });
 
 describe("oauth_codes", () => {
-  it("si creano solo a proprio nome e non si rileggono", async () => {
-    await assertSucceeds(db("alice").doc("oauth_codes/c1").set({ user: "alice" }));
+  it("li emette solo il server MCP: il client non li crea né li legge", async () => {
+    await assertFails(db("alice").doc("oauth_codes/c1").set({ user: "alice" }));
     await assertFails(db("alice").doc("oauth_codes/c2").set({ user: "bob" }));
+    await assertFails(db().doc("oauth_codes/c3").set({ user: "alice" }));
     await assertFails(db("alice").doc("oauth_codes/c1").get());
   });
 });

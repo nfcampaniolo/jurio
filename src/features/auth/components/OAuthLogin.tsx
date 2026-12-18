@@ -5,7 +5,7 @@ import { GoogleButton } from './GoogleButton';
 import { useOAuthLogic } from '../hooks/useOAuthLogic';
 
 export const OAuthLogin: React.FC = () => {
-  const { authStatus, isLoading, isAuthorizing, error } = useOAuthLogic();
+  const { authStatus, isLoading, isAuthorizing, error, destinationHost, approve, deny } = useOAuthLogic();
 
   // ==========================================================================
   // GESTIONE STATI DI ERRORE
@@ -93,6 +93,42 @@ export const OAuthLogin: React.FC = () => {
           </div>
 
           <GoogleButton />
+        </div>
+      </AuthLayout>
+    );
+  }
+
+  // ==========================================================================
+  // CONSENSO: l'utente autenticato autorizza esplicitamente il collegamento
+  // ==========================================================================
+  if (authStatus === 'authenticated' && destinationHost) {
+    return (
+      <AuthLayout
+        title="Collega Jurio al tuo assistente"
+        subtitle="Un'applicazione esterna chiede di usare Jurio con il tuo account."
+      >
+        <div className="flex flex-col gap-6">
+          <p className="text-(--color-text) text-base leading-relaxed">
+            Autorizzando, <strong className="break-all">{destinationHost}</strong> potrà fare ricerche su Jurio
+            a tuo nome per 30 giorni, usando il tuo piano. Autorizza solo se hai appena avviato tu il collegamento
+            e riconosci questo indirizzo.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <button
+              type="button"
+              onClick={() => { void approve(); }}
+              className="flex-1 px-6 py-3 bg-(--color-primary) hover:bg-(--color-primary-hover) text-white font-semibold rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-(--color-primary)"
+            >
+              Autorizza
+            </button>
+            <button
+              type="button"
+              onClick={deny}
+              className="flex-1 px-6 py-3 border border-(--color-border) text-(--color-text) font-semibold rounded-lg transition-colors hover:bg-(--color-bg) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-(--color-primary)"
+            >
+              Annulla
+            </button>
+          </div>
         </div>
       </AuthLayout>
     );
