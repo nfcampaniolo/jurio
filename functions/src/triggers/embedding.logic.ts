@@ -4,6 +4,7 @@ import { getDb } from "../_deps";
 import { applyTeamVisibility } from "./_helper";
 import OpenAI from "openai";
 import { logSafeError } from "../_logging";
+import { pseudonymizeOutbound } from "../privacy/pseudonymization";
 
 const db = getDb();
 
@@ -128,7 +129,10 @@ export async function handleEmbeddingDocumentCreation(
   const fullInputArray = [...inputsToEmbed, ...chunksToEmbed];
 
   try {
-    const response = await createEmbedding(fullInputArray);
+    // Documenti degli utenti: a OpenAI vanno solo testi pseudonimizzati, con un unico vault per
+    // tutto il documento (stessa persona, stesso segnaposto in ogni chunk). In Firestore resta
+    // il testo originale.
+    const response = await createEmbedding(pseudonymizeOutbound(fullInputArray));
     const embeddingsResult = response.data.map(d => d.embedding);
 
     const batch = db.batch();
@@ -202,7 +206,7 @@ export async function handleChunkEmbedding(
 
   try {
     // 3. Generazione Embedding (Singolo input)
-    const response = await createEmbedding(textToEmbed);
+    const response = await createEmbedding(pseudonymizeOutbound(textToEmbed));
 
     const vector = response.data[0].embedding;
 

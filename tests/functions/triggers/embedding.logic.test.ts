@@ -192,6 +192,31 @@ describe("embedding trigger handlers", () => {
     log.mockRestore();
   });
 
+  it("sends user documents to OpenAI pseudonymized, with the same placeholder in every chunk, and stores the original text", async () => {
+    const data = {
+      summary: "Ricorso di Mario Rossi contro il condominio",
+      testo_integrale: ["Il ricorrente Mario Rossi, email mario.rossi@studio.it", "Rossi chiede il risarcimento"],
+      user: "user-1",
+    };
+    const snap = snapshot(data, "parent-2");
+    mocks.create.mockResolvedValue({ data: [{ embedding: [1] }, { embedding: [2] }, { embedding: [3] }] });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await handleEmbeddingDocumentCreation({ data: snap, params: { docId: "parent-2" } } as never);
+
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({
+      input: [
+        "Ricorso di {NOME_1} contro il condominio",
+        "Il ricorrente {NOME_1}, email {EMAIL_1}",
+        "{COGNOME_1} chiede il risarcimento",
+      ],
+    }));
+    expect(mocks.batchSet).toHaveBeenNthCalledWith(1, { id: "parent-2_chunk_0" }, expect.objectContaining({
+      text: "Il ricorrente Mario Rossi, email mario.rossi@studio.it",
+    }));
+    log.mockRestore();
+  });
+
   it("completes empty documents and marks failed batch calls for retry monitoring", async () => {
     // Arrange
     const empty = snapshot({});

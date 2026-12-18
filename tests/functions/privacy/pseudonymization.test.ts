@@ -286,10 +286,26 @@ describe("helper per servizi esterni e salvataggio", () => {
     expect(query).toBe("risarcimento danni incidente stradale");
   });
 
-  it("pseudonymizes outbound text only inside a request context", async () => {
-    expect(pseudonymizeOutbound("Mario Rossi")).toBe("Mario Rossi");
+  it("pseudonymizes outbound text inside and outside a request context", async () => {
+    // Fuori da una richiesta (trigger, job in coda) si usa un vault temporaneo: mai testo in chiaro.
+    expect(pseudonymizeOutbound("Il cliente Mario Rossi")).toBe("Il cliente {NOME_1}");
+    expect(stripPersonalDataForSearch("risarcimento Mario Rossi incidente")).toBe("risarcimento incidente");
+    expect(getActivePseudonymizationVault()).toBeUndefined();
     const inside = await withPseudonymization({ cliente: "Mario Rossi" }, () => pseudonymizeOutbound("Mario Rossi"));
     expect(inside).toBe("{NOME_1}");
+  });
+
+  it("uses one vault for all texts of an array, so the same person keeps the same placeholder", () => {
+    expect(pseudonymizeOutbound(["Il cliente Mario Rossi", "Rossi ha firmato", "Nessun dato"])).toEqual([
+      "Il cliente {NOME_1}",
+      "{COGNOME_1} ha firmato",
+      "Nessun dato",
+    ]);
+  });
+
+  it("removes placeholders already present in a search query", async () => {
+    const query = await withPseudonymization({}, () => stripPersonalDataForSearch("sentenze su {NOME_1} e appalti"));
+    expect(query).toBe("sentenze su e appalti");
   });
 
   it("restores data before storage and warns about leftover placeholders", async () => {

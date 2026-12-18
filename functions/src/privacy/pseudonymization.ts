@@ -607,20 +607,29 @@ export function containsPseudonymTokens(value: unknown): boolean {
 
 /**
  * Da usare per testi diretti a servizi esterni (embedding, API di terze parti): sostituisce
- * i dati personali con i segnaposto della richiesta corrente.
+ * i dati personali con i segnaposto della richiesta corrente. Fuori da una richiesta (trigger,
+ * job in coda) usa un vault temporaneo: il testo non esce mai in chiaro per una dimenticanza.
+ * Un array usa lo stesso vault per tutti i testi, così la stessa persona ha lo stesso segnaposto.
  */
-export function pseudonymizeOutbound(text: string): string {
+export function pseudonymizeOutbound<T extends string | string[]>(value: T): T {
   const vault = getActivePseudonymizationVault();
-  return vault ? vault.pseudonymize(text) : text;
+  if (vault) return vault.pseudonymize(value);
+  const temporary = new PseudonymizationVault();
+  try {
+    return temporary.pseudonymize(value);
+  } finally {
+    temporary.clear();
+  }
 }
 
 /**
  * Query per motori di ricerca esterni: i dati personali vengono rimossi del tutto,
- * perché un segnaposto non ha significato per il motore.
+ * perché un segnaposto non ha significato per il motore. Rimuove anche i segnaposto
+ * già presenti, per esempio in una query scritta dal modello.
  */
 export function stripPersonalDataForSearch(text: string): string {
   const pseudonymized = pseudonymizeOutbound(text);
-  if (pseudonymized === text) return text;
+  if (pseudonymized === text && !containsPseudonymTokens(text)) return text;
   return pseudonymized
     .replace(CANONICAL_TOKEN, " ")
     .replace(/[ \t]{2,}/g, " ")
@@ -718,6 +727,33 @@ function createStreamRestorer(vault: PseudonymizationVault) {
   };
 }
 
+type ModelRequestLike = { messages?: unknown } & Record<string, unknown>;
+type ModelContext = { onChunk?: (chunk: unknown) => void } & Record<string, unknown>;
+type ModelNext = (request?: ModelRequestLike, context?: ModelContext) => Promise<unknown>;
+
+/**
+ * Middleware di modello Genkit: si applica a OGNI chiamata al modello, compresi i giri del ciclo
+ * dei tool (maxTurns), dove il proxy su `generate` non arriva. Pseudonimizza i messaggi (anche i
+ * risultati dei tool: documenti, sentenze, pagine web) e ripristina la risposta, così i tool
+ * ricevono i dati originali e il modello vede sempre e solo segnaposto.
+ * Configurazione, tool e schema di output non sono contenuto dell'utente e restano invariati.
+ */
+export function pseudonymizationModelMiddleware(vault: PseudonymizationVault) {
+  return async (request: ModelRequestLike, context: ModelContext, next: ModelNext): Promise<unknown> => {
+    const safeRequest = { ...request, messages: vault.pseudonymize(request.messages) };
+    const onChunk = context?.onChunk;
+    const restorer = typeof onChunk === "function" ? createStreamRestorer(vault) : undefined;
+    const safeContext = restorer && onChunk
+      ? { ...context, onChunk: (chunk: unknown) => onChunk(restorer.push(chunk)) }
+      : context;
+
+    const response = await next(safeRequest, safeContext);
+    const tail = restorer?.flush();
+    if (tail !== undefined && onChunk) onChunk(tail);
+    return vault.restore(response);
+  };
+}
+
 export function pseudonymizeGenkit<T extends object>(instance: T): T {
   return new Proxy(instance, {
     get(target, property) {
@@ -730,7 +766,8 @@ export function pseudonymizeGenkit<T extends object>(instance: T): T {
         const vault = getActivePseudonymizationVault();
         if (!vault) return Reflect.apply(original, target, args);
 
-        const request = args[0];
+        // Una richiesta passata come stringa diventa { prompt }, per poter aggiungere il middleware.
+        const request = typeof args[0] === "string" ? { prompt: args[0] } : args[0];
         // Con DLP attivo, prima si arricchisce il vault con i dati trovati da DLP, poi si pseudonimizza.
         if (isDlpEnabled()) return enrichVaultWithDlp(vault, request).then(() => generate(vault, request, args.slice(1)));
         return generate(vault, request, args.slice(1));
@@ -752,6 +789,9 @@ export function pseudonymizeGenkit<T extends object>(instance: T): T {
           // The model identifier is configuration, not user content. Keep it
           // unchanged so a PII value cannot corrupt a provider/model name.
           if ("model" in request) safe.model = (request as Record<string, unknown>).model;
+          // Middleware aggiunto per ultimo: è il più vicino al modello e vede i messaggi definitivi.
+          const use = (request as { use?: unknown }).use;
+          safe.use = [...(Array.isArray(use) ? use : []), pseudonymizationModelMiddleware(vault)];
 
           if (containsPseudonymTokens({ prompt: safe.prompt, messages: safe.messages, system: safe.system })) {
             appendPseudonymInstruction(safe);
