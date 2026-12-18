@@ -168,6 +168,9 @@ export async function handleEmbeddingDocumentCreation(
         tipo_ordinanza: data.tipo_ordinanza || null,
         tipo_massima: data.tipo_massima || null,
         fascicoloId: data.fascicoloId || null,
+        // Come il documento: la ricerca filtra i chunk per fascicolo e per visibilità.
+        fascicoloIds: Array.isArray(data.fascicoloIds) ? data.fascicoloIds : [],
+        visibleTo: Array.isArray(data.visibleTo) ? data.visibleTo : [],
         user: data.user || null,
         nome_file: data.nome_file || null,
         createdAt: FieldValue.serverTimestamp()

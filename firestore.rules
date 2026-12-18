@@ -75,25 +75,56 @@ service cloud.firestore {
       );
     }
 
+    // Campi che solo il server scrive: chi vede il documento (visibleTo, condivisione del team) e
+    // l'esito dell'embedding. Un client che scrivesse visibleTo potrebbe far comparire un proprio
+    // testo nell'archivio e nelle ricerche AI di un altro utente.
+    function serverOnlyDocumentKeys() {
+      return ['visibleTo', 'embedding', 'isEmbeddingFinished', 'isEmbeddingFailed', 'lastVectorizedAt'];
+    }
+
+    // Collegamenti ai fascicoli: una lista, con un tetto ampio.
+    function validFascicoloIds(data) {
+      return !('fascicoloIds' in data)
+        || (data.fascicoloIds is list && data.fascicoloIds.size() <= 200);
+    }
+
+    // Testo da indicizzare: ogni blocco (circa 3.000 token) è un input dell'embedding, pagato da Jurio.
+    // 200 blocchi superano già quanto sta in un documento Firestore (1 MiB): il tetto ferma solo gli abusi.
+    function validTestoIntegrale(data) {
+      return !('testo_integrale' in data)
+        || data.testo_integrale is string
+        || (data.testo_integrale is list && data.testo_integrale.size() <= 200);
+    }
+
     match /documents/{docId} {
       allow read: if isVisibleTo() || isOwner();
-      allow create: if isOwnerOnCreate();
+      // Serve un piano attivo (anche la prova), come per l'analisi che produce il documento.
+      allow create: if isOwnerOnCreate()
+        && youClient()
+        && !request.resource.data.keys().hasAny(serverOnlyDocumentKeys())
+        && validFascicoloIds(request.resource.data)
+        && validTestoIntegrale(request.resource.data);
+      // Il proprietario rinomina il file e lo collega ai fascicoli; i chunk si allineano dal server.
       allow update: if isOwner()
         && request.resource.data.diff(resource.data)
              .affectedKeys()
-             .hasOnly(['nome_file']);
+             .hasOnly(['nome_file', 'fascicoloIds'])
+        && validFascicoloIds(request.resource.data);
+      // Anche senza piano: i propri dati si cancellano sempre. I chunk li cancella il server.
       allow delete: if isOwner();
     }
 
+    // Solo il server scrive i chunk (trigger dell'embedding e allineamento al documento).
     match /document_chunks/{chunkId} {
       allow read: if isVisibleTo() || isOwner();
-      allow create: if isOwnerOnCreate();
-      allow update: if false;
-      allow delete: if isOwner();
+      allow write: if false;
     }
 
     match /chats/{chatId} {
-      allow read, delete, update: if isOwner();
+      allow read, delete: if isOwner();
+      // Il proprietario non si cambia dal client: una chat girata a un altro comparirebbe tra le sue.
+      allow update: if isOwner()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['user']);
       allow create: if isOwnerOnCreate();
       match /messages/{messageId} {
         allow read, update, delete: if signedIn()
@@ -111,8 +142,12 @@ service cloud.firestore {
     match /fascicoli/{fascicoloId} {
       // resource == null: i listener possono sottoscriversi a un fascicolo non ancora creato
       allow read: if signedIn() && (resource == null || isVisibleTo() || isOwner());
-      allow create: if isOwnerOnCreate();
-      allow update, delete: if isOwner();
+      // visibleTo (condivisione con il team) e proprietario li scrive solo il server.
+      allow create: if isOwnerOnCreate()
+        && !request.resource.data.keys().hasAny(['visibleTo']);
+      allow update: if isOwner()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['user', 'visibleTo']);
+      allow delete: if isOwner();
       match /threads/{threadId} {
         allow read: if canAccessParentFascicolo(fascicoloId);
         allow create, update, delete: if signedIn()
@@ -135,10 +170,47 @@ service cloud.firestore {
       }
     }
 
+    // Campi del profilo che l'utente scrive dalla web app (registrazione, profilo, notifiche lette).
+    // Tutto il resto lo scrive solo il server: status, stripeCustomerId, assignedTeamId (su cui si
+    // basano sharesTeam e le regole di Storage), date delle email del ciclo di vita, ecc.
+    function userProfileKeys() {
+      return ['name', 'surname', 'avatar', 'role', 'isAdult', 'consents', 'email', 'readBroadcasts'];
+    }
+
+    // Si controllano solo i campi che cambiano: un valore vecchio fuori formato non blocca il resto.
+    function stringOrNull(value, maxLength) {
+      return value == null || (value is string && value.size() <= maxLength);
+    }
+
+    function validUserProfile(data, changed) {
+      return (!changed.hasAny(['name']) || stringOrNull(data.name, 200))
+        && (!changed.hasAny(['surname']) || stringOrNull(data.surname, 200))
+        && (!changed.hasAny(['role']) || stringOrNull(data.role, 200))
+        && (!changed.hasAny(['avatar']) || stringOrNull(data.avatar, 2048))
+        && (!changed.hasAny(['isAdult']) || data.isAdult is bool)
+        && (!changed.hasAny(['consents']) || (
+          data.consents is map
+          && data.consents.get('privacy', false) is bool
+          && data.consents.get('terms', false) is bool
+          && data.consents.get('comms', false) is bool
+          && data.consents.get('marketing', false) is bool
+        ))
+        && (!changed.hasAny(['readBroadcasts']) || data.readBroadcasts is list)
+        // Le email del server (team, ciclo di vita) usano questo campo: deve essere quella del login.
+        && (!changed.hasAny(['email']) || data.email == request.auth.token.get('email', null));
+    }
+
     match /users/{userId} {
       allow read: if isSelf(userId)
         || (resource != null && sharesTeam(resource.data));
-      allow write: if isSelf(userId);
+      allow create: if isSelf(userId)
+        && request.resource.data.keys().hasOnly(userProfileKeys())
+        && validUserProfile(request.resource.data, request.resource.data.keys().toSet());
+      allow update: if isSelf(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(userProfileKeys())
+        && validUserProfile(request.resource.data, request.resource.data.diff(resource.data).affectedKeys());
+      // L'account si cancella lato server (deleteAccount).
+      allow delete: if false;
       match /search_terms/{termId} {
         allow read, write: if isSelf(userId);
       }

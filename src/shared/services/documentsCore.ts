@@ -138,33 +138,9 @@ export async function deleteDocument(
   id: string
 ): Promise<void> {
   const db = await getDb();
-  const { doc, deleteDoc, writeBatch, collection, query, where, getDocs } =
-    await import("firebase/firestore");
-
-  if (collectionName !== "documents") {
-    await deleteDoc(doc(db, collectionName, id));
-    return;
-  }
-
-  const batch = writeBatch(db);
-  const mainDocRef = doc(db, "documents", id);
-  batch.delete(mainDocRef);
-
-  const auth = await import("firebase/auth");
-  const currentUser = auth.getAuth().currentUser;
-
-  const chunksQuery = query(
-    collection(db, "document_chunks"),
-    where("parentId", "==", id),
-    where("user", "==", currentUser?.uid)
-  );
-
-  const chunksSnapshot = await getDocs(chunksQuery);
-  chunksSnapshot.forEach((chunkDoc) => {
-    batch.delete(chunkDoc.ref);
-  });
-
-  await batch.commit();
+  const { doc, deleteDoc } = await import("firebase/firestore");
+  // I chunk di un documento li cancella il server (trigger syncDocumentChunks).
+  await deleteDoc(doc(db, collectionName, id));
 }
 
 export async function renameDocument(id: string, name: string): Promise<void> {

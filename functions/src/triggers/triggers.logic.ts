@@ -1,6 +1,7 @@
 import { FirestoreEvent, Change, DocumentSnapshot, QueryDocumentSnapshot } from "firebase-functions/v2/firestore";
 import { getAdminStorage } from "../_deps";
 import { applyTeamVisibility } from "./_helper";
+import { handleFascicoloDeleted } from "./documentChunks.logic";
 import { enqueueContactEmail }  from "../email/comms/logic";
 import { logSafeError } from "../_logging";
 
@@ -11,7 +12,13 @@ export async function handleFileCreation(
   if (!change) return;
   const snapBefore = change.before;
   const snapAfter = change.after;
-  if (!snapAfter.exists) return;
+  if (!snapAfter.exists) {
+    // Fascicolo cancellato: documenti scollegati, thread e messaggi rimasti cancellati.
+    if (snapBefore.exists) {
+      await handleFascicoloDeleted(snapBefore.id, snapBefore.ref);
+    }
+    return;
+  }
   const dataBefore = snapBefore.exists ? snapBefore.data() : null;
   const dataAfter = snapAfter.data();
   if (!dataAfter) return;

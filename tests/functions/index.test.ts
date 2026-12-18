@@ -45,6 +45,7 @@ const mocks = vi.hoisted(() => {
     "handleEmbeddingManualCreation",
     "handleGenerateStaticStatsJson",
     "handleFileCreation",
+    "handleDocumentWritten",
     "handleProcessContacts",
     "executeTasksDowngrade",
     "computeAndSaveWeeklyStats",
@@ -177,6 +178,9 @@ vi.mock("../../functions/src/triggers/embedding.logic", () => ({
   handleEmbeddingDocumentCreation: mocks.handlers.handleEmbeddingDocumentCreation,
   handleEmbeddingManualCreation: mocks.handlers.handleEmbeddingManualCreation,
 }));
+vi.mock("../../functions/src/triggers/documentChunks.logic", () => ({
+  handleDocumentWritten: mocks.handlers.handleDocumentWritten,
+}));
 vi.mock("../../functions/src/triggers/sentenceAnonymization.logic", () => ({
   handleSentenceAnonymization: mocks.handlers.handleSentenceAnonymization,
 }));
@@ -292,7 +296,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(61);
+    expect(exportedRegistrations).toHaveLength(62);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -341,6 +345,7 @@ describe("functions/src/index", () => {
     ["processDoctrineEmbedding", "handleEmbeddingCreation"],
     ["processManualEmbedding", "handleEmbeddingManualCreation"],
     ["processFileCreation", "handleFileCreation"],
+    ["syncDocumentChunks", "handleDocumentWritten"],
   ] as const)("dispatches %s document events to %s", async (exportName, mockName) => {
     // Arrange
     const event = { id: "event-1" };

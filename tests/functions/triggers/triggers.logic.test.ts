@@ -9,11 +9,13 @@ const mocks = vi.hoisted(() => ({
   publicUrl: vi.fn(() => "https://storage.test/dataConfig.json"),
   file: vi.fn(),
   bucket: vi.fn(),
+  handleFascicoloDeleted: vi.fn(),
 }));
 
 vi.mock("@functions/_deps", () => ({ getAdminStorage: mocks.getAdminStorage }));
 vi.mock("@functions/triggers/_helper", () => ({ applyTeamVisibility: mocks.applyTeamVisibility }));
 vi.mock("@functions/email/comms/logic", () => ({ enqueueContactEmail: mocks.enqueueContactEmail }));
+vi.mock("@functions/triggers/documentChunks.logic", () => ({ handleFascicoloDeleted: mocks.handleFascicoloDeleted }));
 
 import {
   handleFileCreation,
@@ -45,6 +47,16 @@ describe("Firestore trigger handlers", () => {
     // Assert
     expect(mocks.applyTeamVisibility).toHaveBeenCalledOnce();
     expect(mocks.applyTeamVisibility).toHaveBeenCalledWith(snapshot.ref, { user: "u-1" });
+  });
+
+  it("alla cancellazione di un fascicolo scollega i documenti e non tocca la visibilità del team", async () => {
+    const ref = { id: "f-1" };
+    const event = { data: { before: { exists: true, id: "f-1", ref }, after: { exists: false } } };
+
+    await handleFileCreation(event as never);
+
+    expect(mocks.handleFascicoloDeleted).toHaveBeenCalledWith("f-1", ref);
+    expect(mocks.applyTeamVisibility).not.toHaveBeenCalled();
   });
 
   it("filters non-weekly stats and writes normalized weekly stats to public storage", async () => {
