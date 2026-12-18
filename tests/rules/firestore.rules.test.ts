@@ -5,6 +5,8 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { as, createRulesEnv, seedFirestore } from "./_env";
+import firebase from "firebase/compat/app";
+import "firebase/compat/firestore";
 
 let env: RulesTestEnvironment;
 
@@ -345,11 +347,76 @@ describe("oauth_codes", () => {
 });
 
 describe("contacts", () => {
+  // ID nel formato automatico di Firestore (20 caratteri alfanumerici), come addDoc.
+  const ID = "AbCdEfGhIj0123456789";
+  const contact = (overrides: Record<string, unknown> = {}) => ({
+    name: "Ada Lovelace",
+    email: "ada@example.test",
+    subject: "Accesso",
+    message: "Non riesco ad accedere al profilo.",
+    consent: true,
+    page: "/contatti",
+    userAgent: "Mozilla/5.0",
+    createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+    ...overrides,
+  });
+
   it("il modulo di contatto scrive anche senza login, leggono solo gli admin", async () => {
-    await assertSucceeds(db().doc("contacts/c1").set({ email: "x@example.test" }));
-    await assertFails(db("alice").doc("contacts/c1").get());
-    await assertSucceeds(db("admin").doc("contacts/c1").get());
-    await assertFails(db().doc("contacts/c1").set({ email: "y@example.test" }, { merge: true }));
+    await assertSucceeds(db().doc(`contacts/${ID}`).set(contact()));
+    await assertFails(db("alice").doc(`contacts/${ID}`).get());
+    await assertSucceeds(db("admin").doc(`contacts/${ID}`).get());
+    await assertFails(db().doc(`contacts/${ID}`).set(contact({ subject: "Altro" }), { merge: true }));
+  });
+
+  it("accetta page e userAgent assenti o null", async () => {
+    const minimal: Record<string, unknown> = contact();
+    delete minimal.page;
+    delete minimal.userAgent;
+    await assertSucceeds(db().doc("contacts/AbCdEfGhIj0123456780").set(minimal));
+    await assertSucceeds(db().doc("contacts/AbCdEfGhIj0123456781").set(contact({ page: null, userAgent: null })));
+  });
+
+  it("rifiuta un ID scelto dal client: finirebbe nelle email come numero di ticket", async () => {
+    await assertFails(db().doc("contacts/www-sito-falso-it").set(contact()));
+    await assertFails(db().doc("contacts/c1").set(contact()));
+  });
+
+  it.each([
+    ["campi in più", { link: "https://sito-falso.example" }],
+    ["nome vuoto", { name: "" }],
+    ["nome oltre 100 caratteri", { name: "a".repeat(101) }],
+    ["email senza dominio", { email: "ada@" }],
+    ["email con spazi", { email: "ada @example.test" }],
+    ["email oltre 254 caratteri", { email: `${"a".repeat(250)}@example.test` }],
+    ["oggetto oltre 200 caratteri", { subject: "s".repeat(201) }],
+    ["messaggio sotto 10 caratteri", { message: "breve" }],
+    ["messaggio oltre 5000 caratteri", { message: "m".repeat(5001) }],
+    ["senza consenso", { consent: false }],
+    ["page non testuale", { page: 42 }],
+    ["userAgent oltre 500 caratteri", { userAgent: "u".repeat(501) }],
+    ["data scelta dal client", { createdAt: new Date("2020-01-01") }],
+  ])("rifiuta: %s", async (_case, overrides) => {
+    await assertFails(db().doc(`contacts/${ID}`).set(contact(overrides)));
+  });
+
+  it("rifiuta un messaggio senza i campi obbligatori", async () => {
+    const withoutSubject: Record<string, unknown> = contact();
+    delete withoutSubject.subject;
+    await assertFails(db().doc(`contacts/${ID}`).set(withoutSubject));
+  });
+
+  it("accetta i valori al limite", async () => {
+    await assertSucceeds(db().doc(`contacts/${ID}`).set(contact({
+      name: "a".repeat(100), subject: "s".repeat(200), message: "m".repeat(5000), userAgent: "u".repeat(500),
+    })));
+  });
+});
+
+describe("contact_limits", () => {
+  it("i contatori dei limiti del modulo contatti sono solo del server", async () => {
+    await assertFails(db().doc("contact_limits/day_2026-12-18").get());
+    await assertFails(db("admin").doc("contact_limits/day_2026-12-18").set({ confirmations: 0 }));
+    await assertFails(db("alice").doc("contact_limits/day_2026-12-18").set({ confirmations: 0 }));
   });
 });
 

@@ -167,6 +167,29 @@ describe("Contact Service - createContact Suite", () => {
       expect(docId).toBe("contact_doc_789");
     });
 
+    test.each([
+      ["name", { name: "a".repeat(101) }, "Nome troppo lungo"],
+      ["email", { email: `${"a".repeat(250)}@example.it` }, "Email troppo lunga"],
+      ["subject", { subject: "s".repeat(201) }, "Oggetto troppo lungo"],
+      ["message", { message: "m".repeat(5001) }, "Messaggio troppo lungo"],
+    ])("rifiuta %s oltre la lunghezza ammessa dalle regole", async (_field, override, error) => {
+      const input: CreateContactInput = {
+        name: "Ada", email: "ada@example.it", subject: "Accesso", message: "Messaggio di prova.", consent: true, ...override,
+      };
+      await expect(createContact(input)).rejects.toThrow(error);
+      expect(mockAddDoc).not.toHaveBeenCalled();
+    });
+
+    test("tronca page e userAgent alle lunghezze ammesse dalle regole", async () => {
+      await createContact({
+        name: "Ada", email: "ada@example.it", subject: "Accesso", message: "Messaggio di prova.", consent: true,
+        page: "/".repeat(300), userAgent: "u".repeat(800),
+      });
+      const payload = mockAddDoc.mock.calls[0][1] as { page: string; userAgent: string };
+      expect(payload.page).toHaveLength(200);
+      expect(payload.userAgent).toHaveLength(500);
+    });
+
     test("imposta page e userAgent a null se omessi dall'input", async () => {
       const input: CreateContactInput = {
         name: "Avv. Luca Verdi",

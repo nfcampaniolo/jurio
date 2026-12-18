@@ -7,7 +7,7 @@ import {
   renderEmailLayout,
   trackedUrl,
 } from "../../../functions/src/email/_layout";
-import { generateRequestEmail, generateWelcomeEmail } from "../../../functions/src/email/comms/html";
+import { generateContactNotificationEmail, generateWelcomeEmail } from "../../../functions/src/email/comms/html";
 import { generateVoucherInviteEmail } from "../../../functions/src/email/team/html";
 import { generateInternalPurchaseNotificationEmail } from "../../../functions/src/email/plans/html";
 
@@ -70,7 +70,7 @@ describe("email layout", () => {
 
     // Act
     const welcome = generateWelcomeEmail(payload);
-    const request = generateRequestEmail(payload, "T-1", payload, payload);
+    const request = generateContactNotificationEmail(payload, payload, "T-1", payload, payload);
     const invite = generateVoucherInviteEmail(payload, payload);
     const internal = generateInternalPurchaseNotificationEmail({
       customerEmail: payload, uid: "u", planId: "p", amountLabel: "1 EUR", provider: "stripe",

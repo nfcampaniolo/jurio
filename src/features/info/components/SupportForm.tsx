@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "react-hot-toast";
-import { createContact } from "@/features/info/hooks/contact";
+import { createContact, CONTACT_FIELD_LIMITS } from "@/features/info/hooks/contact";
 // RIMOSSO: import { Loader2 } from "lucide-react";
 
 export type FormState = {
@@ -71,6 +71,7 @@ export const SupportForm: React.FC = () => {
     if (!form.email.trim() || !isValidEmail(form.email)) e.email = "Email non valida";
     if (!form.subject.trim()) e.subject = "Oggetto richiesto";
     if (form.message.trim().length < 10) e.message = "Descrivi meglio il problema (min. 10 caratteri)";
+    else if (form.message.trim().length > CONTACT_FIELD_LIMITS.message) e.message = `Massimo ${CONTACT_FIELD_LIMITS.message} caratteri`;
     if (!form.consent) e.consent = "Necessario per gestire il ticket";
     return e;
   }, [form]);
@@ -184,6 +185,7 @@ export const SupportForm: React.FC = () => {
               <Input
                 id="name" name="name" type="text" placeholder="Mario Rossi"
                 value={form.name} onChange={onChange("name")} onBlur={onBlur("name")} disabled={disabled}
+                maxLength={CONTACT_FIELD_LIMITS.name}
                 className={show("name") ? "border-red-500/50" : ""}
                 aria-invalid={show("name")}
               />
@@ -194,6 +196,7 @@ export const SupportForm: React.FC = () => {
               <Input
                 id="email" name="email" type="email" placeholder="mario@esempio.it"
                 value={form.email} onChange={onChange("email")} onBlur={onBlur("email")} disabled={disabled}
+                maxLength={CONTACT_FIELD_LIMITS.email}
                 className={show("email") ? "border-red-500/50" : ""}
                 aria-invalid={show("email")}
               />
@@ -206,6 +209,7 @@ export const SupportForm: React.FC = () => {
             <Input
               id="subject" name="subject" type="text" placeholder="Es. Problema accesso, Bug report..."
               value={form.subject} onChange={onChange("subject")} onBlur={onBlur("subject")} disabled={disabled}
+                maxLength={CONTACT_FIELD_LIMITS.subject}
               className={show("subject") ? "border-red-500/50" : ""}
               aria-invalid={show("subject")}
             />
@@ -218,6 +222,7 @@ export const SupportForm: React.FC = () => {
               id="message" name="message" rows={5}
               placeholder="Fornisci quanti più dettagli possibili..."
               value={form.message} onChange={onChange("message")} onBlur={onBlur("message")} disabled={disabled}
+              maxLength={CONTACT_FIELD_LIMITS.message}
               className={cx(
                 "w-full px-3.5 py-2.5 rounded-md border border-(--color-border) bg-(--color-bg) text-sm text-(--color-text) font-light placeholder:text-(--color-muted) outline-none focus:border-(--color-text) transition-colors resize-y min-h-36",
                 show("message") ? "border-red-500/50" : ""
