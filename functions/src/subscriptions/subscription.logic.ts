@@ -9,7 +9,7 @@ import { JURIO_USAGE_LIMITS } from "../_constants";
 import { getDb, getAdminAuth } from "../_deps";
 import { GetRegisterResponse, GetPriceRequestBody, GetPriceResponse, ApplyCouponRequestBody, ApplyCouponResponse } from "./_interfaces";
 import { enqueueWelcomeEmail } from "../email/comms/logic";
-import { scheduleDowngradeTask } from "../schedules/schedule.logic"
+import { tryScheduleDowngradeTask } from "../schedules/schedule.logic";
 import { logSafeError } from "../_logging";
 
 const db = getDb();
@@ -85,20 +85,8 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
 
     // 4. Pianificazione Task Downgrade su Cloud Tasks
     if (out.created && typeof out.expireSec === "number") {
-      const currentProjectId = process.env.PROJECT_ID || "jurio-it";
-      const taskServiceAccount = process.env.TASK_SERVICE_ACCOUNT || "130993418358-compute@developer.gserviceaccount.com";
-      const dynamicTargetUrl = `https://europe-west1-${currentProjectId}.cloudfunctions.net/tasksDowngrade`;
-
       try {
-        await scheduleDowngradeTask({
-          projectId: currentProjectId,
-          location: "europe-west1",
-          queue: "subscription-expire",
-          targetUrl: dynamicTargetUrl,
-          serviceAccountEmail: taskServiceAccount,
-          uid,
-          expireSec: out.expireSec,
-        });
+        await tryScheduleDowngradeTask(uid, out.expireSec);
       } catch (taskErr) {
         logSafeError("REGISTRATION_DOWNGRADE_TASK_SCHEDULE_FAILED", taskErr);
       }

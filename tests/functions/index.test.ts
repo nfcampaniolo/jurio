@@ -516,6 +516,16 @@ describe("functions/src/index", () => {
     expect(errorLog).toHaveBeenCalledWith("MARKETING_EMAILS_CRON_FAILED", { errorType: "Error" });
   });
 
+  it("gives tasksDowngrade the same task secrets as the functions that create the tasks", () => {
+    // Il token OIDC si verifica con audience e service account con cui la task è stata creata.
+    const secretsOf = (name: string) =>
+      ((functions as unknown as Record<string, { options: { secrets?: string[] } }>)[name].options.secrets ?? []);
+    for (const creator of ["getRegister", "stripeWebhook"]) {
+      expect(secretsOf(creator)).toEqual(expect.arrayContaining(["PROJECT_ID", "TASK_SERVICE_ACCOUNT"]));
+    }
+    expect(secretsOf("tasksDowngrade")).toEqual(["PROJECT_ID", "TASK_SERVICE_ACCOUNT"]);
+  });
+
   it("gives the unsubscribe endpoint the link secret and small resources", () => {
     // Arrange
     const registration = functions.emailUnsubscribe as unknown as { options: Record<string, unknown> };

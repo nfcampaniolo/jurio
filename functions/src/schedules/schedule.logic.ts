@@ -35,17 +35,28 @@ export async function scheduleDowngradeTask(args: {
   }
 }
 
+/**
+ * Destinazione e identità delle task di downgrade. Le stesse servono a crearle (audience del token OIDC e
+ * service account che lo firma) e a verificarle in tasksDowngrade: se cambiano qui, cambiano in entrambi i punti.
+ */
+export function downgradeTaskTarget(): { projectId: string; url: string; serviceAccountEmail: string } {
+  const projectId = process.env.PROJECT_ID || "jurio-it";
+  return {
+    projectId,
+    url: `https://europe-west1-${projectId}.cloudfunctions.net/tasksDowngrade`,
+    serviceAccountEmail: process.env.TASK_SERVICE_ACCOUNT || "130993418358-compute@developer.gserviceaccount.com",
+  };
+}
+
 export async function tryScheduleDowngradeTask(uid: string, expireSec: number) {
-  const currentProjectId = process.env.PROJECT_ID || "jurio-it";
-  const taskServiceAccount = process.env.TASK_SERVICE_ACCOUNT || "130993418358-compute@developer.gserviceaccount.com";
-  const dynamicTargetUrl = `https://europe-west1-${currentProjectId}.cloudfunctions.net/tasksDowngrade`;
+  const target = downgradeTaskTarget();
 
   await scheduleDowngradeTask({
-    projectId: currentProjectId,
+    projectId: target.projectId,
     location: "europe-west1",
     queue: "subscription-expire",
-    targetUrl: dynamicTargetUrl,
-    serviceAccountEmail: taskServiceAccount,
+    targetUrl: target.url,
+    serviceAccountEmail: target.serviceAccountEmail,
     uid,
     expireSec,
   });

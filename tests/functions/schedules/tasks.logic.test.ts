@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
 const mocks = vi.hoisted(() => ({
+  requireCloudTasksOidc: vi.fn(),
   weeklyDb: { collection: vi.fn() },
   db: {
     collection: vi.fn(),
@@ -69,6 +70,7 @@ vi.mock("@functions/email/_helper", () => ({
   calculateReportData: mocks.calculateReportData,
   WORD_AI_MINUTES: { research: 7, case_law: 7, review: 10, redraft: 15, ask: 3 },
 }));
+vi.mock("@functions/schedules/_taskAuth", () => ({ requireCloudTasksOidc: mocks.requireCloudTasksOidc }));
 vi.mock("@functions/email/plans/logic", () => ({
   enqueueMonthlyUsageEmail: mocks.enqueueMonthlyUsageEmail,
   enqueueDowngradeEmail: mocks.enqueueDowngradeEmail,
@@ -110,6 +112,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.setSystemTime(new Date(2026, 9, 15, 12));
+    mocks.requireCloudTasksOidc.mockResolvedValue(undefined);
     mocks.getDb.mockReturnValue(mocks.db);
     mocks.weeklyDb.collection.mockImplementation((name: string) => name === "sentences"
       ? { count: mocks.count, where: mocks.where }
@@ -353,7 +356,50 @@ describe("scheduled aggregation and downgrade tasks", () => {
     expect(mocks.db.runTransaction).not.toHaveBeenCalled();
   });
 
-  it("returns 404 when transaction cannot find the user", async () => {
+  it("rejects calls without a valid Cloud Tasks OIDC token before touching data", async () => {
+    mocks.requireCloudTasksOidc.mockRejectedValueOnce(new Error("invalid_token"));
+    const res = response();
+
+    await executeTasksDowngrade(
+      { method: "POST", headers: {}, body: { uid: "user-1", expireSec: 2 } } as never,
+      res as never
+    );
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(mocks.db.collection).not.toHaveBeenCalled();
+    expect(mocks.db.runTransaction).not.toHaveBeenCalled();
+  });
+
+  it("checks the token against the task URL and the service account that creates the tasks", async () => {
+    mocks.requireCloudTasksOidc.mockRejectedValueOnce(new Error("stop"));
+    await executeTasksDowngrade({ method: "POST", body: {} } as never, response() as never);
+
+    expect(mocks.requireCloudTasksOidc).toHaveBeenCalledWith(expect.anything(), {
+      audience: "https://europe-west1-jurio-it.cloudfunctions.net/tasksDowngrade",
+      serviceAccountEmail: "130993418358-compute@developer.gserviceaccount.com",
+    });
+  });
+
+  it("never downgrades before the current expiry and lets Cloud Tasks retry", async () => {
+    const future = Date.now() + 3_600_000;
+    mocks.db.collection.mockImplementation((name: string) => ({
+      doc: vi.fn(() => name === "register"
+        ? { get: vi.fn(async () => ({ exists: true, data: () => ({ expire: firestoreModule.Timestamp.fromMillis(future) }) })) }
+        : mocks.userRef),
+    }));
+    const res = response();
+
+    await executeTasksDowngrade(
+      { method: "POST", body: { uid: "user-1", expireSec: Math.floor(future / 1000) } } as never,
+      res as never
+    );
+
+    expect(res.status).toHaveBeenCalledWith(425);
+    expect(res.json).toHaveBeenCalledWith({ ok: false, skipped: "not_expired_yet" });
+    expect(mocks.db.runTransaction).not.toHaveBeenCalled();
+  });
+
+  it("answers 200 for a deleted user so Cloud Tasks stops retrying", async () => {
     // Arrange
     mocks.db.collection.mockImplementation((name: string) => ({
       doc: vi.fn(() => name === "register"
@@ -367,8 +413,8 @@ describe("scheduled aggregation and downgrade tasks", () => {
     await executeTasksDowngrade({ method: "POST", body: { uid: "user-1", expireSec: 2 } } as never, res as never);
 
     // Assert
-    expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.json).toHaveBeenCalledWith({ error: "User not found" });
+    expect(res.status).toHaveBeenCalledWith(200);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, skipped: "user_not_found" });
     expect(mocks.enqueueDowngradeEmail).not.toHaveBeenCalled();
   });
 
