@@ -106,6 +106,19 @@ describe("doctrine vector search endpoint", () => {
     });
   });
 
+  it("sends the query to OpenAI pseudonymized", async () => {
+    const { executeVectorSearchDoctrine } = await import("@functions/research/doctrine.logic");
+
+    await executeVectorSearchDoctrine(
+      { method: "POST", body: { query: "responsabilità del notaio Mario Rossi" } } as never,
+      response() as never
+    );
+
+    expect(mocks.embeddingCreate).toHaveBeenCalledWith(expect.objectContaining({
+      input: "Contesto giuridico italiano dottrinale: responsabilità del notaio {NOME_1}",
+    }));
+  });
+
   it("re-ranks candidates by query keywords, drops distant ones and trims to the limit", async () => {
     // Arrange
     mocks.get.mockResolvedValue({

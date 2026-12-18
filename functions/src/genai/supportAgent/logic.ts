@@ -10,7 +10,7 @@ import { FirestoreEvent, QueryDocumentSnapshot } from "firebase-functions/v2/fir
 import * as admin from "firebase-admin";
 import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
-import { withPseudonymization } from "../../privacy/pseudonymization";
+import { pseudonymizeOutbound, withPseudonymization } from "../../privacy/pseudonymization";
 
 const db = getDb();
 // Il trigger parte dal messaggio utente ma l'estrazione analizza l'intero thread
@@ -257,7 +257,8 @@ export async function executeGenerateEmbedding(req: Request, res: Response): Pro
     const oaClient = new OpenAI({ apiKey: oaApiKey });
     const embeddingResponse = await oaClient.embeddings.create({
       model: "text-embedding-3-small", 
-      input: textToEmbed,
+      // Servizio esterno (OpenAI): i dati personali diventano segnaposto.
+      input: pseudonymizeOutbound(textToEmbed),
       dimensions: 1536 // Manteniamo la coerenza con i vettori attuali di Firestore
     });
 

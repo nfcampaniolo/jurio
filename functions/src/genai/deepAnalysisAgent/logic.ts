@@ -10,6 +10,7 @@ import { researchAnalysisFlow, refineResearchFlow, generateSynthesisReportFlow }
 import { reportDeepAnalysisProgress } from "./_progress";
 import { ATTACHMENT_REQUIRED_MESSAGE, mentionsAttachment } from "./_attachments";
 import { logSafeError } from "../../_logging";
+import { withPseudonymization } from "../../privacy/pseudonymization";
 import {
   createDeepAnalysisCorrelationId,
   getSafeErrorType,
@@ -248,7 +249,16 @@ export async function executeDeepAnalysis(req: Request, res: Response): Promise<
   });
 }
 
+/**
+ * Il job gira in un trigger Firestore, fuori da withSecureApiEndpoint: senza questo contesto
+ * modello, embedding e Tavily riceverebbero quesito e documenti in chiaro. Un solo vault per
+ * tutto il job, così la stessa persona ha lo stesso segnaposto in ogni fase.
+ */
 export async function processDeepAnalysisJob(sessionId: string): Promise<void> {
+  return withPseudonymization({}, () => runDeepAnalysisJob(sessionId));
+}
+
+async function runDeepAnalysisJob(sessionId: string): Promise<void> {
   const sessionRef = db.collection("deep_analysis_sessions").doc(sessionId);
   const job = await db.runTransaction(async (transaction) => {
     const sessionSnap = await transaction.get(sessionRef);

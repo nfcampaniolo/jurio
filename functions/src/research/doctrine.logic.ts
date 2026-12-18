@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { FieldValue } from "firebase-admin/firestore";
+import { pseudonymizeOutbound } from "../privacy/pseudonymization";
 import { getOpenAIClient, authenticateRequest, applyFirestoreFilters, safeTruncateText, parseLimitParam, handleVectorSearchError } from "./_helper";
 import { corsHandlerDomain, validateUserPlanAndLimits } from "../_utils";
 import { getDb } from "../_deps";
@@ -46,7 +47,8 @@ export async function executeVectorSearchDoctrine(req: Request, res: Response): 
         validateUserPlanAndLimits(uid, "research"),
         client.embeddings.create({
           model: "text-embedding-3-small",
-          input: `Contesto giuridico italiano dottrinale: ${queryText}`,
+          // Servizio esterno (OpenAI): i dati personali della query diventano segnaposto.
+          input: pseudonymizeOutbound(`Contesto giuridico italiano dottrinale: ${queryText}`),
           dimensions: 1536,
         }),
       ]);

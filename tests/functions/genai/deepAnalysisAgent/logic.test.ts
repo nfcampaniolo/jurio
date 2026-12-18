@@ -13,14 +13,18 @@ vi.mock("@functions/_utils", () => ({
   validateUserPlanAndLimits: mocks.validate, withSecureApiEndpoint: mocks.secure,
 }));
 vi.mock("@functions/genai/_utils", () => ({ assertResourceOwner: vi.fn() }));
-vi.mock("firebase-admin", () => ({ firestore: { FieldValue: { serverTimestamp: vi.fn(() => "timestamp") } } }));
+vi.mock("firebase-admin", () => ({
+  firestore: { FieldValue: { serverTimestamp: vi.fn(() => "timestamp") }, Timestamp: class {} },
+}));
 vi.mock("@functions/genai/deepAnalysisAgent/flow", () => ({
   researchAnalysisFlow: mocks.research, refineResearchFlow: mocks.refine, generateSynthesisReportFlow: mocks.synthesis,
 }));
 
 import {
-  createDeepAnalysisTitle, executeDeepAnalysis, normalizeDeepAnalysisDocs, resolveDeepAnalysisConfig,
+  createDeepAnalysisTitle, executeDeepAnalysis, normalizeDeepAnalysisDocs, processDeepAnalysisJob,
+  resolveDeepAnalysisConfig,
 } from "@functions/genai/deepAnalysisAgent/logic";
+import { getActivePseudonymizationVault } from "@functions/privacy/pseudonymization";
 
 describe("deep-analysis request helpers", () => {
   beforeEach(() => {
@@ -126,5 +130,31 @@ describe("deep-analysis request helpers", () => {
     expect(res.status).toHaveBeenCalledWith(404);
     expect(res.json).toHaveBeenCalledWith({ error: "Session not found." });
     expect(mocks.refine).not.toHaveBeenCalled();
+  });
+});
+
+describe("processDeepAnalysisJob", () => {
+  it("esegue il job in un contesto di pseudonimizzazione, che si chiude alla fine", async () => {
+    vi.clearAllMocks();
+    const sessionRef = { set: vi.fn(), update: vi.fn(), get: vi.fn() };
+    const batch = { update: vi.fn(), set: vi.fn(), commit: vi.fn().mockResolvedValue(undefined) };
+    const job = { id: "job-1", status: "queued", action: "start_research", userId: "u1", prompt: "Il cliente Mario Rossi", docs: [] };
+    mocks.db.collection.mockImplementation(() => ({ doc: () => sessionRef }));
+    (mocks.db as unknown as { batch: () => typeof batch }).batch = () => batch;
+    mocks.db.runTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ job, userId: "u1" }) }), update: vi.fn() })
+    );
+    let vaultDuringFlow: unknown;
+    mocks.research.mockImplementation(async () => {
+      vaultDuringFlow = getActivePseudonymizationVault();
+      return { inquadramento: {}, mappaDialettica: { puntiAperti: [] }, mappaConcettuale: { sourceIds: [] } };
+    });
+
+    await processDeepAnalysisJob("session-1");
+
+    expect(mocks.research).toHaveBeenCalledTimes(1);
+    expect(vaultDuringFlow).toBeDefined();
+    expect(getActivePseudonymizationVault()).toBeUndefined();
+    expect(batch.commit).toHaveBeenCalled();
   });
 });
