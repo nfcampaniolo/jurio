@@ -426,6 +426,19 @@ export const syncDocumentChunks = onDocumentWritten(
   }
 );
 
+// Registro dei consensi dell'account: a ogni cambio di users.consents un evento con data, origine e versioni.
+export const recordAccountConsents = onDocumentWritten(
+  {
+    document: "users/{userId}",
+    timeoutSeconds: 60,
+    memory: "256MiB",
+  },
+  async (event) => {
+    const { handleAccountConsentsWritten } = await import("./privacy/accountConsents.logic.js");
+    return handleAccountConsentsWritten(event);
+  }
+);
+
 export const processFileCreation = onDocumentWritten(
   {
     document: "fascicoli/{fascicoloId}", 

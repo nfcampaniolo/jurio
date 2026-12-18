@@ -285,6 +285,18 @@ describe("users", () => {
   it("non si scrive il profilo di un altro", async () => {
     await assertFails(db("alice").doc("users/bob").set({ name: "x" }, { merge: true }));
   });
+
+  it("lo storico dei consensi lo legge solo il titolare, anche se i colleghi vedono il profilo", async () => {
+    await seedFirestore(env, { "users/bob/consent_events/e1": { source: "registrazione" } });
+    await assertSucceeds(db("bob").doc("users/bob/consent_events/e1").get());
+    await assertSucceeds(db("bob").collection("users/bob/consent_events").get());
+    await assertFails(db("alice").doc("users/bob/consent_events/e1").get());
+  });
+
+  it("lo storico dei consensi lo scrive solo il server", async () => {
+    await assertFails(db("bob").doc("users/bob/consent_events/e2").set({ source: "profilo" }));
+    await assertFails(db("bob").doc("users/bob/consent_events/e1").delete());
+  });
 });
 
 describe("register (piano dell'utente)", () => {
