@@ -23,6 +23,23 @@ const REPLY_INVITE = paragraph(
 /** Versione dei Termini richiamata nella conferma d'ordine: deve coincidere con public/termini.html (c'è un test). */
 export const TERMS_VERSION = "2.0";
 
+const TERMS_URL = `${SITE_URL}/termini`;
+const TERMS_LINK = link(TERMS_URL, "Termini e condizioni");
+const WITHDRAWAL_LINK = link(`${TERMS_URL}#recesso`, "art. 4 dei Termini");
+const WITHDRAWAL_FORM_LINK = link(`${TERMS_URL}#modulo-recesso`, "modulo di recesso");
+const CONTACT_LINK = link("mailto:contatti@jurio.it", "contatti@jurio.it");
+
+/** Conferma d'ordine: Termini accettati e recesso del consumatore (art. 51, comma 7, Codice del consumo). */
+const PURCHASE_TERMS_SECTION = [
+  sectionLabel("Condizioni e recesso"),
+  paragraph(`L'acquisto è regolato dai ${TERMS_LINK} (versione ${TERMS_VERSION}).`),
+  paragraph(
+    "Se hai acquistato come consumatore, cioè per scopi estranei alla tua attività professionale, " +
+      `puoi recedere entro 14 giorni dalla data di acquisto scrivendo a ${CONTACT_LINK}, anche con il ${WITHDRAWAL_FORM_LINK}. ` +
+      `Condizioni e rimborso sono all'${WITHDRAWAL_LINK}.`,
+  ),
+].join("\n");
+
 const MCP_ACCESS_NOTE = "La ricerca sulla piattaforma e il connettore Jurio in Claude, ChatGPT e Mistral Vibe smettono di rispondere finché non attivi un piano.";
 
 export interface DowngradeEmailOptions {
@@ -179,9 +196,7 @@ export const generatePurchaseEmail = (
       ${detailsTable(rows)}
       ${giorniConvertiti ? paragraph(`Abbiamo aggiunto <strong>${giorniConvertiti.days === 1 ? "1 giorno" : `${giorniConvertiti.days} giorni`}</strong> al nuovo periodo: è il valore dei giorni che restavano sul tuo piano ${escapeHtml(giorniConvertiti.fromPlan)}. La data di scadenza qui sopra li comprende già.`) : ""}
       ${callout("Il piano è <strong>una tantum</strong>: non prevede rinnovi automatici né addebiti ricorrenti. Alla scadenza potrai scegliere liberamente se acquistare un nuovo periodo.", "accent")}
-      ${sectionLabel("Condizioni e recesso")}
-      ${paragraph(`L'acquisto è regolato dai ${link(`${SITE_URL}/termini`, "Termini e condizioni")} (versione ${TERMS_VERSION}).`)}
-      ${paragraph(`Se hai acquistato come consumatore, cioè per scopi estranei alla tua attività professionale, puoi recedere entro 14 giorni dalla data di acquisto scrivendo a ${link("mailto:contatti@jurio.it", "contatti@jurio.it")}, anche con il ${link(`${SITE_URL}/termini#modulo-recesso`, "modulo di recesso")}. Condizioni e rimborso sono all'${link(`${SITE_URL}/termini#recesso`, "art. 4 dei Termini")}.`)}
+      ${PURCHASE_TERMS_SECTION}
       ${button(SITE_URL, "Accedi a Jurio")}
     `,
     footerNote: `Conserva questa email come conferma dell'acquisto. Puoi verificare in ogni momento stato e scadenza del piano dal tuo ${link(`${SITE_URL}/profilo/piani`, "profilo")}.`,
