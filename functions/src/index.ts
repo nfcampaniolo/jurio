@@ -625,10 +625,15 @@ export const clientReports = onRequest(
   }
 );
 
-export const tasksDowngrade = onRequest(async (req, res) => {
-  const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
-  return executeTasksDowngrade(req, res);
-});
+// Stessi segreti di chi crea le task (getRegister, stripeWebhook): audience e service account del token OIDC
+// si verificano con i valori con cui le task sono state create.
+export const tasksDowngrade = onRequest(
+  { secrets: ["PROJECT_ID", "TASK_SERVICE_ACCOUNT"] },
+  async (req, res) => {
+    const { executeTasksDowngrade } = await import("./schedules/tasks.logic.js");
+    return executeTasksDowngrade(req, res);
+  }
+);
 
 // ============================================================================
 // SUBSCRIPTION & PAYMENTS
