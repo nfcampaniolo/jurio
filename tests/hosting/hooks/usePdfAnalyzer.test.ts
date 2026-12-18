@@ -105,8 +105,10 @@ vi.mock("@/shared/services/document", () => ({
   deleteDocument: (...args: unknown[]) => mockDeleteDocument(...args),
 }));
 
+const mockUploadProblem = vi.hoisted(() => vi.fn<(file: File) => string | null>(() => null));
 vi.mock("@/shared/services/storage", () => ({
   __esModule: true,
+  userFileUploadProblem: (file: File) => mockUploadProblem(file),
   loadSentence: (...args: unknown[]) => mockLoadSentence(...args),
 }));
 
@@ -334,6 +336,26 @@ describe("usePdfAnalyzer Hook Suite", () => {
       expect(mockTrackEvent).toHaveBeenCalledWith(
         "document_uploaded",
         expect.objectContaining({ success: false, error_type: "max_chars_exceeded" })
+      );
+    });
+  });
+
+  describe("Formato e dimensione (stessi limiti di Storage)", () => {
+    test("un file non ammesso non viene estratto né analizzato", async () => {
+      mockUploadProblem.mockReturnValueOnce('Il formato del file "pagina.html" non è supportato.');
+
+      const { result } = renderHook(() => usePdfAnalyzer());
+      const file = new File(["<html></html>"], "pagina.html", { type: "text/html" });
+
+      await act(async () => {
+        await result.current.uploadAndAnalyze(file);
+      });
+
+      expect(mockToast.error).toHaveBeenCalledWith('Il formato del file "pagina.html" non è supportato.');
+      expect(mockExtractTextFromFile).not.toHaveBeenCalled();
+      expect(mockTrackEvent).toHaveBeenCalledWith(
+        "document_uploaded",
+        expect.objectContaining({ success: false, error_type: "upload_not_allowed" })
       );
     });
   });

@@ -88,8 +88,10 @@ vi.mock("@/shared/services/document", () => ({
   loadMaxima: (...args: unknown[]) => mockLoadMaxima(...args),
 }));
 
+const mockUploadProblem = vi.hoisted(() => vi.fn<(file: File) => string | null>(() => null));
 vi.mock("@/shared/services/storage", () => ({
   __esModule: true,
+  userFileUploadProblem: (file: File) => mockUploadProblem(file),
   loadSentence: (...args: unknown[]) => mockLoadSentence(...args),
 }));
 
@@ -183,6 +185,25 @@ describe("useFileProcessor Hook Suite", () => {
       expect(mockFetchWithSecurity).not.toHaveBeenCalled();
       expect(mockToast.dismiss).toHaveBeenCalledWith("toast-proc-id");
       expect(props.setIsProcessingFiles).toHaveBeenCalledWith(false);
+    });
+  });
+
+  describe("Formato e dimensione (stessi limiti di Storage)", () => {
+    test("rifiuta il file prima di estrarre e analizzare", async () => {
+      mockUploadProblem.mockReturnValueOnce('Il file "video.mkv" è troppo grande: il limite è di 100 MB, 500 MB per audio e video.');
+
+      const props = setupProps();
+      const { result } = renderHook(() => useFileProcessor(props));
+      const file = new File(["x"], "video.mkv", { type: "video/x-matroska" });
+
+      await act(async () => {
+        await result.current.processFilesParallel([file], "default");
+      });
+
+      expect(mockToast.error).toHaveBeenCalledWith(expect.stringContaining("troppo grande"), { duration: 6000 });
+      expect(mockCheckDuplicateDocument).not.toHaveBeenCalled();
+      expect(mockFetchWithSecurity).not.toHaveBeenCalled();
+      expect(mockLoadSentence).not.toHaveBeenCalled();
     });
   });
 

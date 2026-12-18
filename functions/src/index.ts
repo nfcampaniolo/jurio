@@ -9,6 +9,13 @@ import { onSchedule } from "firebase-functions/v2/scheduler";
 // carica solo ciò che gli serve, invece di genai, pdf, Stripe ecc. per tutte le funzioni.
 // Accorcia l'avvio a freddo; Node mette in cache il modulo dopo il primo import.
 
+// Tetto alle istanze delle funzioni AI: contro picchi anomali, cicli e abusi che moltiplicherebbero
+// i costi (Cloud Run e chiamate ai modelli). Con la CPU predefinita (1) ogni istanza serve fino a
+// 80 richieste insieme: 10 istanze sono 800 richieste contemporanee per funzione. I job del deep
+// analysis rimasti in coda li riprende recoverDeepAnalysisJobs.
+const AI_MAX_INSTANCES = 10;
+const ADMIN_AI_MAX_INSTANCES = 3;
+
 setGlobalOptions({
   region: "europe-west1",
   timeoutSeconds: 300,
@@ -21,7 +28,7 @@ setGlobalOptions({
 // ============================================================================
 
 export const jurioMcpServer = onRequest(
-  { timeoutSeconds: 300, memory: "512MiB" },
+  { maxInstances: AI_MAX_INSTANCES, timeoutSeconds: 300, memory: "512MiB" },
   async (req, res) => {
     const { app } = await import("./mpc/app.js");
     app(req, res);
@@ -34,6 +41,7 @@ export const jurioMcpServer = onRequest(
 
 export const vectorSearchJurio = onRequest(
   {
+    maxInstances: AI_MAX_INSTANCES,
     secrets: ["OPENAI_API_KEY", "GOOGLE_GENAI_API_KEY"],
     timeoutSeconds: 75,
     memory: "2GiB",
@@ -48,6 +56,7 @@ export const vectorSearchJurio = onRequest(
 
 export const vectorSearchDoctrine = onRequest(
   {
+    maxInstances: AI_MAX_INSTANCES,
     secrets: ["OPENAI_API_KEY"], 
     timeoutSeconds: 75,
     memory: "1GiB",
@@ -66,6 +75,7 @@ export const vectorSearchDoctrine = onRequest(
 
 export const legalAgent = onRequest(
   {
+    maxInstances: AI_MAX_INSTANCES,
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY", "TAVILY_API_KEY"],
     memory: "2GiB",
     concurrency: 80,
@@ -78,6 +88,7 @@ export const legalAgent = onRequest(
 
 export const deepAnalysisAgent = onRequest(
   {
+    maxInstances: AI_MAX_INSTANCES,
     secrets: [
       "GOOGLE_GENAI_API_KEY",
       "OPENAI_API_KEY",
@@ -95,6 +106,7 @@ export const deepAnalysisAgent = onRequest(
 
 export const processDeepAnalysis = onDocumentWritten(
   {
+    maxInstances: AI_MAX_INSTANCES,
     document: "deep_analysis_sessions/{sessionId}",
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY", "TAVILY_API_KEY"],
     timeoutSeconds: 540,
@@ -145,7 +157,8 @@ export const recoverDeepAnalysisJobs = onSchedule(
 );
 
 export const support = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY"],
     timeoutSeconds: 300,
     memory: "1GiB",
@@ -158,7 +171,8 @@ export const support = onRequest(
 );
 
 export const reasoning = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["GOOGLE_GENAI_API_KEY"],
     timeoutSeconds: 300, 
     memory: "1GiB",
@@ -170,7 +184,8 @@ export const reasoning = onRequest(
 );
 
 export const promptAgent = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY"],
     timeoutSeconds: 300,
     memory: "1GiB",
@@ -182,7 +197,8 @@ export const promptAgent = onRequest(
 );
 
 export const enhancePromptAgent = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["GOOGLE_GENAI_API_KEY"],
     timeoutSeconds: 60,
     memory: "512MiB",
@@ -194,7 +210,8 @@ export const enhancePromptAgent = onRequest(
 );
 
 export const wordAgent = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY", "TAVILY_API_KEY"],
     timeoutSeconds: 300,
     memory: "1GiB"
@@ -222,6 +239,7 @@ export const wordAuth = onRequest(
 
 export const adminDoctrineUpload = onRequest(
   {
+    maxInstances: ADMIN_AI_MAX_INSTANCES,
     secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY"],
     timeoutSeconds: 1200,
     memory: "4GiB",
@@ -234,7 +252,8 @@ export const adminDoctrineUpload = onRequest(
 );
 
 export const generateEmbedding = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     secrets: ["OPENAI_API_KEY"],
     timeoutSeconds: 60,
     memory: "512MiB",
@@ -251,6 +270,7 @@ export const generateEmbedding = onRequest(
 
 export const speechToTextAgent = onRequest(
   {
+    maxInstances: AI_MAX_INSTANCES,
     timeoutSeconds: 300,
     memory: "1GiB",
   },
@@ -261,7 +281,8 @@ export const speechToTextAgent = onRequest(
 );
 
 export const extractDocumentText = onRequest(
-  { 
+  {
+    maxInstances: AI_MAX_INSTANCES, 
     timeoutSeconds: 120,
     memory: "1GiB",
   }, 
@@ -342,7 +363,8 @@ export const sendAdminNotification = onRequest(
 );
 
 export const reasoningAdmin = onRequest(
-  { 
+  {
+    maxInstances: ADMIN_AI_MAX_INSTANCES, 
     secrets: ["DEEPSEEK_API_KEY", "OPENAI_API_KEY"],
     timeoutSeconds: 300, 
     memory: "1GiB",
@@ -463,6 +485,7 @@ export const processContacts = onDocumentCreated(
 
 export const updateMetadataFromChat = onDocumentCreated(
   {
+    maxInstances: AI_MAX_INSTANCES,
     document: "fascicoli/{fascicoloId}/threads/{threadId}/messages/{messageId}",
     timeoutSeconds: 300,
     memory: "512MiB",

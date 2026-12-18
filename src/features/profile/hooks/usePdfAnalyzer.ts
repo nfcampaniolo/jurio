@@ -79,9 +79,17 @@ export const usePdfAnalyzer = () => {
     }
 
     setProgress(selectedFiles.length > 1 ? `Estrazione di ${selectedFiles.length} documenti in parallelo...` : null);
+    const { userFileUploadProblem } = await import("@/shared/services/storage");
     const extractedParts = (await Promise.all(selectedFiles.map(async (currentFile) => {
       const docType: DocumentFileType = getFileType(currentFile);
       const fileSizeKb = Math.round(currentFile.size / 1024);
+      // Formato e dimensione ammessi da Storage: si controllano prima di estrarre e analizzare.
+      const uploadProblem = userFileUploadProblem(currentFile);
+      if (uploadProblem) {
+        toast.error(uploadProblem);
+        void trackEvent("document_uploaded", { file_type: docType, file_size_kb: fileSizeKb, source: dragActive ? "dragdrop" : "desktop", success: false, error_type: "upload_not_allowed" });
+        return null;
+      }
       try {
         let finalExtractedText = "";
         if (docType === "audio" || docType === "video" || currentFile.name.match(/\.(mp3|mp4|wav|webm|mkv|mov|m4a)$/i)) {

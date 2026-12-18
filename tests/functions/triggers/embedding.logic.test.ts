@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => {
     update, batchUpdate, batchSet, commit, create, client, db,
     getDb: vi.fn(() => db),
     applyTeamVisibility: vi.fn(),
+    consumeDailyFeature: vi.fn(),
     vector: vi.fn((value: number[]) => ({ vector: value })),
     serverTimestamp: vi.fn(() => "server-time"),
     delete: vi.fn(() => "delete-field"),
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("@functions/_deps", () => ({ getDb: mocks.getDb }));
 vi.mock("@functions/triggers/_helper", () => ({ applyTeamVisibility: mocks.applyTeamVisibility }));
+vi.mock("@functions/_utils", () => ({ consumeDailyFeature: mocks.consumeDailyFeature }));
 
 const sourceRequire = createRequire(resolve(process.cwd(), "functions/src/triggers/embedding.logic.ts"));
 const firestoreModule = sourceRequire("firebase-admin/firestore");
@@ -64,6 +66,7 @@ describe("embedding trigger handlers", () => {
     mocks.commit.mockResolvedValue(undefined);
     mocks.update.mockResolvedValue(undefined);
     mocks.applyTeamVisibility.mockResolvedValue(undefined);
+    mocks.consumeDailyFeature.mockResolvedValue({ remaining: 100 });
   });
 
   it("skips absent, missing, completed, or failed sentence snapshots", async () => {
@@ -195,6 +198,45 @@ describe("embedding trigger handlers", () => {
     expect(mocks.commit).toHaveBeenCalledOnce();
     expect(mocks.applyTeamVisibility).toHaveBeenCalledWith(snap.ref, data);
     log.mockRestore();
+  });
+
+  it("conta i blocchi del documento nella quota giornaliera dell'utente", async () => {
+    const data = { summary: "Sintesi", testo_integrale: ["uno", "due", "tre"], user: "user-1" };
+    mocks.create.mockResolvedValue({ data: [1, 2, 3, 4].map((n) => ({ embedding: [n] })) });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await handleEmbeddingDocumentCreation({ data: snapshot(data, "doc-q"), params: { docId: "doc-q" } } as never);
+
+    // Sintesi + 3 blocchi = 4 input dell'embedding, con il tetto giornaliero di 5.000.
+    expect(mocks.consumeDailyFeature).toHaveBeenCalledWith("user-1", "document_embedding", 5000, 4);
+    expect(mocks.create).toHaveBeenCalledOnce();
+  });
+
+  it("oltre la quota non chiama OpenAI e segna il documento come non indicizzato", async () => {
+    const data = { summary: "Sintesi", testo_integrale: ["uno"], user: "user-1" };
+    const snap = snapshot(data, "doc-q");
+    mocks.consumeDailyFeature.mockRejectedValueOnce(Object.assign(new Error("quota_exceeded"), { code: "quota_exceeded" }));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await handleEmbeddingDocumentCreation({ data: snap, params: { docId: "doc-q" } } as never);
+
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.batchSet).not.toHaveBeenCalled();
+    expect(mocks.update).toHaveBeenCalledWith({ isEmbeddingFailed: true, embeddingError: "quota_exceeded" });
+    expect(String(warn.mock.calls[0]?.[0])).not.toContain("user-1");
+  });
+
+  it("se il contatore non risponde indicizza comunque il documento", async () => {
+    const data = { summary: "Sintesi", testo_integrale: ["uno"], user: "user-1" };
+    mocks.consumeDailyFeature.mockRejectedValueOnce(new Error("unavailable"));
+    mocks.create.mockResolvedValue({ data: [{ embedding: [1] }, { embedding: [2] }] });
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await handleEmbeddingDocumentCreation({ data: snapshot(data, "doc-q"), params: { docId: "doc-q" } } as never);
+
+    expect(mocks.create).toHaveBeenCalledOnce();
+    expect(mocks.commit).toHaveBeenCalledOnce();
   });
 
   it("sends user documents to OpenAI pseudonymized, with the same placeholder in every chunk, and stores the original text", async () => {

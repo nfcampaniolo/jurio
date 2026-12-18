@@ -90,6 +90,8 @@ export const RenderFallback: React.FC<{ data: Record<string, unknown> }> = ({ da
   const keysToIgnore = [
     "embedding",
     "isEmbeddingFinished",
+    "isEmbeddingFailed",
+    "embeddingError",
     "nome_file",
     "promptId",
     "user",

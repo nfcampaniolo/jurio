@@ -306,6 +306,20 @@ describe("functions/src/index", () => {
     }
   });
 
+  it.each([
+    "jurioMcpServer", "vectorSearchJurio", "vectorSearchDoctrine", "legalAgent", "deepAnalysisAgent",
+    "processDeepAnalysis", "support", "reasoning", "promptAgent", "enhancePromptAgent", "wordAgent",
+    "generateEmbedding", "speechToTextAgent", "extractDocumentText", "updateMetadataFromChat",
+  ] as const)("%s ha un tetto di 10 istanze (costi delle funzioni AI)", (exportName) => {
+    const registration = functions[exportName] as unknown as { options: Record<string, unknown> };
+    expect(registration.options).toMatchObject({ maxInstances: 10 });
+  });
+
+  it.each(["adminDoctrineUpload", "reasoningAdmin"] as const)("%s (admin) ha un tetto di 3 istanze", (exportName) => {
+    const registration = functions[exportName] as unknown as { options: Record<string, unknown> };
+    expect(registration.options).toMatchObject({ maxInstances: 3 });
+  });
+
   it("forwards MCP requests to the lazily loaded app with the dedicated resource options", async () => {
     // Arrange
     const registration = functions.jurioMcpServer as unknown as {
@@ -319,7 +333,7 @@ describe("functions/src/index", () => {
     await registration.handler(req, res);
 
     // Assert
-    expect(registration.options).toEqual({ timeoutSeconds: 300, memory: "512MiB" });
+    expect(registration.options).toEqual({ maxInstances: 10, timeoutSeconds: 300, memory: "512MiB" });
     expect(mocks.app).toHaveBeenCalledWith(req, res);
   });
 

@@ -48,11 +48,66 @@ import {
   getDocumentStorage,
   deleteDocumentStorage,
   getAvatar,
+  userFileUploadProblem,
+  avatarUploadProblem,
+  USER_FILE_MAX_BYTES,
+  USER_MEDIA_MAX_BYTES,
+  AVATAR_MAX_BYTES,
 } from "@/shared/services/storage";
+
+/** File finto di una certa dimensione, senza allocare i byte. */
+const fakeFile = (name: string, type: string, size: number): File => {
+  const file = new File(["x"], name, { type });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+};
 
 describe("Storage Service Suite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  describe("userFileUploadProblem (stessi limiti di storage.rules)", () => {
+    test.each([
+      ["atto.pdf", "application/pdf"],
+      ["atto.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      ["foglio.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+      ["mail.eml", "message/rfc822"],
+      ["note.md", "text/markdown"],
+      ["scansione.jpg", "image/jpeg"],
+      ["udienza.mp3", "audio/mpeg"],
+      ["udienza.mov", "video/quicktime"],
+      ["senza-tipo.bin", ""],
+    ])("accetta %s", (name, type) => {
+      expect(userFileUploadProblem(fakeFile(name, type, 1024))).toBeNull();
+    });
+
+    test.each([
+      ["pagina.html", "text/html"],
+      ["logo.svg", "image/svg+xml"],
+      ["script.js", "text/javascript"],
+      ["archivio.zip", "application/zip"],
+    ])("rifiuta %s", (name, type) => {
+      expect(userFileUploadProblem(fakeFile(name, type, 1024))).toBe(`Il formato del file "${name}" non è supportato.`);
+    });
+
+    test("limiti di dimensione: 100 MB per i documenti, 500 MB per audio e video, niente file vuoti", () => {
+      expect(userFileUploadProblem(fakeFile("a.pdf", "application/pdf", USER_FILE_MAX_BYTES - 1))).toBeNull();
+      expect(userFileUploadProblem(fakeFile("a.pdf", "application/pdf", USER_FILE_MAX_BYTES))).toMatch(/troppo grande/);
+      expect(userFileUploadProblem(fakeFile("u.mp4", "video/mp4", USER_FILE_MAX_BYTES + 1))).toBeNull();
+      expect(userFileUploadProblem(fakeFile("u.mp4", "video/mp4", USER_MEDIA_MAX_BYTES))).toMatch(/troppo grande/);
+      expect(userFileUploadProblem(fakeFile("v.pdf", "application/pdf", 0))).toBe('Il file "v.pdf" è vuoto.');
+    });
+  });
+
+  describe("avatarUploadProblem", () => {
+    test("solo foto fino a 10 MB", () => {
+      expect(avatarUploadProblem(fakeFile("a.png", "image/png", 1024))).toBeNull();
+      expect(avatarUploadProblem(fakeFile("a.heic", "image/heic", 1024))).toBeNull();
+      expect(avatarUploadProblem(fakeFile("a.svg", "image/svg+xml", 1024))).toMatch(/Scegli una foto/);
+      expect(avatarUploadProblem(fakeFile("a.pdf", "application/pdf", 1024))).toMatch(/Scegli una foto/);
+      expect(avatarUploadProblem(fakeFile("a.png", "image/png", AVATAR_MAX_BYTES))).toMatch(/troppo grande/);
+    });
   });
 
   describe("uploadAvatar", () => {

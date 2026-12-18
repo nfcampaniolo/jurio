@@ -713,6 +713,24 @@ describe("functions/src/_utils", () => {
       );
     });
 
+    it("conta più unità in una volta (blocchi dell'embedding) e rifiuta se superano il limite", async () => {
+      mocks.transaction.get.mockResolvedValueOnce({ exists: true, data: () => ({ count: 4900 }) });
+      await expect(consumeDailyFeature("user-1", "document_embedding", 5000, 100)).resolves.toEqual({ remaining: 0 });
+      expect(mocks.transaction.set).toHaveBeenCalledWith(
+        expect.objectContaining({ path: expect.stringMatching(/_document_embedding$/) }),
+        { count: 5000, updatedAt: "server-timestamp" },
+        { merge: true }
+      );
+
+      mocks.transaction.set.mockClear();
+      mocks.transaction.get.mockResolvedValueOnce({ exists: true, data: () => ({ count: 4950 }) });
+      await expect(consumeDailyFeature("user-1", "document_embedding", 5000, 100)).rejects.toMatchObject({
+        code: "quota_exceeded",
+        prev: 4950,
+      });
+      expect(mocks.transaction.set).not.toHaveBeenCalled();
+    });
+
     it("refund: decrementa il contatore del giorno del consumo, senza scendere sotto zero", async () => {
       // Arrange: consumo avvenuto alle 23:59 del 30/11 (ora di Roma)
       const consumedAt = new Date("2026-11-30T22:59:00.000Z");
