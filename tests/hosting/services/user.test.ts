@@ -283,8 +283,11 @@ describe("User Service Suite", () => {
         data: () => ({ name: "Flavio", email: "nicoloflavio@example.com" }),
       });
 
-      // Mock collezioni annidate (1 chat con 1 messaggio)
+      // Mock collezioni annidate (storico dei consensi, poi 1 chat con 1 messaggio)
       mockGetDocs
+        .mockResolvedValueOnce({
+          docs: [{ id: "evt_01", data: () => ({ source: "registrazione" }) }],
+        })
         .mockResolvedValueOnce({
           docs: [
             {
@@ -331,6 +334,7 @@ describe("User Service Suite", () => {
       await exportUserData("user_123");
 
       expect(mockGetStorageClient).toHaveBeenCalledTimes(1);
+      expect(mockCollection).toHaveBeenCalledWith(expect.anything(), "users", "user_123", "consent_events");
       expect(global.URL.createObjectURL).toHaveBeenCalled();
       expect(mockGetDownloadURL).toHaveBeenCalled();
       expect(appendChildSpy).toHaveBeenCalled();
@@ -345,6 +349,7 @@ describe("User Service Suite", () => {
 
       mockGetDoc.mockResolvedValueOnce({ exists: () => false });
       mockGetDocs
+        .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] })
         .mockResolvedValueOnce({ docs: [] })

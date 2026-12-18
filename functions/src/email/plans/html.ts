@@ -14,14 +14,15 @@ import {
   trackedUrl,
 } from "../_layout";
 import { formatTimeSaved } from "./time";
+import { TERMS_VERSION } from "../../privacy/policyVersions";
 
 const REPLY_INVITE = paragraph(
   "Hai dubbi o domande? Rispondi direttamente a questa email: ti risponde una persona del team.",
   "margin-top:16px; font-size:14px; color:#5f6672;",
 );
 
-/** Versione dei Termini richiamata nella conferma d'ordine: deve coincidere con public/termini.html (c'è un test). */
-export const TERMS_VERSION = "2.0";
+/** Versione dei Termini richiamata nella conferma d'ordine: una sola fonte, privacy/policyVersions.ts. */
+export { TERMS_VERSION };
 
 const TERMS_URL = `${SITE_URL}/termini`;
 const TERMS_LINK = link(TERMS_URL, "Termini e condizioni");

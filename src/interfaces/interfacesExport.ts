@@ -22,6 +22,7 @@ export interface ExportedFascicolo extends ExportedDoc {
 export interface UserExportData {
   exportDate: string;
   user: DocumentData | null;
+  consent_events: ExportedDoc[];
   chats: ExportedChat[];
   fascicoli: ExportedFascicolo[];
   documents: ExportedDoc[];

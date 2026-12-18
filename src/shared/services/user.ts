@@ -103,6 +103,7 @@ export async function exportUserData(uid: string): Promise<void> {
   const userDataExport: UserExportData = {
     exportDate: new Date().toISOString(),
     user: null,
+    consent_events: [],
     chats: [],
     fascicoli: [],
     documents: [],
@@ -115,6 +116,10 @@ export async function exportUserData(uid: string): Promise<void> {
   if (userSnap.exists()) {
     userDataExport.user = userSnap.data();
   }
+
+  // --- Storico dei consensi dell'account ---
+  const consentsSnap = await getDocs(collection(db, "users", uid, "consent_events"));
+  userDataExport.consent_events = consentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
   // --- Chats & Messages ---
   const chatsSnap = await getDocs(query(collection(db, "chats"), where("user", "==", uid)));

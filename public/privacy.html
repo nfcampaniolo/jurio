@@ -19,7 +19,7 @@
     mode: "production",
 
     document: {
-      version: "1.3",
+      version: "1.4",
       lastUpdated: "18/12/2026"
     },
 
@@ -63,6 +63,7 @@
       logs:
         "Per il tempo necessario alla sicurezza, alla prevenzione degli abusi e alla gestione tecnica, secondo i cicli di conservazione dei sistemi utilizzati.",
       consentLog: "24 mesi dalla scelta, poi cancellazione automatica",
+      accountConsents: "Per la durata dell'account; lo storico si cancella con l'eliminazione dell'account.",
       analytics: "2 mesi in Google Analytics (dati degli eventi)"
     },
 
@@ -139,6 +140,7 @@
                 <li>dati amministrativi e di fatturazione;</li>
                 <li>dati d'uso e di prestazione dell'area riservata, solo con il consenso alla categoria Statistiche;</li>
                 <li>le scelte sui cookie, associate a un codice casuale (registro dei consensi);</li>
+                <li>le accettazioni e i consensi dati nell'account (informativa, Termini, comunicazioni, email promozionali), con data, origine della scelta e versione dei documenti, comprese le revoche (registro dei consensi dell'account);</li>
                 <li>documenti, testi, prompt e altri contenuti inseriti dall'utente nel servizio.</li>
               </ul>
               <p>
@@ -175,6 +177,12 @@
                 <li>
                   <strong>Registro dei consensi cookie</strong>, per dimostrare la scelta dell'utente:
                   adempimento di un obbligo legale, art. 6, par. 1, lett. c) e art. 7, par. 1 GDPR.
+                </li>
+                <li>
+                  <strong>Registro dei consensi dell'account</strong>, per dimostrare quando e su quale versione
+                  sono stati accettati informativa e Termini e quando sono stati dati o revocati i consensi alle comunicazioni:
+                  adempimento di un obbligo legale, art. 6, par. 1, lett. c) e art. 7, par. 1 GDPR, e legittimo interesse
+                  a dimostrare l'accettazione dei Termini, art. 6, par. 1, lett. f) GDPR.
                 </li>
                 <li data-section="marketing" hidden>
                   <strong>Email promozionali e offerte</strong>, solo a chi lo ha scelto nel profilo:
@@ -238,6 +246,7 @@
                 <li><strong>Dati di fatturazione:</strong> <span data-config="retention.billing"></span></li>
                 <li><strong>Log tecnici e sicurezza:</strong> <span data-config="retention.logs"></span></li>
                 <li><strong>Registro dei consensi cookie:</strong> <span data-config="retention.consentLog"></span></li>
+                <li><strong>Registro dei consensi dell'account:</strong> <span data-config="retention.accountConsents"></span></li>
                 <li><strong>Statistiche d'uso:</strong> <span data-config="retention.analytics"></span></li>
               </ul>
               <p>

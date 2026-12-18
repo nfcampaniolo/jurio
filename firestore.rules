@@ -217,6 +217,12 @@ service cloud.firestore {
       match /savedSentenze/{savedId} {
         allow read, write: if isSelf(userId);
       }
+      // Registro dei consensi dell'account: lo scrive solo il trigger recordAccountConsents,
+      // lo legge solo il titolare (non i colleghi di team, che vedono il documento utente).
+      match /consent_events/{eventId} {
+        allow read: if isSelf(userId);
+        allow write: if false;
+      }
     }
 
     match /meta/{document=**} {
