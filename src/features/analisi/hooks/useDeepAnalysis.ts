@@ -11,6 +11,7 @@ import type { DeepAnalysisSession, DeepAnalysisConfig, MappaDialettica, Preceden
 import type { AttachedDocument } from "@/interfaces/interfacesDocument";
 import { Timestamp } from "firebase/firestore";
 import { ATTACHMENT_REQUIRED_ERROR, mentionsAttachment } from "../utils/attachmentMention";
+import { markOpened } from "@/shared/services/retention";
 
 const EP_URL = import.meta.env.VITE_DEEP_ANALYSIS_URL;
 
@@ -110,6 +111,8 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
               id: docSnap.id, 
               ...docSnap.data({ serverTimestamps: "estimate" }) 
             } as DeepAnalysisSession);
+            // Solo il proprietario: aprire l'analisi ne sposta in avanti la scadenza per inattività (24 mesi).
+            if (docSnap.data().user === user?.uid) void markOpened("deep_analysis_sessions", docSnap.id);
           } else {
             setActiveSession(null);
           }
@@ -128,7 +131,7 @@ export function useDeepAnalysisSession(activeSessionId: string | null) {
       isMounted = false;
       if (unsub) unsub();
     };
-  }, [activeSessionId]);
+  }, [activeSessionId, user?.uid]);
 
   // --- AZIONI LOCALI FIRESTORE ---
 

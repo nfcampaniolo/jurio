@@ -5,7 +5,6 @@ import { toast } from "react-hot-toast";
 import type { UserData } from "@/interfaces/interfaces";
 import { useAuth } from "@/context/useAuth";
 import { logout } from "@/features/auth/hooks/auth";
-import { deleteAccountFolder } from "@/shared/services/storage";
 import { roleOptions } from "@/interfaces/interfaces";
 import { trackEvent } from "@/infrastructure/analytics";
 
@@ -179,7 +178,6 @@ export const useProfile = () => {
     if (!user) return;
     const uid = user.uid;
     try {
-      await deleteAccountFolder(uid);
       await deleteUser(uid);
       await logout();
       toast.success("Profilo eliminato correttamente");
@@ -188,7 +186,7 @@ export const useProfile = () => {
       console.error("Errore eliminazione account:", error);
       const maybe = error as { code?: string; message?: string };
       if (maybe.code === "auth/requires-recent-login") {
-        toast.error("Devi rifare il login per eliminare l'account.");
+        toast.error("Per sicurezza esci e rientra in Jurio, poi elimina l'account entro 5 minuti.");
       } else {
         toast.error("Errore durante l'eliminazione del profilo.");
       }

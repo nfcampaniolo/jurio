@@ -2,6 +2,7 @@ import { getDb, getAdminStorage } from "../_deps";
 import { logSafeError } from "../_logging";
 import { mentionsAttachment } from "../genai/deepAnalysisAgent/_attachments";
 import { RELEVANCE } from "../genai/_relevance";
+import { pseudonymizeActivityReport } from "../privacy/reportPrivacy";
 import {
   annotateAnswers, computeConversationSignals, looksInterrupted, type ConversationSignals, type ReportMessage,
 } from "./_conversationSignals";
@@ -12,7 +13,9 @@ export {
 
 /**
  * Report mensili di attività per il controllo qualità dell'applicativo.
- * Contengono i contenuti degli utenti: vengono salvati in reports/ (nessuna regola client → solo Admin SDK/console).
+ * Contengono i contenuti degli utenti, con i dati personali pseudonimizzati (privacy/reportPrivacy.ts):
+ * vengono salvati in reports/ (leggibili solo dagli admin), scadono dopo RETENTION.activityReportDays e
+ * alla cancellazione dell'account l'utente viene tolto anche dai report esistenti.
  *
  * - reports/conversations/monthly/{YYYY_MM}.json → chat e fascicoli (thread + messaggi)
  * - reports/deep_analysis/monthly/{YYYY_MM}.json → deep_analysis_sessions
@@ -690,11 +693,11 @@ export async function computeAndSaveMonthlyActivityReports(now: Date = new Date(
   // I due report sono indipendenti: il fallimento di uno non blocca l'altro
   const [conversations, deepAnalysis] = await Promise.allSettled([
     buildConversationsReport(range).then(async (report) => {
-      await saveReport(conversationsPath, report);
+      await saveReport(conversationsPath, pseudonymizeActivityReport(report));
       return report.riepilogo;
     }),
     buildDeepAnalysisReport(range).then(async (report) => {
-      await saveReport(deepAnalysisPath, report);
+      await saveReport(deepAnalysisPath, pseudonymizeActivityReport(report));
       return report.riepilogo;
     }),
   ]);

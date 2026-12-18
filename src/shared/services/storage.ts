@@ -23,27 +23,6 @@ export async function loadSentence(
   return getDownloadURL(pdfRef);
 }
 
-export async function deleteAccountFolder(uid: string): Promise<void> {
-  const storage = await getStorageClient();
-  const { ref, listAll, deleteObject } = await import("firebase/storage");
-  // Creiamo una piccola funzione helper per svuotare una cartella specifica
-  const clearFolder = async (folderPath: string) => {
-    try {
-      const folderRef = ref(storage, folderPath);
-      const listResult = await listAll(folderRef);
-      const deletePromises = listResult.items.map((itemRef) => deleteObject(itemRef));
-      await Promise.all(deletePromises);
-    } catch (error) {
-      // Ignoriamo o logghiamo l'errore se la cartella non esiste (es. l'utente non ha mai caricato documenti)
-      console.warn(`Nessun file trovato in ${folderPath} o errore durante l'eliminazione`, error);
-    }
-  };
-  // 1. Svuotiamo prima la sottocartella dei documenti
-  await clearFolder(`users/${uid}/documents`);
-  // 2. Svuotiamo la directory radice dell'utente
-  await clearFolder(`users/${uid}`);
-}
-
 export async function getDocumentStorage(
   id: string,
   collectionName: string

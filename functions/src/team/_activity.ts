@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
+import { RETENTION } from "../privacy/retention";
 
 /**
  * Registro attività del Workspace (audit trail visibile ai manager del team).
@@ -18,10 +19,9 @@ import { logSafeError } from "../_logging";
 export const TEAM_ACTIVITY_SUBCOLLECTION = "activity";
 
 /**
- * Conservazione delle voci (policy TTL di Firestore sul campo `expireAt`).
- * Durata proposta, da approvare nella Logging Retention Matrix (compilance/logging/06).
+ * Conservazione delle voci (policy TTL di Firestore sul campo `expireAt`): 12 mesi, approvati il 2026-12-18.
  */
-export const TEAM_ACTIVITY_RETENTION_DAYS = 365;
+export const TEAM_ACTIVITY_RETENTION_DAYS = RETENTION.teamActivityDays;
 
 export type TeamActivityAction =
   | "member_added"

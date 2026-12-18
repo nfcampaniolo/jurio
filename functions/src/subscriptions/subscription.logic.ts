@@ -11,6 +11,7 @@ import { GetRegisterResponse, GetPriceRequestBody, GetPriceResponse, ApplyCoupon
 import { enqueueWelcomeEmail } from "../email/comms/logic";
 import { tryScheduleDowngradeTask } from "../schedules/schedule.logic";
 import { logSafeError } from "../_logging";
+import { isActiveClaim, trialClaimData, trialClaimRefFor } from "../privacy/trialClaims";
 
 const db = getDb();
 
@@ -19,6 +20,8 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
     // 1. Controllo documento register (se esiste) e validazione rate limit/quote per feature "register"
     const ref = db.collection("register").doc(uid);
     const existingSnap = await ref.get();
+    // Email del nuovo utente: serve a verificare se ha già usato la prova (privacy/trialClaims.ts).
+    let email: string | null = null;
 
     if (existingSnap.exists) {
       // Per una registrazione già completata, applica il normale controllo piano e quote.
@@ -32,6 +35,7 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
         res.status(403).json({ error: "EMAIL_NOT_VERIFIED", details: "Conferma il tuo indirizzo email per completare la registrazione." });
         return;
       }
+      email = userRecord.email ?? null;
 
       // Un nuovo utente non ha ancora un piano in register/{uid}; applica
       // direttamente il limite globale previsto per la feature "register".
@@ -56,6 +60,18 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
       }
       
       const start = Timestamp.now();
+      const userRef = db.collection("users").doc(uid);
+
+      // Prova già usata con questa email (anche da un account poi cancellato): l'account nasce
+      // senza piano, come una prova scaduta.
+      const claimRef = trialClaimRefFor(email);
+      const claimSnap = claimRef ? await tx.get(claimRef) : null;
+      if (claimSnap?.exists && isActiveClaim(claimSnap.data())) {
+        tx.set(ref, { uid, start, planId: "nessuno", downgradedFromPlan: "prova", trialAlreadyUsed: true }, { merge: true });
+        tx.set(userRef, { status: "nessuno" }, { merge: true });
+        return { created: true, uid, start, expireSec: null, trialAlreadyUsed: true };
+      }
+
       const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
       const expire = Timestamp.fromMillis(start.toMillis() + SEVEN_DAYS_MS);
       const expireSec = Math.floor(expire.toMillis() / 1000);
@@ -68,14 +84,16 @@ export async function executeGetRegister(req: Request, res: Response): Promise<a
       );
 
       // B) Aggiorna status in users/{uid}
-      const userRef = db.collection("users").doc(uid);
       tx.set(userRef, { status: "prova" }, { merge: true });
+
+      // C) Registra la prova (impronta dell'email, 24 mesi)
+      if (claimRef) tx.set(claimRef, trialClaimData(start.toMillis()));
 
       return { created: true, uid, start, expireSec };
     }) as GetRegisterResponse;
 
-    // 3. Task Asincroni Post-Creazione (Email di benvenuto e trial)
-    if (out.created) {
+    // 3. Task Asincroni Post-Creazione (Email di benvenuto e trial): non per chi ha già usato la prova
+    if (out.created && !out.trialAlreadyUsed) {
       Promise.allSettled([
         enqueueWelcomeEmail({ uid }),
       ]).catch(emailErr => {

@@ -45,7 +45,6 @@ vi.mock("firebase/storage", () => ({
 import {
   uploadAvatar,
   loadSentence,
-  deleteAccountFolder,
   getDocumentStorage,
   deleteDocumentStorage,
   getAvatar,
@@ -77,31 +76,6 @@ describe("Storage Service Suite", () => {
       expect(mockRef).toHaveBeenCalledWith("mock_storage", "sentences_pdf/user_123.pdf");
       expect(mockUploadBytes).toHaveBeenCalledWith("sentences_pdf/user_123.pdf", mockFile);
       expect(url).toBe("https://example.com/file.jpg");
-    });
-  });
-
-  describe("deleteAccountFolder", () => {
-    test("svuota ed elimina i file nelle cartelle dell'utente", async () => {
-      const mockItemRef1 = "item_1";
-      const mockItemRef2 = "item_2";
-      mockListAll.mockResolvedValueOnce({
-        items: [mockItemRef1],
-      }).mockResolvedValueOnce({
-        items: [mockItemRef2],
-      });
-
-      await deleteAccountFolder("user_123");
-
-      expect(mockListAll).toHaveBeenCalledTimes(2);
-      expect(mockDeleteObject).toHaveBeenCalledTimes(2);
-      expect(mockDeleteObject).toHaveBeenCalledWith(mockItemRef1);
-      expect(mockDeleteObject).toHaveBeenCalledWith(mockItemRef2);
-    });
-
-    test("gestisce e ignora gli errori se una cartella non esiste o fallisce", async () => {
-      mockListAll.mockRejectedValueOnce(new Error("Folder not found"));
-
-      await expect(deleteAccountFolder("user_123")).resolves.not.toThrow();
     });
   });
 

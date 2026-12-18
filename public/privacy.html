@@ -19,7 +19,7 @@
     mode: "production",
 
     document: {
-      version: "1.2",
+      version: "1.3",
       lastUpdated: "18/12/2026"
     },
 
@@ -50,7 +50,14 @@
     retention: {
       account: "Per la durata del rapporto; dopo la chiusura, i dati residui sono conservati solo per il tempo necessario agli obblighi di legge, alla gestione di contestazioni e alla tutela dei diritti.",
       userContent:
-        "Fino alla cancellazione da parte dell'utente o alla chiusura dell'account, secondo le funzioni di cancellazione disponibili; copie tecniche e backup possono permanere per i normali cicli di rotazione e sicurezza.",
+        "Fino alla cancellazione da parte dell'utente o alla chiusura dell'account. Le conversazioni e le analisi approfondite non aperte né modificate da 24 mesi sono cancellate automaticamente, con un avviso via email 30 giorni prima; le analisi approfondite mai avviate sono cancellate dopo 30 giorni. Copie tecniche e backup possono permanere per i normali cicli di rotazione e sicurezza.",
+      accountDeletion:
+        "Con l'eliminazione dell'account dal profilo sono cancellati, lato server, i dati dell'account, i contenuti, i file caricati e le email di servizio in coda; restano solo i dati di fatturazione, l'impronta della prova gratuita e il registro dei consensi cookie, per i tempi indicati.",
+      teamLog: "12 mesi per il registro delle attività del team",
+      emails: "30 giorni per le copie tecniche delle email inviate",
+      reports: "90 giorni per i report mensili di utilizzo, con i testi pseudonimizzati",
+      trialClaims:
+        "24 mesi dall'attivazione della prova gratuita, poi cancellazione automatica. Si conserva solo un'impronta cifrata dell'email, da cui non si ricava l'indirizzo, anche dopo l'eliminazione dell'account, per evitare che la prova venga ripetuta.",
       billing:
         "Per il periodo richiesto dagli obblighi civilistici, fiscali e contabili applicabili.",
       logs:
@@ -157,7 +164,9 @@
                 <li>
                   <strong>Sicurezza, prevenzione degli abusi e tutela dei sistemi</strong>:
                   legittimo interesse del Titolare, art. 6, par. 1, lett. f) GDPR,
-                  nei limiti di quanto necessario e proporzionato.
+                  nei limiti di quanto necessario e proporzionato. Rientra in questa finalità il registro delle
+                  prove gratuite già usate (impronta cifrata dell'email), che impedisce di ripetere la prova
+                  eliminando l'account e registrandosi di nuovo.
                 </li>
                 <li>
                   <strong>Statistiche d'uso dell'area riservata</strong> (Google Analytics per Firebase, Firebase Performance Monitoring):
@@ -221,6 +230,11 @@
               <ul>
                 <li><strong>Account:</strong> <span data-config="retention.account"></span></li>
                 <li><strong>Contenuti dell'utente:</strong> <span data-config="retention.userContent"></span></li>
+                <li><strong>Eliminazione dell'account:</strong> <span data-config="retention.accountDeletion"></span></li>
+                <li><strong>Registro delle attività del team:</strong> <span data-config="retention.teamLog"></span></li>
+                <li><strong>Email di servizio:</strong> <span data-config="retention.emails"></span></li>
+                <li><strong>Report di utilizzo:</strong> <span data-config="retention.reports"></span></li>
+                <li><strong>Prova gratuita già usata:</strong> <span data-config="retention.trialClaims"></span></li>
                 <li><strong>Dati di fatturazione:</strong> <span data-config="retention.billing"></span></li>
                 <li><strong>Log tecnici e sicurezza:</strong> <span data-config="retention.logs"></span></li>
                 <li><strong>Registro dei consensi cookie:</strong> <span data-config="retention.consentLog"></span></li>

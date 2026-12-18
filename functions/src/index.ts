@@ -517,6 +517,22 @@ export const monthlyUsageStatsCron = onSchedule(
   }
 );
 
+// Conservazione dei dati (privacy/retention.ts): chat e deep analysis inattive da 24 mesi (con preavviso),
+// bozze di deep analysis ferme da 30 giorni, report mensili oltre 90 giorni. Idempotente, nessun retry.
+export const retentionCron = onSchedule(
+  {
+    schedule: "30 3 * * *",
+    timeZone: "Europe/Rome",
+    timeoutSeconds: 540,
+    memory: "512MiB",
+  },
+  async () => {
+    const { runRetention } = await import("./schedules/retention.logic.js");
+    const summary = await runRetention();
+    console.log(`[RETENTION_DONE] ${JSON.stringify(summary)}`);
+  }
+);
+
 // Promemoria di rinnovo dei piani pagati (14 e 3 giorni prima, 7 giorni dopo la scadenza).
 // Nessun retry automatico: ogni invio è già idempotente e un promemoria mancato si recupera il giorno dopo.
 export const renewalRemindersCron = onSchedule(
@@ -625,6 +641,20 @@ export const clientReports = onRequest(
   }
 );
 
+// Cancellazione dell'account lato server: dati in Firestore e Storage, report mensili e utente in Authentication.
+export const deleteAccount = onRequest(
+  {
+    secrets: ["TRIAL_CLAIM_SECRET"],
+    timeoutSeconds: 540,
+    memory: "512MiB",
+    maxInstances: 5,
+  },
+  async (req, res) => {
+    const { executeDeleteAccount } = await import("./privacy/accountDeletion.logic.js");
+    return executeDeleteAccount(req, res);
+  }
+);
+
 // Registro dei consensi cookie (rewrite /consent in firebase.json, chiamato da public/cookie-consent.js)
 export const consentLog = onRequest(
   {
@@ -654,7 +684,7 @@ export const tasksDowngrade = onRequest(
 
 export const getRegister = onRequest(
   { 
-    secrets: ["PROJECT_ID", "TASK_SERVICE_ACCOUNT"],
+    secrets: ["PROJECT_ID", "TASK_SERVICE_ACCOUNT", "TRIAL_CLAIM_SECRET"],
     timeoutSeconds: 60,
     memory: "512MiB",
   },

@@ -10,6 +10,14 @@ import { fetchWithSecurity } from "@/config/apiClient";
 const GET_REGISTER_URL = import.meta.env.VITE_GET_REGISTER_URL as string;
 if (!GET_REGISTER_URL) throw new Error("Missing API endpoint env variables");
 
+function trialAlreadyUsed(body: string): boolean {
+  try {
+    return (JSON.parse(body) as { trialAlreadyUsed?: unknown })?.trialAlreadyUsed === true;
+  } catch {
+    return false;
+  }
+}
+
 export function useRegisterPageLogic() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -89,6 +97,14 @@ export function useRegisterPageLogic() {
 
       void trackEvent("sign_up", { method: "email", success: true });
       void trackEvent("profile_updated", { type: true });
+
+      // Prova già usata con questa email (anche da un account cancellato): account senza piano.
+      if (trialAlreadyUsed(text)) {
+        toast.success("Dati salvati. Hai già usato la prova gratuita: scegli un piano.");
+        await navigate("/profilo/piani", { replace: true });
+        return;
+      }
+
       void trackEvent("free_trial_start", {});
 
       toast.success("Dati salvati e prova gratuita attivata!");

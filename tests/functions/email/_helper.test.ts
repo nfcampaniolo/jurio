@@ -59,7 +59,7 @@ describe("email helper", () => {
       expect(serverTimestampSpy).not.toHaveBeenCalled();
     });
 
-    it("fa scadere il documento mail dopo 90 giorni", async () => {
+    it("fa scadere il documento mail dopo 30 giorni", async () => {
       // Arrange
       vi.useFakeTimers();
       vi.setSystemTime(new Date("2026-12-10T10:00:00Z"));
@@ -69,8 +69,8 @@ describe("email helper", () => {
 
       // Assert
       const mailData = mocks.batchSet.mock.calls[0][1] as { expireAt: Timestamp };
-      expect(helper.MAIL_RETENTION_DAYS).toBe(90);
-      expect(mailData.expireAt.toDate().toISOString()).toBe("2027-03-10T10:00:00.000Z");
+      expect(helper.MAIL_RETENTION_DAYS).toBe(30);
+      expect(mailData.expireAt.toDate().toISOString()).toBe("2027-01-09T10:00:00.000Z");
       vi.useRealTimers();
     });
 
