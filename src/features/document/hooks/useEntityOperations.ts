@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { toast } from "react-hot-toast";
-import type { DocumentReference, DocumentData, UpdateData } from "firebase/firestore";
+import type { DocumentReference } from "firebase/firestore";
 import { deleteDocument, renameDocument } from "@/shared/services/document";
 import { deleteDocumentStorage } from "@/shared/services/storage";
 import { trackEvent } from "@/infrastructure/analytics";
@@ -14,9 +14,6 @@ export interface EntityOperationsProps {
   setThreads: React.Dispatch<React.SetStateAction<{id: string, title: string, createdAt: Date}[]>>;
   setArchiveDocs: React.Dispatch<React.SetStateAction<AttachedDocument[]>>;
 }
-type BatchOperation = 
-  | { type: 'update'; ref: DocumentReference<DocumentData>; data: UpdateData<DocumentData>; }
-  | { type: 'delete'; ref: DocumentReference<DocumentData>; };
 
 export const useEntityOperations = ({
   archiveDocs, setPastFascicoli, setPastChats, setThreads, setArchiveDocs
@@ -58,37 +55,24 @@ export const useEntityOperations = ({
       const userId = await getCurrentUserId();
       if (!userId) { toast.error("Utente non autenticato."); return; }
       
-      const { collection, query, where, getDocs, doc, writeBatch, arrayRemove } = await import("firebase/firestore");
+      const { collection, getDocs, doc, writeBatch } = await import("firebase/firestore");
       const db = await getDb();
-      const operations: BatchOperation[] = [];
-
-      const documentsQuery = query(collection(db, "documents"), where("fascicoloIds", "array-contains", id), where("user", "==", userId));
-      const documentsSnapshot = await getDocs(documentsQuery);
-      documentsSnapshot.forEach((docSnap) => operations.push({ type: "update", ref: docSnap.ref, data: { fascicoloIds: arrayRemove(id) } }));
-
-      const chunksQuery = query(collection(db, "document_chunks"), where("fascicoloIds", "array-contains", id), where("user", "==", userId));
-      const chunksSnapshot = await getDocs(chunksQuery);
-      chunksSnapshot.forEach((docSnap) => operations.push({ type: "update", ref: docSnap.ref, data: { fascicoloIds: arrayRemove(id) } }));
+      // I documenti collegati li scollega il server (trigger sul fascicolo), insieme ai loro chunk.
+      const refsToDelete: DocumentReference[] = [];
 
       const threadsSnapshot = await getDocs(collection(db, "fascicoli", id, "threads"));
-      const threadOperations = await Promise.all(threadsSnapshot.docs.map(async (threadDoc) => {
-        const threadOps: BatchOperation[] = [{ type: "delete", ref: threadDoc.ref }];
+      const threadRefs = await Promise.all(threadsSnapshot.docs.map(async (threadDoc) => {
         const messagesSnapshot = await getDocs(collection(db, "fascicoli", id, "threads", threadDoc.id, "messages"));
-        messagesSnapshot.forEach((messageDoc) => threadOps.push({ type: "delete", ref: messageDoc.ref }));
-        return threadOps;
+        return [...messagesSnapshot.docs.map((messageDoc) => messageDoc.ref), threadDoc.ref];
       }));
-      threadOperations.forEach(ops => operations.push(...ops));
+      threadRefs.forEach((refs) => refsToDelete.push(...refs));
 
-      operations.push({ type: "delete", ref: doc(db, "fascicoli", id) });
+      refsToDelete.push(doc(db, "fascicoli", id));
 
       const BATCH_SIZE = 400;
-      for (let i = 0; i < operations.length; i += BATCH_SIZE) {
+      for (let i = 0; i < refsToDelete.length; i += BATCH_SIZE) {
         const batch = writeBatch(db);
-        const chunk = operations.slice(i, i + BATCH_SIZE);
-        for (const operation of chunk) {
-          if (operation.type === "update") batch.update(operation.ref, operation.data);
-          else batch.delete(operation.ref);
-        }
+        refsToDelete.slice(i, i + BATCH_SIZE).forEach((ref) => batch.delete(ref));
         await batch.commit();
       }
       setPastFascicoli((prev) => prev.filter((f) => f.id !== id));
@@ -164,26 +148,16 @@ export const useEntityOperations = ({
   const handleToggleFascicoloLink = async (docItem: AttachedDocument, fascicoloId: string, isLinking: boolean) => {
     const previousDocs = [...archiveDocs];
     try {
-      const [{ doc, updateDoc, arrayUnion, arrayRemove, collection, query, where, getDocs, writeBatch }, { getCurrentUserId }] = await Promise.all([
-        import("firebase/firestore"), import("@/infrastructure/security")
-      ]);
+      const { doc, updateDoc, arrayUnion, arrayRemove } = await import("firebase/firestore");
       const db = await getDb();
-      const userId = await getCurrentUserId();
       
       setArchiveDocs(prev => prev.map(d => d.id === docItem.id ? {
         ...d, fascicoloIds: isLinking ? [...(d.fascicoloIds || []), fascicoloId] : (d.fascicoloIds || []).filter(id => id !== fascicoloId)
       } : d));
 
       const arrayOperation = isLinking ? arrayUnion(fascicoloId) : arrayRemove(fascicoloId);
+      // I chunk del documento li allinea il server (trigger syncDocumentChunks).
       await updateDoc(doc(db, "documents", docItem.id), { fascicoloIds: arrayOperation });
-
-      const chunksQuery = query(collection(db, "document_chunks"), where("user", "==", userId), where("parentId", "==", docItem.id));
-      const querySnapshot = await getDocs(chunksQuery);
-      if (!querySnapshot.empty) {
-        const batch = writeBatch(db);
-        querySnapshot.forEach((chunkDoc) => batch.update(chunkDoc.ref, { fascicoloIds: arrayOperation }));
-        await batch.commit();
-      }
       toast.success(isLinking ? "Documento copiato nel fascicolo." : "Documento rimosso dal fascicolo.");
     } catch (error) {
       console.error("Errore trasferimento documento:", error);

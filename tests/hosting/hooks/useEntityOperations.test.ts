@@ -211,17 +211,13 @@ describe("useEntityOperations Hook Suite", () => {
       expect(mockWriteBatch).not.toHaveBeenCalled();
     });
 
-    test("rimuove il fascicolo da documenti, chunk, thread, messaggi ed esegue il batch commit", async () => {
-      const mockDocSnap = { ref: { path: "documents/doc-1" } };
-      const mockChunkSnap = { ref: { path: "document_chunks/chunk-1" } };
+    test("cancella thread, messaggi e fascicolo; documenti e chunk li scollega il server", async () => {
       const mockThreadSnap = { id: "thread-1", ref: { path: "fascicoli/fsc-1/threads/thread-1" } };
       const mockMessageSnap = { ref: { path: "fascicoli/fsc-1/threads/thread-1/messages/msg-1" } };
 
       mockGetDocs
-        .mockResolvedValueOnce({ forEach: (cb: (d: unknown) => void) => cb(mockDocSnap) }) // documents
-        .mockResolvedValueOnce({ forEach: (cb: (d: unknown) => void) => cb(mockChunkSnap) }) // chunks
         .mockResolvedValueOnce({ docs: [mockThreadSnap] }) // threads
-        .mockResolvedValueOnce({ forEach: (cb: (d: unknown) => void) => cb(mockMessageSnap) }); // messages
+        .mockResolvedValueOnce({ docs: [mockMessageSnap] }); // messages
 
       const props = setupProps();
       const { result } = renderHook(() => useEntityOperations(props));
@@ -230,8 +226,12 @@ describe("useEntityOperations Hook Suite", () => {
         await result.current.deleteFascicolo("fsc-1");
       });
 
-      expect(mockBatchUpdate).toHaveBeenCalledTimes(2); // 1 document + 1 chunk
+      // Le regole vietano al client di scrivere i chunk: nessuna lettura né scrittura di documenti e chunk.
+      expect(mockCollection).not.toHaveBeenCalledWith(expect.anything(), "documents");
+      expect(mockCollection).not.toHaveBeenCalledWith(expect.anything(), "document_chunks");
+      expect(mockBatchUpdate).not.toHaveBeenCalled();
       expect(mockBatchDelete).toHaveBeenCalledTimes(3); // 1 message + 1 thread + 1 fascicolo doc
+      expect(mockBatchDelete).toHaveBeenLastCalledWith(expect.objectContaining({ id: "fsc-1" }));
       expect(mockBatchCommit).toHaveBeenCalledTimes(1);
       expect(pastFascicoliState).toHaveLength(0);
       expect(mockToast.success).toHaveBeenCalledWith("Fascicolo eliminato correttamente.");
@@ -293,19 +293,13 @@ describe("useEntityOperations Hook Suite", () => {
   });
 
   describe("handleToggleFascicoloLink", () => {
-    test("collega il documento al fascicolo e aggiorna i chunk correlati", async () => {
+    test("collega il documento al fascicolo; i chunk li allinea il server", async () => {
       const targetDoc: AttachedDocument = {
         id: "doc-1",
         name: "atto.pdf",
         size: "512",
         fascicoloIds: [],
       };
-
-      const mockChunkSnap = { ref: { path: "document_chunks/chunk-1" } };
-      mockGetDocs.mockResolvedValueOnce({
-        empty: false,
-        forEach: (cb: (d: unknown) => void) => cb(mockChunkSnap),
-      });
 
       const props = setupProps();
       const { result } = renderHook(() => useEntityOperations(props));
@@ -315,12 +309,13 @@ describe("useEntityOperations Hook Suite", () => {
       });
 
       expect(mockArrayUnion).toHaveBeenCalledWith("fsc-100");
+      expect(mockDoc).toHaveBeenCalledWith(expect.anything(), "documents", "doc-1");
       expect(mockUpdateDoc).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ fascicoloIds: expect.objectContaining({ op: "arrayUnion" }) })
       );
-      expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
-      expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+      expect(mockGetDocs).not.toHaveBeenCalled();
+      expect(mockBatchUpdate).not.toHaveBeenCalled();
       expect(archiveDocsState[0].fascicoloIds).toContain("fsc-100");
       expect(mockToast.success).toHaveBeenCalledWith("Documento copiato nel fascicolo.");
     });

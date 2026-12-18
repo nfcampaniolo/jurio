@@ -58,20 +58,76 @@ describe("documents", () => {
     await assertFails(db("eve").collection("documents").get());
   });
 
-  it("si crea solo a proprio nome", async () => {
+  it("si crea solo a proprio nome e con un piano attivo, anche la prova", async () => {
     await assertSucceeds(db("alice").doc("documents/d2").set({ user: "alice" }));
-    await assertFails(db("eve").doc("documents/d3").set({ user: "alice" }));
+    await assertSucceeds(db("prova").doc("documents/d3").set({ user: "prova", fascicoloIds: ["f1"] }));
+    await assertFails(db("eve").doc("documents/d4").set({ user: "alice" }));
+    // Senza piano (o con un piano scaduto) non si creano documenti: l'embedding lo paga Jurio.
+    await assertFails(db("free").doc("documents/d5").set({ user: "free" }));
+    await assertFails(db("eve").doc("documents/d6").set({ user: "eve" }));
   });
 
-  it("il proprietario rinomina il file e non cambia altro", async () => {
+  it("alla creazione il client non sceglie chi vede il documento né l'esito dell'embedding", async () => {
+    await assertFails(db("alice").doc("documents/d2").set({ user: "alice", visibleTo: ["bob"] }));
+    await assertFails(db("alice").doc("documents/d2").set({ user: "alice", visibleTo: [] }));
+    await assertFails(db("alice").doc("documents/d2").set({ user: "alice", isEmbeddingFinished: true }));
+    await assertFails(db("alice").doc("documents/d2").set({ user: "alice", embedding: [0.1, 0.2] }));
+  });
+
+  it("il testo da indicizzare ha un tetto ampio (200 blocchi)", async () => {
+    const blocks = (n: number) => Array.from({ length: n }, (_, i) => `blocco ${i}`);
+    await assertSucceeds(db("alice").doc("documents/d2").set({ user: "alice", testo_integrale: blocks(200) }));
+    await assertSucceeds(db("alice").doc("documents/d3").set({ user: "alice", testo_integrale: "testo intero" }));
+    await assertFails(db("alice").doc("documents/d4").set({ user: "alice", testo_integrale: blocks(201) }));
+    await assertFails(db("alice").doc("documents/d5").set({ user: "alice", testo_integrale: 42 }));
+  });
+
+  it("il proprietario rinomina il file e lo collega ai fascicoli, e non cambia altro", async () => {
     await assertSucceeds(db("alice").doc("documents/d1").update({ nome_file: "nuovo.pdf" }));
+    await assertSucceeds(db("alice").doc("documents/d1").update({
+      fascicoloIds: firebase.firestore.FieldValue.arrayUnion("f1"),
+    }));
+    await assertSucceeds(db("alice").doc("documents/d1").update({
+      fascicoloIds: firebase.firestore.FieldValue.arrayRemove("f1"),
+    }));
+    await assertFails(db("alice").doc("documents/d1").update({ fascicoloIds: "f1" }));
     await assertFails(db("alice").doc("documents/d1").update({ visibleTo: ["eve"] }));
+    await assertFails(db("alice").doc("documents/d1").update({ user: "eve" }));
     await assertFails(db("bob").doc("documents/d1").update({ nome_file: "x.pdf" }));
+  });
+
+  it("senza piano il proprietario rinomina e cancella ancora i propri documenti", async () => {
+    await seedFirestore(env, { "documents/df": { user: "free", nome_file: "a.pdf" } });
+    await assertSucceeds(db("free").doc("documents/df").update({ nome_file: "b.pdf" }));
+    await assertSucceeds(db("free").doc("documents/df").delete());
   });
 
   it("cancella solo il proprietario", async () => {
     await assertFails(db("bob").doc("documents/d1").delete());
     await assertSucceeds(db("alice").doc("documents/d1").delete());
+  });
+});
+
+describe("document_chunks (scritti solo dal server)", () => {
+  beforeEach(async () => {
+    await seedFirestore(env, {
+      "document_chunks/d1_chunk_0": { user: "alice", parentId: "d1", visibleTo: ["bob"], text: "testo" },
+    });
+  });
+
+  it("li leggono il proprietario e chi è in visibleTo", async () => {
+    await assertSucceeds(db("alice").doc("document_chunks/d1_chunk_0").get());
+    await assertSucceeds(db("bob").doc("document_chunks/d1_chunk_0").get());
+    await assertFails(db("eve").doc("document_chunks/d1_chunk_0").get());
+  });
+
+  it("nessun client li crea, modifica o cancella, nemmeno il proprietario o un admin", async () => {
+    // Un chunk scritto dal client finirebbe nella ricerca AI di chi è in visibleTo.
+    await assertFails(db("alice").doc("document_chunks/x_chunk_0").set({ user: "alice", parentId: "x", text: "t" }));
+    await assertFails(db("alice").doc("document_chunks/x_chunk_1").set({ user: "alice", visibleTo: ["bob"], text: "t" }));
+    await assertFails(db("alice").doc("document_chunks/d1_chunk_0").update({ fascicoloIds: ["f1"] }));
+    await assertFails(db("alice").doc("document_chunks/d1_chunk_0").delete());
+    await assertFails(db("admin").doc("document_chunks/d1_chunk_0").delete());
   });
 });
 
@@ -94,6 +150,11 @@ describe("chats e messaggi", () => {
     const opened = { lastOpenedAt: firebase.firestore.FieldValue.serverTimestamp() };
     await assertSucceeds(db("alice").doc("chats/c1").update(opened));
     await assertFails(db("eve").doc("chats/c1").update(opened));
+  });
+
+  it("il proprietario della chat non si cambia dal client", async () => {
+    await assertSucceeds(db("alice").doc("chats/c1").update({ title: "Nuovo titolo" }));
+    await assertFails(db("alice").doc("chats/c1").update({ user: "bob" }));
   });
 
   it("i messaggi si scrivono solo nelle proprie chat e a proprio nome", async () => {
@@ -135,6 +196,14 @@ describe("fascicoli", () => {
     await assertSucceeds(db("alice").doc("fascicoli/f1/threads/t1/messages/m2").set({ user: "alice" }));
   });
 
+  it("visibleTo e proprietario del fascicolo li scrive solo il server", async () => {
+    await assertFails(db("alice").doc("fascicoli/f2").set({ user: "alice", visibleTo: ["eve"] }));
+    await assertSucceeds(db("alice").doc("fascicoli/f2").set({ user: "alice", title: "Nuovo" }));
+    await assertFails(db("alice").doc("fascicoli/f1").update({ visibleTo: ["bob", "eve"] }));
+    await assertFails(db("alice").doc("fascicoli/f1").update({ user: "bob" }));
+    await assertSucceeds(db("alice").doc("fascicoli/f1").update({ title: "Rinominato" }));
+  });
+
   it("solo il proprietario modifica o cancella il fascicolo", async () => {
     await assertFails(db("bob").doc("fascicoli/f1").update({ nome: "x" }));
     await assertSucceeds(db("alice").doc("fascicoli/f1").update({ nome: "x" }));
@@ -151,9 +220,60 @@ describe("users", () => {
     });
   });
 
-  it("ognuno legge e scrive il proprio profilo", async () => {
+  it("ognuno legge e scrive i campi del proprio profilo", async () => {
     await assertSucceeds(db("alice").doc("users/alice").get());
-    await assertSucceeds(db("alice").doc("users/alice").set({ nome: "Alice" }, { merge: true }));
+    await assertSucceeds(db("alice").doc("users/alice").set({
+      name: "Alice",
+      surname: "Rossi",
+      avatar: "users/alice/image_1080x1080.jpeg",
+      role: "Avvocato",
+      isAdult: true,
+      consents: { privacy: true, terms: true, comms: false, marketing: false },
+      email: "alice@example.test",
+    }, { merge: true }));
+    await assertSucceeds(db("alice").doc("users/alice").update({
+      readBroadcasts: firebase.firestore.FieldValue.arrayUnion("b1"),
+    }));
+  });
+
+  it("la registrazione crea il profilo con i soli campi del profilo", async () => {
+    await assertSucceeds(db("nuovo").doc("users/nuovo").set({
+      name: "Nuovo", surname: "", isAdult: true, email: "nuovo@example.test",
+      consents: { privacy: true, terms: true, comms: false, marketing: false },
+    }, { merge: true }));
+    await assertFails(db("nuovo2").doc("users/nuovo2").set({ name: "X", status: "business" }, { merge: true }));
+  });
+
+  it.each([
+    ["status", "business"],
+    ["stripeCustomerId", "cus_altro"],
+    ["assignedTeamId", "t2"],
+    ["downgradeEmailSentAt", null],
+    ["coupon", { id: "promo_x" }],
+  ])("%s lo scrive solo il server", async (key, value) => {
+    await assertFails(db("alice").doc("users/alice").set({ [key]: value }, { merge: true }));
+    await assertFails(db("alice").doc("users/alice").update({ name: "Alice", [key]: value }));
+  });
+
+  it("l'email deve essere quella del login (la usano le email del server)", async () => {
+    await assertFails(db("alice").doc("users/alice").set({ email: "vittima@example.test" }, { merge: true }));
+    await assertSucceeds(db("alice").doc("users/alice").set({ email: "alice@example.test" }, { merge: true }));
+  });
+
+  it("i campi del profilo hanno tipo e lunghezza controllati", async () => {
+    await assertFails(db("alice").doc("users/alice").set({ name: "x".repeat(201) }, { merge: true }));
+    await assertFails(db("alice").doc("users/alice").set({ isAdult: "sì" }, { merge: true }));
+    await assertFails(db("alice").doc("users/alice").set({ consents: { privacy: "sì" } }, { merge: true }));
+    await assertFails(db("alice").doc("users/alice").set({ readBroadcasts: "b1" }, { merge: true }));
+  });
+
+  it("un campo vecchio fuori formato non blocca le altre modifiche", async () => {
+    await seedFirestore(env, { "users/eve": { name: "x".repeat(500), status: "personale" } });
+    await assertSucceeds(db("eve").doc("users/eve").update({ readBroadcasts: ["b1"] }));
+  });
+
+  it("il profilo non si cancella dal client (lo fa deleteAccount)", async () => {
+    await assertFails(db("alice").doc("users/alice").delete());
   });
 
   it("i membri dello stesso team si vedono tra loro, gli altri no", async () => {
@@ -163,7 +283,7 @@ describe("users", () => {
   });
 
   it("non si scrive il profilo di un altro", async () => {
-    await assertFails(db("alice").doc("users/bob").set({ nome: "x" }, { merge: true }));
+    await assertFails(db("alice").doc("users/bob").set({ name: "x" }, { merge: true }));
   });
 });
 

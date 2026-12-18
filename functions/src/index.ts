@@ -413,6 +413,19 @@ export const processManualEmbedding = onDocumentCreated(
   }
 );
 
+// I chunk dei documenti li scrive solo il server: allineati al documento, cancellati con lui.
+export const syncDocumentChunks = onDocumentWritten(
+  {
+    document: "documents/{docId}",
+    timeoutSeconds: 120,
+    memory: "512MiB",
+  },
+  async (event) => {
+    const { handleDocumentWritten } = await import("./triggers/documentChunks.logic.js");
+    return handleDocumentWritten(event);
+  }
+);
+
 export const processFileCreation = onDocumentWritten(
   {
     document: "fascicoli/{fascicoloId}", 

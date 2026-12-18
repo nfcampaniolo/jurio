@@ -305,25 +305,13 @@ describe("Documents Core Service Suite", () => {
       expect(mockWriteBatch).not.toHaveBeenCalled();
     });
 
-    test("elimina documento e relativi chunks in batch se collectionName === 'documents'", async () => {
-      const mockBatch = mockWriteBatch();
-      const chunkDocs = [
-        { id: "chunk_1", ref: { path: "document_chunks/chunk_1" } },
-        { id: "chunk_2", ref: { path: "document_chunks/chunk_2" } },
-      ];
-
-      mockGetDocs.mockResolvedValueOnce(createMockQuerySnapshot(chunkDocs));
-
+    test("cancella solo il documento: i chunk li cancella il server", async () => {
       await deleteDocument("documents", "doc_parent_99");
 
-      expect(mockWriteBatch).toHaveBeenCalledWith(fakeDb);
-      expect(mockCollection).toHaveBeenCalledWith(fakeDb, "document_chunks");
-      expect(mockWhere).toHaveBeenCalledWith("parentId", "==", "doc_parent_99");
-      expect(mockWhere).toHaveBeenCalledWith("user", "==", "usr_flv_2026");
-
-      // 1 per mainDoc + 2 per i chunks
-      expect(mockBatch.delete).toHaveBeenCalledTimes(3);
-      expect(mockBatch.commit).toHaveBeenCalledTimes(1);
+      expect(mockDoc).toHaveBeenCalledWith(fakeDb, "documents", "doc_parent_99");
+      expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+      expect(mockWriteBatch).not.toHaveBeenCalled();
+      expect(mockCollection).not.toHaveBeenCalledWith(fakeDb, "document_chunks");
     });
   });
 

@@ -159,6 +159,7 @@ describe("embedding trigger handlers", () => {
       urn: "urn:1",
       user: "user-1",
       tipo_documento: "sentenza",
+      fascicoloIds: ["f-1"],
     };
     const snap = snapshot(data, "parent-1");
     mocks.create.mockResolvedValue({
@@ -186,6 +187,10 @@ describe("embedding trigger handlers", () => {
     }));
     expect(mocks.batchSet).toHaveBeenNthCalledWith(2, { id: "parent-1_chunk_1" }, expect.objectContaining({
       parentId: "parent-1", text: "chunk two", index: 1, embedding: { vector: [3] },
+    }));
+    // Come il documento: la ricerca filtra i chunk per fascicolo e visibilità (vuota alla creazione).
+    expect(mocks.batchSet).toHaveBeenNthCalledWith(1, { id: "parent-1_chunk_0" }, expect.objectContaining({
+      fascicoloIds: ["f-1"], visibleTo: [],
     }));
     expect(mocks.commit).toHaveBeenCalledOnce();
     expect(mocks.applyTeamVisibility).toHaveBeenCalledWith(snap.ref, data);
