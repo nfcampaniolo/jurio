@@ -5,6 +5,7 @@ import {
   generateInternalPurchaseNotificationEmail,
   generateMonthlyReportEmail,
   generatePurchaseEmail,
+  TERMS_VERSION,
   generateRenewalReminderEmail,
   renewalReminderSubject,
 } from "../../../../functions/src/email/plans/html";
@@ -126,6 +127,17 @@ describe("plans email HTML", () => {
     expect(result).not.toContain("Metodo di pagamento");
     expect(result).not.toContain("Apri ricevuta");
     expect(result).not.toContain("Apri fattura");
+  });
+
+  it("richiama i Termini con la versione e spiega come recedere, con il modulo", () => {
+    const result = generatePurchaseEmail("Ada", "Premium", "19.99 EUR", "19 ottobre 2026", "19 ottobre 2027", "ORDER-44");
+
+    expect(result).toContain('href="https://jurio.it/termini"');
+    expect(result).toContain(`(versione ${TERMS_VERSION})`);
+    expect(result).toContain("entro 14 giorni dalla data di acquisto");
+    expect(result).toContain('href="https://jurio.it/termini#modulo-recesso"');
+    expect(result).toContain('href="https://jurio.it/termini#recesso"');
+    expect(result).toContain('href="mailto:contatti@jurio.it"');
   });
 
   it("inserisce tutte le righe opzionali di acquisto quando sono presenti", () => {
