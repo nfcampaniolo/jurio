@@ -335,6 +335,29 @@ describe("useRegisterPageLogic", () => {
       expect(result.current.isSaving).toBe(false);
     });
 
+    it("se la prova è già stata usata non la attiva e porta ai piani", async () => {
+      useAuthMock.mockReturnValue({
+        user: { uid: "u1", email: "a@b.com", displayName: "Mario Rossi" },
+      });
+      fetchWithSecurityMock.mockResolvedValueOnce(
+        makeResponse(true, 200, JSON.stringify({ created: true, uid: "u1", expireSec: null, trialAlreadyUsed: true }))
+      );
+
+      const useRegisterPageLogic = await getHook();
+      const { result } = renderHook(() => useRegisterPageLogic());
+      prepareValidForm(result);
+
+      await act(async () => {
+        await result.current.saveToDb();
+      });
+
+      expect(trackEventMock).toHaveBeenCalledWith("sign_up", { method: "email", success: true });
+      expect(trackEventMock).not.toHaveBeenCalledWith("free_trial_start", {});
+      expect(toastSuccess).toHaveBeenCalledWith("Dati salvati. Hai già usato la prova gratuita: scegli un piano.");
+      expect(navigateMock).toHaveBeenCalledWith("/profilo/piani", { replace: true });
+      expect(result.current.isSaving).toBe(false);
+    });
+
     it("saves a standard role", async () => {
       const user: UserLike = {
         uid: "u1",

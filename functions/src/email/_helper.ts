@@ -4,6 +4,7 @@ import { DispatchMailArgs } from "./_interfaces";
 import { getAdminAuth, getDb } from "../_deps";
 import { logSafeWarning } from "../_logging";
 import { htmlToText } from "./_layout";
+import { RETENTION } from "../privacy/retention";
 
 const db = getDb();
 
@@ -11,7 +12,7 @@ const db = getDb();
  * Conservazione dei documenti `mail` (contengono destinatari e testo delle email).
  * Firestore li cancella da solo tramite la policy TTL sul campo `expireAt` della collection `mail`.
  */
-export const MAIL_RETENTION_DAYS = 90;
+export const MAIL_RETENTION_DAYS = RETENTION.mailDays;
 
 /** Casella del team: notifiche interne (acquisti, riepilogo contatti) e risposte alle email del ciclo di vita. */
 export const INTERNAL_TEAM_EMAIL = "contatti@jurio.it";

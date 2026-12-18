@@ -14,6 +14,8 @@ export interface GetRegisterResponse {
   uid: string;
   start: Timestamp;
   expireSec: number | null;
+  /** La prova gratuita era già stata usata con questa email: account creato senza piano. */
+  trialAlreadyUsed?: boolean;
 }
 
 export interface GetPriceRequestBody {

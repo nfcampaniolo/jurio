@@ -90,6 +90,12 @@ describe("chats e messaggi", () => {
     await assertFails(db("eve").doc("chats/c1/messages/m1").get());
   });
 
+  it("solo il proprietario segna l'apertura (lastOpenedAt, usata dalla conservazione dei dati)", async () => {
+    const opened = { lastOpenedAt: firebase.firestore.FieldValue.serverTimestamp() };
+    await assertSucceeds(db("alice").doc("chats/c1").update(opened));
+    await assertFails(db("eve").doc("chats/c1").update(opened));
+  });
+
   it("i messaggi si scrivono solo nelle proprie chat e a proprio nome", async () => {
     await assertSucceeds(db("alice").doc("chats/c1/messages/m2").set({ user: "alice" }));
     await assertFails(db("eve").doc("chats/c1/messages/m3").set({ user: "eve" }));
@@ -442,6 +448,9 @@ describe("deep_analysis_sessions", () => {
     await assertSucceeds(db("alice").doc("deep_analysis_sessions/s3").set({ user: "alice" }));
     await assertFails(db("alice").doc("deep_analysis_sessions/s1").update({ job: { status: "done" } }));
     await assertSucceeds(db("alice").doc("deep_analysis_sessions/s1").update({ titolo: "x" }));
+    // Apertura: sposta in avanti la scadenza per inattività; i colleghi del team non possono.
+    await assertSucceeds(db("alice").doc("deep_analysis_sessions/s1").update({ lastOpenedAt: firebase.firestore.FieldValue.serverTimestamp() }));
+    await assertFails(db("bob").doc("deep_analysis_sessions/s1").update({ lastOpenedAt: firebase.firestore.FieldValue.serverTimestamp() }));
     await assertFails(db("bob").doc("deep_analysis_sessions/s1").get());
   });
 });

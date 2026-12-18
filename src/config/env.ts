@@ -82,3 +82,6 @@ export const getWordAuthUrl = (): string => {
   const legal = (import.meta.env.VITE_LEGAL_AGENT_ENDPOINT as string | undefined) ?? "";
   return legal.includes("://legalagent-") ? legal.replace("://legalagent-", "://wordauth-") : "";
 };
+
+/** Funzione deleteAccount: cancellazione dell'account lato server. */
+export const getDeleteAccountUrl = (): string => String(import.meta.env.VITE_DELETE_ACCOUNT_URL ?? "");

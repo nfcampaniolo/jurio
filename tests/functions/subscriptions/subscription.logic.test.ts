@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const secure = vi.fn();
@@ -130,6 +130,68 @@ describe("subscription endpoints", () => {
     expect(mocks.validate).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ created: true }));
+  });
+
+  describe("prova gratuita già usata (registro trial_claims)", () => {
+    beforeEach(() => {
+      vi.stubEnv("TRIAL_CLAIM_SECRET", "chiave-di-test");
+      mocks.refGet.mockResolvedValueOnce({ exists: false });
+    });
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("una nuova prova registra l'impronta dell'email per 24 mesi", async () => {
+      const { executeGetRegister } = await import("@functions/subscriptions/subscription.logic");
+      const res = response();
+
+      await executeGetRegister({ body: {} } as never, res as never);
+
+      const claimWrite = mocks.txSet.mock.calls.find(([ref]) => (ref as { id: string }).id === "trial_claims");
+      expect(claimWrite).toBeDefined();
+      const data = claimWrite?.[1] as { usedAt: { toMillis(): number }; expireAt: { toMillis(): number } };
+      expect(data.expireAt.toMillis() - data.usedAt.toMillis()).toBe(730 * 24 * 60 * 60 * 1000);
+      expect(mocks.schedule).toHaveBeenCalled();
+      expect(mocks.enqueueWelcome).toHaveBeenCalledOnce();
+    });
+
+    it("con una prova già usata crea l'account senza piano, senza downgrade né benvenuto", async () => {
+      mocks.txGet
+        .mockResolvedValueOnce({ exists: false })
+        .mockResolvedValueOnce({ exists: true, data: () => ({ expireAt: { toMillis: () => Date.now() + 60_000 } }) });
+      const { executeGetRegister } = await import("@functions/subscriptions/subscription.logic");
+      const res = response();
+
+      await executeGetRegister({ body: {} } as never, res as never);
+
+      expect(mocks.txSet).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "register" }),
+        expect.objectContaining({ planId: "nessuno", downgradedFromPlan: "prova", trialAlreadyUsed: true }),
+        { merge: true },
+      );
+      expect(mocks.txSet).toHaveBeenCalledWith(expect.objectContaining({ id: "users" }), { status: "nessuno" }, { merge: true });
+      expect(mocks.txSet.mock.calls.some(([ref]) => (ref as { id: string }).id === "trial_claims")).toBe(false);
+      expect(mocks.schedule).not.toHaveBeenCalled();
+      expect(mocks.enqueueWelcome).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ created: true, expireSec: null, trialAlreadyUsed: true }));
+    });
+
+    it("una prova scaduta (TTL non ancora passata) non blocca una nuova prova", async () => {
+      mocks.txGet
+        .mockResolvedValueOnce({ exists: false })
+        .mockResolvedValueOnce({ exists: true, data: () => ({ expireAt: { toMillis: () => Date.now() - 60_000 } }) });
+      const { executeGetRegister } = await import("@functions/subscriptions/subscription.logic");
+      const res = response();
+
+      await executeGetRegister({ body: {} } as never, res as never);
+
+      expect(mocks.txSet).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "register" }),
+        expect.objectContaining({ planId: "prova" }),
+        { merge: true },
+      );
+      expect(res.json).toHaveBeenCalledWith(expect.not.objectContaining({ trialAlreadyUsed: true }));
+    });
   });
 
   it("does not check email verification for users who already have a register record", async () => {

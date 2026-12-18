@@ -1,5 +1,6 @@
 import type { PastChat, Message } from "@/interfaces/interfaces";
 import { getDb } from "../../infrastructure/db";
+import { markOpened } from "./retention";
 
 export async function listChatsByUser(userId: string): Promise<PastChat[]> {
   const db = await getDb();
@@ -39,6 +40,9 @@ export const fetchChatMessages = async (chatId: string): Promise<Message[]> => {
       id: doc.id,
       ...doc.data()
     })) as Message[];
+
+    // Aprire una chat ne sposta in avanti la scadenza per inattività (24 mesi).
+    void markOpened("chats", chatId);
 
     console.log(`\n=== 🗂️ LOG DB: CHAT ${chatId} ===`);
     console.log(`Percorso: chats/${chatId}/messages`);

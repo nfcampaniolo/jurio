@@ -53,6 +53,12 @@ vi.mock("react-hot-toast", () => ({
   },
 }));
 
+const { mockFetchWithSecurity } = vi.hoisted(() => ({ mockFetchWithSecurity: vi.fn() }));
+vi.mock("@/config/apiClient", () => ({
+  fetchWithSecurity: (url: string, body: unknown) => mockFetchWithSecurity(url, body),
+}));
+vi.mock("@/config/env", () => ({ getDeleteAccountUrl: () => "https://deleteaccount.example" }));
+
 vi.mock("firebase/auth", () => ({
   getAuth: () => mockGetAuth(),
 }));
@@ -178,66 +184,42 @@ describe("User Service Suite", () => {
       );
     });
 
-    test("blocca la cancellazione se l'utente risulta membro di un team (member_ids)", async () => {
+    test("chiede al server di cancellare l'account", async () => {
       mockGetAuth.mockReturnValueOnce({ currentUser: { uid: "user_123" } });
-      mockGetDocs
-        .mockResolvedValueOnce({ docs: [{ id: "team_member_1" }] }) // member_ids
-        .mockResolvedValueOnce({ docs: [] }); // owners
+      mockFetchWithSecurity.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 }));
 
-      await expect(deleteUser("user_123")).rejects.toThrow(
-        "ACCOUNT_DELETION_BLOCKED_BY_TEAM_MEMBERSHIP"
+      await expect(deleteUser("user_123")).resolves.toBeUndefined();
+
+      expect(mockFetchWithSecurity).toHaveBeenCalledWith("https://deleteaccount.example", {});
+      expect(mockDeleteDoc).not.toHaveBeenCalled();
+    });
+
+    test("blocca la cancellazione se l'utente fa ancora parte di un team", async () => {
+      mockGetAuth.mockReturnValueOnce({ currentUser: { uid: "user_123" } });
+      mockFetchWithSecurity.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Conflict", code: "team-membership" }), { status: 409 })
       );
+
+      await expect(deleteUser("user_123")).rejects.toThrow("ACCOUNT_DELETION_BLOCKED_BY_TEAM_MEMBERSHIP");
       expect(mockToastError).toHaveBeenCalledWith(
         "Prima di eliminare il tuo account devi uscire da tutti i team di cui fai parte."
       );
     });
 
-    test("blocca la cancellazione se l'utente risulta owner di un team (owners)", async () => {
+    test("con un login non recente restituisce il codice di Firebase Auth", async () => {
       mockGetAuth.mockReturnValueOnce({ currentUser: { uid: "user_123" } });
-      mockGetDocs
-        .mockResolvedValueOnce({ docs: [] }) // member_ids
-        .mockResolvedValueOnce({ docs: [{ id: "team_owner_1" }] }); // owners
+      mockFetchWithSecurity.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: "Forbidden", code: "requires-recent-login" }), { status: 403 })
+      );
 
-      await expect(deleteUser("user_123")).rejects.toThrow(
-        "ACCOUNT_DELETION_BLOCKED_BY_TEAM_MEMBERSHIP"
-      );
-      expect(mockToastError).toHaveBeenCalledWith(
-        "Prima di eliminare il tuo account devi uscire da tutti i team di cui fai parte."
-      );
+      await expect(deleteUser("user_123")).rejects.toMatchObject({ code: "auth/requires-recent-login" });
     });
 
-    test("elimina a cascata tutte le entità correlate e il documento utente", async () => {
-      const consoleLogSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    test("segnala gli altri errori del server", async () => {
       mockGetAuth.mockReturnValueOnce({ currentUser: { uid: "user_123" } });
+      mockFetchWithSecurity.mockResolvedValueOnce(new Response("", { status: 500 }));
 
-      mockGetDocs
-        .mockResolvedValueOnce({ docs: [] }) // team member_ids
-        .mockResolvedValueOnce({ docs: [] }) // team owners
-        .mockResolvedValueOnce({ docs: [{ ref: "chat_ref_1" }] }) // chats
-        .mockResolvedValueOnce({ docs: [{ ref: "msg_ref_1" }] }) // chat messages
-        .mockResolvedValueOnce({ docs: [{ ref: "fascicolo_ref_1" }] }) // fascicoli
-        .mockResolvedValueOnce({ docs: [{ ref: "thread_ref_1" }] }) // threads
-        .mockResolvedValueOnce({ docs: [{ ref: "thread_msg_ref_1" }] }) // thread messages
-        .mockResolvedValueOnce({ docs: [{ ref: "chunk_ref_1" }] }) // document_chunks
-        .mockResolvedValueOnce({ docs: [{ ref: "doc_ref_1" }] }) // documents
-        .mockResolvedValueOnce({ docs: [{ ref: "term_ref_1" }] }) // search_terms
-        .mockResolvedValueOnce({ docs: [{ ref: "saved_ref_1" }] }); // savedSentenze
-
-      await expect(deleteUser("user_123")).resolves.not.toThrow();
-
-      // Verifica eliminazioni mirate
-      expect(mockDeleteDoc).toHaveBeenCalledWith("msg_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("chat_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("thread_msg_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("thread_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("fascicolo_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("chunk_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("doc_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("term_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("saved_ref_1");
-      expect(mockDeleteDoc).toHaveBeenCalledWith("users/user_123");
-
-      consoleLogSpy.mockRestore();
+      await expect(deleteUser("user_123")).rejects.toThrow("Eliminazione dell'account non riuscita (500).");
     });
   });
 

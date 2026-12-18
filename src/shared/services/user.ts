@@ -37,198 +37,36 @@ export async function saveUserData(uid: string, data: UserData) {
   await setDoc(userRef, data, { merge: true });
 }
 
+/**
+ * Cancella l'account dal server (funzione deleteAccount): dati in Firestore e Storage, report interni e
+ * utente in Firebase Authentication. Il server rifiuta se il login non è recente o se l'utente fa
+ * ancora parte di un team.
+ */
 export async function deleteUser(uid: string): Promise<void> {
-  const db = await getDb();
-
-  const {
-    doc,
-    deleteDoc,
-    collection,
-    query,
-    where,
-    getDocs,
-  } = await import("firebase/firestore");
-
-  // ============================================================
-  // 0. SICUREZZA
-  // ============================================================
-
   const { getAuth } = await import("firebase/auth");
-  const auth = getAuth();
-  const currentUser = auth.currentUser;
-
+  const currentUser = getAuth().currentUser;
   if (!currentUser) {
     throw new Error("Utente non autenticato.");
   }
-
   if (currentUser.uid !== uid) {
-    throw new Error(
-      "Non puoi eliminare un account diverso da quello autenticato."
-    );
+    throw new Error("Non puoi eliminare un account diverso da quello autenticato.");
   }
 
-  // ============================================================
-  // 1. CONTROLLO TEAM
-  // ============================================================
-  //
-  // Prima di iniziare QUALSIASI cancellazione controlliamo se
-  // l'utente appartiene a un team.
-  //
-  // Se appartiene a un team:
-  // - mostriamo il toast
-  // - interrompiamo la procedura
-  // - nessun dato viene cancellato
-  //
-  // L'utente dovrà prima uscire dal team.
-  // ============================================================
+  const { fetchWithSecurity } = await import("@/config/apiClient");
+  const { getDeleteAccountUrl } = await import("@/config/env");
+  const response = await fetchWithSecurity(getDeleteAccountUrl(), {});
+  if (response.ok) return;
 
-  const teamsQuery = query(
-    collection(db, "teams"),
-    where("member_ids", "array-contains", uid)
-  );
-
-  const teamsSnap = await getDocs(teamsQuery);
-
-  // Controlliamo anche eventuali team dove è presente solo
-  // nell'array owners.
-  const ownersQuery = query(
-    collection(db, "teams"),
-    where("owners", "array-contains", uid)
-  );
-
-  const ownersSnap = await getDocs(ownersQuery);
-
-  const teamIds = new Set([
-    ...teamsSnap.docs.map((team) => team.id),
-    ...ownersSnap.docs.map((team) => team.id),
-  ]);
-
-  if (teamIds.size > 0) {
-    toast.error(
-      "Prima di eliminare il tuo account devi uscire da tutti i team di cui fai parte."
-    );
-
-    throw new Error(
-      "ACCOUNT_DELETION_BLOCKED_BY_TEAM_MEMBERSHIP"
-    );
+  const data = (await response.json().catch(() => ({}))) as { code?: string };
+  if (data.code === "team-membership") {
+    toast.error("Prima di eliminare il tuo account devi uscire da tutti i team di cui fai parte.");
+    throw new Error("ACCOUNT_DELETION_BLOCKED_BY_TEAM_MEMBERSHIP");
   }
-
-  // ============================================================
-  // 2. CHATS & MESSAGES
-  // ============================================================
-
-  const chatsQuery = query(
-    collection(db, "chats"),
-    where("user", "==", uid)
-  );
-
-  const chatsSnap = await getDocs(chatsQuery);
-
-  for (const chatDoc of chatsSnap.docs) {
-    const messagesSnap = await getDocs(
-      collection(chatDoc.ref, "messages")
-    );
-
-    await Promise.all(
-      messagesSnap.docs.map((messageDoc) =>
-        deleteDoc(messageDoc.ref)
-      )
-    );
-
-    await deleteDoc(chatDoc.ref);
+  if (data.code === "requires-recent-login") {
+    // Stesso codice di Firebase Auth: l'interfaccia chiede di rifare il login.
+    throw Object.assign(new Error("Login non recente."), { code: "auth/requires-recent-login" });
   }
-
-  // ============================================================
-  // 3. FASCICOLI → THREADS → MESSAGES
-  // ============================================================
-
-  const fascicoliQuery = query(
-    collection(db, "fascicoli"),
-    where("user", "==", uid)
-  );
-
-  const fascicoliSnap = await getDocs(fascicoliQuery);
-
-  for (const fascicoloDoc of fascicoliSnap.docs) {
-    const threadsSnap = await getDocs(
-      collection(fascicoloDoc.ref, "threads")
-    );
-
-    for (const threadDoc of threadsSnap.docs) {
-      const messagesSnap = await getDocs(
-        collection(threadDoc.ref, "messages")
-      );
-
-      await Promise.all(
-        messagesSnap.docs.map((messageDoc) =>
-          deleteDoc(messageDoc.ref)
-        )
-      );
-
-      await deleteDoc(threadDoc.ref);
-    }
-
-    await deleteDoc(fascicoloDoc.ref);
-  }
-
-  // ============================================================
-  // 4. DOCUMENT CHUNKS & DOCUMENTS
-  // ============================================================
-
-  const chunksQuery = query(
-    collection(db, "document_chunks"),
-    where("user", "==", uid)
-  );
-
-  const documentsQuery = query(
-    collection(db, "documents"),
-    where("user", "==", uid)
-  );
-
-  const [chunksSnap, documentsSnap] = await Promise.all([
-    getDocs(chunksQuery),
-    getDocs(documentsQuery),
-  ]);
-
-  await Promise.all([
-    ...chunksSnap.docs.map((d) => deleteDoc(d.ref)),
-    ...documentsSnap.docs.map((d) => deleteDoc(d.ref)),
-  ]);
-
-  // ============================================================
-  // 5. USERS SUBCOLLECTIONS
-  // ============================================================
-
-  const userRef = doc(db, "users", uid);
-
-  // search_terms
-  const searchTermsSnap = await getDocs(
-    collection(userRef, "search_terms")
-  );
-
-  await Promise.all(
-    searchTermsSnap.docs.map((d) => deleteDoc(d.ref))
-  );
-
-  // savedSentenze
-  const savedSentenzeSnap = await getDocs(
-    collection(userRef, "savedSentenze")
-  );
-
-  await Promise.all(
-    savedSentenzeSnap.docs.map((d) => deleteDoc(d.ref))
-  );
-
-  // ============================================================
-  // 6. DOCUMENTO UTENTE
-  // ============================================================
-
-  await deleteDoc(userRef);
-
-  console.log(
-    "[deleteUser] Cancellazione completata:",
-    uid
-  );
+  throw new Error(`Eliminazione dell'account non riuscita (${response.status}).`);
 }
 
 export async function getRegisterPlanId(uid: string): Promise<string> {

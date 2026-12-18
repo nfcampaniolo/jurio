@@ -15,7 +15,6 @@ const {
   mockGetRegisterPlanId,
   mockExportUserData,
   mockLogout,
-  mockDeleteAccountFolder,
   mockUploadAvatar,
   mockGetStorageClient,
   mockRef,
@@ -39,7 +38,6 @@ const {
   mockGetRegisterPlanId: vi.fn(),
   mockExportUserData: vi.fn(),
   mockLogout: vi.fn(),
-  mockDeleteAccountFolder: vi.fn(),
   mockUploadAvatar: vi.fn(),
   mockGetStorageClient: vi.fn().mockReturnValue({ storage: "mockStorage" }),
   mockRef: vi.fn((_storage: unknown, path: string) => ({ path })),
@@ -86,7 +84,6 @@ vi.mock("@/features/auth/hooks/auth", () => ({
 /* ---------- mock storage & dynamic imports ---------- */
 vi.mock("@/shared/services/storage", () => ({
   __esModule: true,
-  deleteAccountFolder: (uid: string) => mockDeleteAccountFolder(uid),
   uploadAvatar: (file: File, uid: string) => mockUploadAvatar(file, uid),
 }));
 
@@ -146,7 +143,6 @@ describe("useProfile Hook Suite", () => {
     mockGetUser.mockResolvedValue(mockValidUserData);
     mockGetRegisterPlanId.mockResolvedValue("plan_pro_annual");
     mockSaveUserData.mockResolvedValue(undefined);
-    mockDeleteAccountFolder.mockResolvedValue(undefined);
     mockDeleteUser.mockResolvedValue(undefined);
     mockLogout.mockResolvedValue(undefined);
     mockExportUserData.mockResolvedValue(undefined);
@@ -430,14 +426,13 @@ test("blocca il salvataggio con toast se nome o cognome sono vuoti", async () =>
   });
 
   describe("Cancellazione Account (deleteAccount)", () => {
-    test("elimina la cartella Storage, cancella l'utente, effettua il logout e reindirizza a /ricerca", async () => {
+    test("cancella l'account dal server, effettua il logout e reindirizza a /ricerca", async () => {
       const { result } = renderHook(() => useProfile());
 
       await act(async () => {
         await result.current.deleteAccount();
       });
 
-      expect(mockDeleteAccountFolder).toHaveBeenCalledWith("usr_flv_2026");
       expect(mockDeleteUser).toHaveBeenCalledWith("usr_flv_2026");
       expect(mockLogout).toHaveBeenCalledTimes(1);
       expect(mockToast.success).toHaveBeenCalledWith("Profilo eliminato correttamente");
@@ -453,12 +448,12 @@ test("blocca il salvataggio con toast se nome o cognome sono vuoti", async () =>
         await result.current.deleteAccount();
       });
 
-      expect(mockToast.error).toHaveBeenCalledWith("Devi rifare il login per eliminare l'account.");
+      expect(mockToast.error).toHaveBeenCalledWith("Per sicurezza esci e rientra in Jurio, poi elimina l'account entro 5 minuti.");
       expect(mockNavigate).not.toHaveBeenCalledWith("/ricerca", { replace: true });
     });
 
     test("gestisce errore generico durante l'eliminazione dell'account", async () => {
-      mockDeleteAccountFolder.mockRejectedValueOnce(new Error("Storage delete failed"));
+      mockDeleteUser.mockRejectedValueOnce(new Error("Eliminazione dell'account non riuscita (500)."));
 
       const { result } = renderHook(() => useProfile());
 

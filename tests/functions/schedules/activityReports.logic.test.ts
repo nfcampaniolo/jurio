@@ -271,6 +271,7 @@ describe("monthly activity reports", () => {
 
     const conversations = savedReport("reports/conversations/monthly/2026_10.json");
     expect(conversations.type).toBe("monthly_conversations_activity");
+    expect(conversations.testi_pseudonimizzati).toBe(true);
     expect(conversations.utenti.map((u: { uid: string }) => u.uid)).toEqual(["u-a", "u-b"]);
     expect(conversations.riepilogo).toMatchObject({ utenti: 2, chat: 1, fascicoli: 1, thread: 1, messaggi: 3 });
 
@@ -279,7 +280,8 @@ describe("monthly activity reports", () => {
     expect(userA.chat).toEqual([]);
     expect(userA.fascicoli[0]).toMatchObject({
       id: "f1",
-      metadati: { cliente: "Rossi" },
+      // Testi pseudonimizzati nel report salvato (privacy/reportPrivacy.ts).
+      metadati: { cliente: "{NOME_1}" },
       condiviso_con_utenti: 1,
       thread_totali: 2,
     });
