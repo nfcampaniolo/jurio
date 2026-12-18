@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
     "executeUpdateTeamSettings",
     "executeChangeTeamMemberRole",
     "executeClientReports",
+    "executeConsentLog",
     "executeListCloudFiles",
     "executeDownloadCloudFile",
     "handleEmbeddingCreation",
@@ -164,6 +165,9 @@ vi.mock("../../functions/src/team/teammanagement.logic", () => ({
 vi.mock("../../functions/src/monitoring/clientReports.logic", () => ({
   executeClientReports: mocks.handlers.executeClientReports,
 }));
+vi.mock("../../functions/src/privacy/consentLog.logic", () => ({
+  executeConsentLog: mocks.handlers.executeConsentLog,
+}));
 vi.mock("../../functions/src/cloud/googledrive.logic", () => ({
   executeListCloudFiles: mocks.handlers.executeListCloudFiles,
   executeDownloadCloudFile: mocks.handlers.executeDownloadCloudFile,
@@ -259,6 +263,7 @@ const requestDispatches: Array<[keyof typeof functions, keyof typeof mocks.handl
   ["updateTeamSettings", "executeUpdateTeamSettings"],
   ["changeTeamMemberRole", "executeChangeTeamMemberRole"],
   ["clientReports", "executeClientReports"],
+  ["consentLog", "executeConsentLog"],
   ["listCloudFiles", "executeListCloudFiles"],
   ["downloadCloudFile", "executeDownloadCloudFile"],
   ["emailUnsubscribe", "executeEmailUnsubscribe"],
@@ -287,7 +292,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(58);
+    expect(exportedRegistrations).toHaveLength(59);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({

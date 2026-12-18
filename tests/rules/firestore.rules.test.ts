@@ -412,6 +412,18 @@ describe("contacts", () => {
   });
 });
 
+describe("consentLog", () => {
+  it("il registro dei consensi cookie è solo del server", async () => {
+    await seedFirestore(env, { "consentLog/r1": { consentId: "x", action: "accept_all" } });
+    await assertFails(db().doc("consentLog/r1").get());
+    await assertFails(db("alice").doc("consentLog/r1").get());
+    await assertFails(db("admin").doc("consentLog/r1").get());
+    await assertFails(db().collection("consentLog").add({ consentId: "x" }));
+    await assertFails(db("alice").doc("consentLog/r2").set({ consentId: "x" }));
+    await assertFails(db("admin").doc("consentLog/r1").delete());
+  });
+});
+
 describe("contact_limits", () => {
   it("i contatori dei limiti del modulo contatti sono solo del server", async () => {
     await assertFails(db().doc("contact_limits/day_2026-12-18").get());

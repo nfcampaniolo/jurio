@@ -625,6 +625,19 @@ export const clientReports = onRequest(
   }
 );
 
+// Registro dei consensi cookie (rewrite /consent in firebase.json, chiamato da public/cookie-consent.js)
+export const consentLog = onRequest(
+  {
+    timeoutSeconds: 10,
+    memory: "256MiB",
+    maxInstances: 3,
+  },
+  async (req, res) => {
+    const { executeConsentLog } = await import("./privacy/consentLog.logic.js");
+    return executeConsentLog(req, res);
+  }
+);
+
 // Stessi segreti di chi crea le task (getRegister, stripeWebhook): audience e service account del token OIDC
 // si verificano con i valori con cui le task sono state create.
 export const tasksDowngrade = onRequest(

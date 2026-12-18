@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <!-- Consenso cookie + Google Tag Manager (caricato solo dopo consenso) -->
+    <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
 
   <!-- =====================================================
@@ -131,7 +131,7 @@
     .plan-badge {
       position: absolute; top: 1.5rem; right: 1.5rem;
       font-size: 0.65rem; font-weight: 850; padding: 4px 10px;
-      background: var(--color-primary); color: #fff;
+      background: var(--color-primary); color: var(--color-bg);
       border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;
     }
     .plan-tagline { font-size: 0.9rem; font-weight: 300; color: var(--color-muted); line-height: 1.5; margin: -1.25rem 0 1.75rem 0; min-height: 2.7em; }
@@ -196,7 +196,7 @@
     .feature-desc { font-size: 0.85rem; font-weight: 300; color: var(--color-muted); line-height: 1.5; }
     
     .feature-item.excluded .feature-title,
-    .feature-item.excluded .feature-desc { color: var(--color-muted); opacity: 0.6; }
+    .feature-item.excluded .feature-desc { color: var(--color-muted); }
 
     /* Disattiva il pallino disegnato da styles.css */
     .pricing-card .feature-item::before {
@@ -593,7 +593,7 @@
           white-space: nowrap;
         }
         .usage-badge.disabled {
-          color: var(--color-border);
+          color: var(--color-muted);
           background: transparent;
           font-weight: 400;
         }
@@ -812,7 +812,7 @@
         <div class="usage-card highlight">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
             <h3 style="font-family: var(--font-serif); font-size: 1.5rem; color: var(--color-text); margin: 0;">Legal Integration</h3>
-            <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: #fff; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Consigliato</span>
+            <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: var(--color-bg); border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Consigliato</span>
           </div>
           <p style="font-size: 0.85rem; color: var(--color-muted); font-weight: 300; margin-bottom: 0.5rem;">
             Tutto Essential, più l'add-in per Microsoft Word senza tetto mensile e l'analisi dei tuoi documenti.
@@ -923,7 +923,7 @@
         <div class="usage-card">
           <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
             <h3 style="font-family: var(--font-serif); font-size: 1.5rem; color: var(--color-text); margin: 0;">Business</h3>
-            <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: #fff; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Completo</span>
+            <span style="font-size: 0.65rem; font-weight: 850; padding: 3px 8px; background: var(--color-primary); color: var(--color-bg); border-radius: 4px; text-transform: uppercase; letter-spacing: 0.08em;">Completo</span>
           </div>
           <p style="font-size: 0.85rem; color: var(--color-muted); font-weight: 300; margin-bottom: 0.5rem;">
             Suite completa di ricerca, sintesi guidata e analisi intelligente dei documenti.

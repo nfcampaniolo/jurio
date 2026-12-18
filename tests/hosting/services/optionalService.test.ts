@@ -29,13 +29,13 @@ declare global {
 /* ---------- hoisted mocks ---------- */
 const {
   mockFirebaseApp,
-  mockGetAnalytics,
+  mockInitializeAnalytics,
   mockIsSupported,
   mockSetAnalyticsCollectionEnabled,
   mockGetPerformance,
 } = vi.hoisted(() => ({
   mockFirebaseApp: { name: "[FIREBASE_APP]" },
-  mockGetAnalytics: vi.fn(),
+  mockInitializeAnalytics: vi.fn(),
   mockIsSupported: vi.fn(),
   mockSetAnalyticsCollectionEnabled: vi.fn(),
   mockGetPerformance: vi.fn(),
@@ -49,7 +49,7 @@ vi.mock("@/infrastructure/firebase", () => ({
 
 vi.mock("firebase/analytics", () => ({
   __esModule: true,
-  getAnalytics: mockGetAnalytics,
+  initializeAnalytics: mockInitializeAnalytics,
   isSupported: mockIsSupported,
   setAnalyticsCollectionEnabled: mockSetAnalyticsCollectionEnabled,
 }));
@@ -70,7 +70,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
 
     mockIsSupported.mockResolvedValue(true);
-    mockGetAnalytics.mockReturnValue(fakeAnalytics);
+    mockInitializeAnalytics.mockReturnValue(fakeAnalytics);
     mockGetPerformance.mockReturnValue(fakePerformance);
     fakePerformance.instrumentationEnabled = false;
     fakePerformance.dataCollectionEnabled = false;
@@ -100,7 +100,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
         expect(getAnalyticsInstance()).toBeNull();
         expect(getPerf()).toBeNull();
         expect(mockGetPerformance).not.toHaveBeenCalled();
-        expect(mockGetAnalytics).not.toHaveBeenCalled();
+        expect(mockInitializeAnalytics).not.toHaveBeenCalled();
       } finally {
         globalThis.window = originalWindow;
       }
@@ -183,6 +183,31 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
         false
       );
     });
+
+    test("riattiva la raccolta se il consenso viene ridato dopo una revoca", async () => {
+      const { initializeOptionalServices, getAnalyticsInstance, getPerf } =
+        await import("@/infrastructure/optionalService");
+
+      await initializeOptionalServices();
+      const callback =
+        window._iub?.csConfiguration?.callback
+          ?.onPreferenceExpressedOrNotNeeded;
+
+      callback?.({ purposes: { 4: true } });
+      await vi.waitFor(() => expect(getAnalyticsInstance()).toBe(fakeAnalytics));
+
+      callback?.({ purposes: { 4: false } });
+      callback?.({ purposes: { 4: true } });
+
+      await vi.waitFor(() => {
+        expect(getAnalyticsInstance()).toBe(fakeAnalytics);
+        expect(getPerf()).toBe(fakePerformance);
+      });
+      expect(mockInitializeAnalytics).toHaveBeenCalledTimes(1);
+      expect(mockSetAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(fakeAnalytics, true);
+      expect(fakePerformance.dataCollectionEnabled).toBe(true);
+      expect(fakePerformance.instrumentationEnabled).toBe(true);
+    });
   });
 
   /* -------------------------------------------------------------------------- */
@@ -206,7 +231,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
 
       await vi.waitFor(() => {
         expect(mockIsSupported).toHaveBeenCalled();
-        expect(mockGetAnalytics).toHaveBeenCalledWith(mockFirebaseApp);
+        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, { config: expect.objectContaining({ send_page_view: false }) });
         expect(getAnalyticsInstance()).toBe(fakeAnalytics);
       });
     });
@@ -231,7 +256,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
       });
 
       expect(mockIsSupported).not.toHaveBeenCalled();
-      expect(mockGetAnalytics).not.toHaveBeenCalled();
+      expect(mockInitializeAnalytics).not.toHaveBeenCalled();
       expect(getAnalyticsInstance()).toBeNull();
     });
 
@@ -255,7 +280,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
       }
 
       await vi.waitFor(() => {
-        expect(mockGetAnalytics).toHaveBeenCalledWith(mockFirebaseApp);
+        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, { config: expect.objectContaining({ send_page_view: false }) });
         expect(getAnalyticsInstance()).toBe(fakeAnalytics);
       });
     });
@@ -307,7 +332,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
         expect(mockIsSupported).toHaveBeenCalled();
       });
 
-      expect(mockGetAnalytics).not.toHaveBeenCalled();
+      expect(mockInitializeAnalytics).not.toHaveBeenCalled();
       expect(getAnalyticsInstance()).toBeNull();
     });
 
@@ -319,7 +344,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
           },
         },
       };
-      mockGetAnalytics.mockImplementationOnce(() => {
+      mockInitializeAnalytics.mockImplementationOnce(() => {
         throw new Error("IndexedDB bloccato dal browser");
       });
 
@@ -356,7 +381,7 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
 
       await vi.waitFor(() => {
         expect(mockGetPerformance).toHaveBeenCalledTimes(1);
-        expect(mockGetAnalytics).toHaveBeenCalledTimes(1);
+        expect(mockInitializeAnalytics).toHaveBeenCalledTimes(1);
       });
     });
   });

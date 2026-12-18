@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <!-- Consenso cookie + Google Tag Manager (caricato solo dopo consenso) -->
+    <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
   <!-- <script type="text/javascript" src="https://embeds.iubenda.com/widgets/7f06adba-d6ba-41a7-9758-69f5297af96e.js"></script> -->
   <meta charset="UTF-8">
@@ -28,17 +28,14 @@
   -->
   <script>
     window.JURIO_COOKIE = {
+      // Deve coincidere con CONFIG.policyVersion in public/cookie-consent.js.
       document: {
-        version: "1.0",
-        lastUpdated: "23/10/2026"
+        version: "2.0",
+        lastUpdated: "18/12/2026"
       },
       provider: {
         name: "Jurio",
         email: "contatti@jurio.it"
-      },
-      services: {
-        analytics: "Google Tag Manager (GTM-5PR3B8LS); gli strumenti caricati dal container dipendono dalla sua configurazione e possono includere Google Analytics o tag pubblicitari",
-        payment: "Stripe Checkout, quando l'utente avvia un pagamento"
       }
     };
   </script>
@@ -60,70 +57,129 @@
           <span class="eyebrow">Trasparenza e Tracciamento</span>
           <h1 class="legal-title">Cookie <em>Policy</em></h1>
           <p class="legal-intro">
-            Informazioni dettagliate su come Jurio utilizza i cookie e tecnologie simili per garantire il funzionamento della piattaforma e migliorare l'esperienza utente.
+            Quali cookie e strumenti simili usa Jurio, a cosa servono, per quanto tempo e come puoi cambiare la tua scelta.
             <br><br>
-            <span style="font-size: 0.9rem;">Ultimo aggiornamento: <strong data-config="document.lastUpdated"></strong></span>
+            <span style="font-size: 0.9rem;">Versione <strong data-config="document.version">2.0</strong> · Ultimo aggiornamento: <strong data-config="document.lastUpdated">18/12/2026</strong></span>
           </p>
         </header>
 
         <div class="legal-content">
 
           <section class="legal-section">
-            <h2>1. Cosa sono i Cookie?</h2>
-            <p>
-              I cookie sono piccoli file di testo che i siti web visitati inviano al terminale dell'utente (computer, tablet, smartphone), dove vengono memorizzati per essere poi ritrasmessi agli stessi siti alla visita successiva. Servono a far funzionare correttamente il sito, a renderlo più efficiente e a fornire informazioni al Titolare del sito.
-            </p>
-          </section>
-
-          <section class="legal-section">
-            <h2>2. Tipologie di Cookie utilizzati su Jurio</h2>
-            <p>
-              Il sito usa strumenti tecnici necessari e, solo dopo una scelta positiva, può caricare Google Tag Manager e i tag configurati al suo interno. La classificazione e la durata dei cookie di terze parti dipendono dai tag effettivamente pubblicati nel container.
-            </p>
-
-            <div class="cookie-type-box">
-              <h3>Cookie Tecnici (Strettamente necessari)</h3>
-              <p style="margin-bottom: 0;">
-                Il gestore del consenso salva la scelta nelle memorie locali del browser (chiave <code>custom_consent_settings</code>, con scadenza applicativa di 180 giorni); questo dato non è un cookie. Le funzioni di accesso e sicurezza possono inoltre usare identificatori e archiviazione tecnica del browser forniti da Firebase. Questi strumenti sono usati per fornire il servizio richiesto e non per profilazione pubblicitaria.
-              </p>
-            </div>
-
-            <div class="cookie-type-box">
-              <h3>Cookie Analitici (Statistici)</h3>
-              <p style="margin-bottom: 0;">
-                Dopo il consenso alla categoria analitica, il gestore carica <span data-config="services.analytics"></span>. I tag del container possono impostare cookie o inviare identificatori e dati di utilizzo a Google o ad altri destinatari configurati. Il dettaglio di nomi, finalità e durata va letto insieme ai tag effettivamente attivi; l'attivazione è subordinata al consenso.
-              </p>
-            </div>
-
-            <div class="cookie-type-box">
-              <h3>Cookie di Terze Parti (Sicurezza e Pagamenti)</h3>
-              <p style="margin-bottom: 0;">
-                Quando l'utente sceglie di pagare, viene aperta la pagina di pagamento ospitata da <span data-config="services.payment"></span>. Stripe può utilizzare cookie e tecnologie analoghe per erogare il checkout, prevenire frodi e proteggere la transazione, secondo la propria informativa. Le tecnologie attivate sulla pagina Stripe sono soggette alla gestione di Stripe.
-              </p>
-            </div>
-          </section>
-
-          <section class="legal-section">
-            <h2>3. Gestione del Consenso</h2>
-            <p>
-              Al primo accesso a Jurio, ti viene mostrato un banner contenente un'informativa breve. Tramite quel banner puoi:
-            </p>
+            <h2>1. In breve</h2>
             <ul class="legal-list">
-              <li>Accettare tutti i cookie (inclusi quelli analitici).</li>
-              <li>Rifiutare i cookie non essenziali (mantenendo attivi solo quelli tecnici).</li>
-              <li>Personalizzare le tue scelte.</li>
+              <li><strong>Sito pubblico</strong> (home, blog, prezzi, guide): solo strumenti tecnici. Nessuno strumento di statistica, pubblicità o profilazione.</li>
+              <li><strong>Area riservata</strong> (l'applicazione dopo l'accesso): strumenti tecnici e, <strong>solo con il tuo consenso</strong>, statistiche d'uso con Google Analytics per Firebase e Firebase Performance Monitoring.</li>
+              <li>Nessun cookie pubblicitario, nessun pixel dei social network, nessuna vendita o condivisione dei dati per finalità di marketing.</li>
+              <li>Puoi cambiare la scelta in qualsiasi momento da <a href="#open-cookie-banner" data-cookie-settings>Preferenze cookie</a>.</li>
+            </ul>
+          </section>
+
+          <section class="legal-section">
+            <h2>2. Cosa sono i cookie e gli strumenti simili</h2>
+            <p>
+              I cookie sono piccoli file di testo che un sito salva nel browser e rilegge alle visite successive. Gli strumenti simili (archiviazione locale <code>localStorage</code> e <code>sessionStorage</code>, database <code>IndexedDB</code>, identificativi) funzionano allo stesso modo e seguono le stesse regole.
+            </p>
+            <p>
+              Gli strumenti <strong>tecnici</strong>, necessari a fornire il servizio che hai richiesto, non richiedono il consenso. Tutti gli altri si attivano solo dopo il tuo consenso, come previsto dall'art. 122 del Codice privacy (D.lgs. 196/2003) e dalle Linee guida del Garante per la protezione dei dati personali del 10 giugno 2021.
+            </p>
+          </section>
+
+          <section class="legal-section">
+            <h2>3. Strumenti tecnici (sempre attivi)</h2>
+            <p>Sono di prima parte, salvo dove indicato, e non vengono usati per profilazione.</p>
+            <div class="legal-table-wrap">
+              <table class="legal-table">
+                <caption>Strumenti tecnici</caption>
+                <thead>
+                  <tr><th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Finalità</th><th scope="col">Durata</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>custom_consent_settings</code></td><td>localStorage</td><td>Memorizza la tua scelta sui cookie e la versione del banner.</td><td>180 giorni, poi la scelta viene richiesta</td></tr>
+                  <tr><td><code>jurio_consent_id</code></td><td>localStorage</td><td>Codice casuale che collega le tue scelte al registro dei consensi (vedi sezione 6). Non contiene dati che ti identificano.</td><td>Fino alla cancellazione dei dati del browser</td></tr>
+                  <tr><td><code>firebaseLocalStorageDb</code></td><td>IndexedDB</td><td>Mantiene l'accesso all'account (Firebase Authentication, Google Ireland Ltd come responsabile del trattamento).</td><td>Fino all'uscita dall'account</td></tr>
+                  <tr><td><code>active_session_id</code></td><td>localStorage</td><td>Gestisce le sessioni attive dell'account.</td><td>Fino all'uscita dall'account</td></tr>
+                  <tr><td><code>jurio:onboarding:v2</code></td><td>localStorage</td><td>Ricorda le schermate di benvenuto già viste.</td><td>Fino alla cancellazione dei dati del browser</td></tr>
+                  <tr><td><code>giurisprudenza_filters_cache</code>, <code>jurio_sottocategorie_cache_v1</code>, <code>jurio_sottocategorie_week_v1</code>, <code>jurio_support_chat_cache</code>, <code>related_docs_data_*</code></td><td>localStorage</td><td>Memoria temporanea di filtri di ricerca, categorie, chat di assistenza e documenti correlati, per rendere il servizio più veloce.</td><td>Fino all'aggiornamento o alla cancellazione dei dati del browser</td></tr>
+                  <tr><td><code>jurio:chunk-reload-at</code></td><td>sessionStorage</td><td>Evita ricaricamenti ripetuti della pagina dopo un aggiornamento dell'applicazione.</td><td>Fino alla chiusura della scheda</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>Servizi di terze parti usati solo su tua richiesta.</strong> Se accedi con un account Google o Apple, la finestra di accesso è gestita da quel fornitore con i propri cookie. Se avvii un pagamento, vieni portato sulla pagina di Stripe (Stripe Payments Europe Ltd), che usa cookie tecnici per completare la transazione e prevenire le frodi. Questi cookie sono regolati dalle informative di <a href="https://policies.google.com/privacy?hl=it" target="_blank" rel="noopener noreferrer">Google</a>, <a href="https://www.apple.com/it/legal/privacy/" target="_blank" rel="noopener noreferrer">Apple</a> e <a href="https://stripe.com/it/privacy" target="_blank" rel="noopener noreferrer">Stripe</a>.
+            </p>
+          </section>
+
+          <section class="legal-section">
+            <h2>4. Statistiche (solo con il tuo consenso, solo nell'area riservata)</h2>
+            <p>
+              Se accetti la categoria <strong>Statistiche</strong>, nell'area riservata attiviamo Google Analytics per Firebase e Firebase Performance Monitoring, forniti da Google Ireland Ltd. Ci servono a capire quali funzioni vengono usate e quanto è veloce il servizio, in forma aggregata.
+            </p>
+            <div class="legal-table-wrap">
+              <table class="legal-table">
+                <caption>Strumenti di statistica</caption>
+                <thead>
+                  <tr><th scope="col">Nome</th><th scope="col">Tipo</th><th scope="col">Finalità</th><th scope="col">Durata</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>_ga</code></td><td>Cookie di prima parte (Google Analytics)</td><td>Distingue i browser per calcolare statistiche aggregate.</td><td>2 anni</td></tr>
+                  <tr><td><code>_ga_&lt;ID&gt;</code></td><td>Cookie di prima parte (Google Analytics)</td><td>Mantiene lo stato della sessione di statistica.</td><td>2 anni</td></tr>
+                  <tr><td><code>firebase-installations-database</code></td><td>IndexedDB</td><td>Identificativo di installazione usato da Google Analytics per Firebase e da Firebase Performance Monitoring.</td><td>Fino alla cancellazione dei dati del browser</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p><strong>Cosa inviamo a Google, e cosa no.</strong></p>
+            <ul class="legal-list">
+              <li>Le pagine visitate, ma solo come modello: per esempio <code>/chat/:chatId</code>, mai l'indirizzo reale con codici, identificativi o parametri.</li>
+              <li>Eventi d'uso, come l'avvio di una ricerca (con la sola lunghezza del testo, mai il testo), l'apertura di un documento o l'avvio di un pagamento.</li>
+              <li>Tempi di caricamento delle pagine e delle richieste di rete, senza i parametri degli indirizzi.</li>
+              <li>Non inviamo nome, email, identificativo dell'account, testi delle ricerche né contenuti dei documenti.</li>
             </ul>
             <p>
-              La scelta è conservata in <code>localStorage</code> per 180 giorni, non in un cookie, e può essere modificata in qualsiasi momento dal link "Gestisci cookie" nel footer. Il rifiuto mantiene disattivate le categorie analitiche e pubblicitarie. Quando revochi una scelta, il gestore tenta anche di rimuovere dal dominio i cookie di tracciamento accessibili; cookie di terze parti e identificatori non accessibili potrebbero richiedere la cancellazione dalle impostazioni del browser.
+              Google Signals, la personalizzazione degli annunci e i collegamenti con i prodotti pubblicitari di Google sono disattivati. I dati degli eventi sono conservati in Google Analytics per 2 mesi.
+            </p>
+            <p>
+              <strong>Trasferimento extra UE.</strong> Google può trattare i dati anche negli Stati Uniti. Il trasferimento si basa sulla decisione di adeguatezza della Commissione europea del 10 luglio 2023 (EU-US Data Privacy Framework), cui Google LLC aderisce, e sulle clausole contrattuali standard. Informativa di Google: <a href="https://policies.google.com/privacy?hl=it" target="_blank" rel="noopener noreferrer">policies.google.com/privacy</a>.
+            </p>
+            <p>
+              Base giuridica: il tuo consenso (art. 6, par. 1, lett. a) GDPR e art. 122 Codice privacy). Se rifiuti, l'area riservata funziona esattamente allo stesso modo.
             </p>
           </section>
 
           <section class="legal-section">
-            <h2>4. Gestione dei Cookie tramite Browser</h2>
+            <h2>5. Pubblicità e contenuti di terze parti</h2>
             <p>
-              Oltre al banner presente sul nostro sito, puoi gestire le preferenze relative ai cookie direttamente all'interno del tuo browser ed impedire, ad esempio, che terze parti possano installarne. Tramite le preferenze del browser è inoltre possibile eliminare i cookie installati in passato. Ti ricordiamo, tuttavia, che <strong>la disabilitazione totale dei cookie tecnici comprometterà il funzionamento di Jurio</strong> (ad esempio, rendendo impossibile l'accesso all'account).
+              Jurio non usa cookie pubblicitari o di profilazione e non mostra pubblicità di terzi. Se in futuro introdurremo strumenti di questo tipo, aggiorneremo questa informativa e ti chiederemo un nuovo consenso prima di attivarli.
             </p>
-            <p>Puoi trovare informazioni su come gestire i cookie nei browser più diffusi ai seguenti indirizzi:</p>
+            <p>
+              I collegamenti a LinkedIn e Instagram sono semplici link: non carichiamo pulsanti, widget o pixel dei social network. Alcune immagini illustrative del blog sono caricate da archivi di immagini esterni (ad esempio Unsplash e Pexels): per mostrarle, il tuo browser si collega ai loro server, che ricevono l'indirizzo IP e le informazioni tecniche della richiesta. Jurio non installa cookie per questo scopo.
+            </p>
+          </section>
+
+          <section class="legal-section">
+            <h2>6. Come gestire il consenso</h2>
+            <p>Alla prima visita ti mostriamo un banner con tre scelte di pari evidenza:</p>
+            <ul class="legal-list">
+              <li><strong>Rifiuta tutti</strong>: restano attivi solo gli strumenti tecnici. Chiudere il banner con la X ha lo stesso effetto.</li>
+              <li><strong>Accetta tutti</strong>: attivi anche le statistiche.</li>
+              <li><strong>Personalizza</strong>: scegli categoria per categoria.</li>
+            </ul>
+            <p>
+              Puoi cambiare o revocare la scelta in qualsiasi momento: dal pulsante <a href="#open-cookie-banner" data-cookie-settings>Preferenze cookie</a> in basso a sinistra nelle pagine del sito, dal link nel footer o, nell'area riservata, da Profilo &rarr; Modifica profilo &rarr; Preferenze. Se revochi il consenso, il banner cancella i cookie di statistica del dominio jurio.it e disattiva la raccolta.
+            </p>
+            <p>
+              La scelta vale 180 giorni. Ti chiediamo di nuovo il consenso quando scade o quando cambiano le categorie o gli strumenti usati.
+            </p>
+            <p>
+              <strong>Registro dei consensi.</strong> Per poter dimostrare il consenso (art. 7, par. 1 GDPR) registriamo ogni scelta con il codice casuale <code>jurio_consent_id</code>, le categorie scelte, data e ora, la versione del banner e di questa informativa e la pagina in cui hai scelto. Non registriamo indirizzo IP, nome, email o altri dati che ti identificano. I dati sono conservati per 24 mesi e poi cancellati automaticamente. Base giuridica: obbligo legale (art. 6, par. 1, lett. c) GDPR). Il codice della tua scelta compare nel pannello Preferenze cookie: indicalo se ci scrivi per una richiesta sul tuo consenso.
+            </p>
+          </section>
+
+          <section class="legal-section">
+            <h2>7. Gestione dei cookie tramite il browser</h2>
+            <p>
+              Puoi anche bloccare o cancellare i cookie dalle impostazioni del browser. Bloccare gli strumenti tecnici impedisce però alcune funzioni di Jurio, per esempio l'accesso all'account.
+            </p>
             <ul class="legal-list">
               <li><a href="https://support.google.com/chrome/answer/95647?hl=it" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Google Chrome</a></li>
               <li><a href="https://support.mozilla.org/it/kb/Gestione%20dei%20cookie" target="_blank" rel="noopener noreferrer" style="text-decoration: underline;">Mozilla Firefox</a></li>
@@ -133,14 +189,11 @@
           </section>
 
           <section class="legal-section">
-            <h2>5. Titolare del Trattamento</h2>
+            <h2>8. Titolare del trattamento e contatti</h2>
             <p>
-              Il Titolare del trattamento dei dati è <span data-config="provider.name"></span>. I tag caricati tramite Google Tag Manager dipendono dalla configurazione del container e possono cambiare. Il Titolare deve mantenere questa informativa aggiornata rispetto ai tag effettivamente pubblicati; nomi e durata dei cookie di terze parti dipendono dai relativi servizi.
-            </p>
-            <p style="margin-top: 1rem;">
-              Per informazioni sul trattamento di Stripe è possibile consultare la <a href="https://stripe.com/it/privacy" target="_blank" rel="noopener noreferrer">privacy policy di Stripe</a>. Per i tag caricati dal container si applicano anche le informative dei relativi fornitori.
-              Per esercitare i tuoi diritti previsti dal GDPR o per qualsiasi domanda relativa a questa Cookie Policy, puoi contattare il Titolare all'indirizzo:
-              <a class="legal-email" data-email="provider.email" href="#"></a>.
+              Il Titolare del trattamento è <span data-config="provider.name">Jurio</span>. Per domande su questa informativa o per esercitare i diritti previsti dal GDPR puoi scrivere a
+              <a class="legal-email" data-email="provider.email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
+              Tutte le informazioni sul trattamento dei dati sono nella <a href="/privacy">Privacy Policy</a>.
             </p>
           </section>
 

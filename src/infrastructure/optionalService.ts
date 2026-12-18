@@ -1,6 +1,7 @@
 import type { Analytics } from "firebase/analytics";
 import type { FirebasePerformance } from "firebase/performance";
 import { firebaseApp } from "@/infrastructure/firebase";
+import { currentPageParams } from "@/infrastructure/pageContext";
 
 interface CookieConsentState {
   analytics?: boolean;
@@ -61,7 +62,13 @@ let registeredJurioConsentApi: JurioCookieConsentApi | null = null;
 let jurioConsentUnsubscribe: (() => void) | null = null;
 
 async function initAnalytics(): Promise<void> {
-  if (!measurementConsent || analyticsInstance) return;
+  if (!measurementConsent) return;
+
+  // Consenso ridato dopo una revoca: l'istanza esiste già, va solo riattivata.
+  if (analyticsInstance) {
+    analyticsCollectionSetter?.(analyticsInstance, true);
+    return;
+  }
 
   if (analyticsInitPromise) {
     await analyticsInitPromise;
@@ -82,7 +89,7 @@ async function initAnalytics(): Promise<void> {
   const initialization = (async () => {
     try {
       const {
-        getAnalytics,
+        initializeAnalytics,
         isSupported,
         setAnalyticsCollectionEnabled,
       } = await import("firebase/analytics");
@@ -99,7 +106,11 @@ async function initAnalytics(): Promise<void> {
         return;
       }
 
-      analyticsInstance = getAnalytics(firebaseApp);
+      // Niente page_view automatica (invierebbe l'indirizzo completo, con parametri e ID):
+      // le pagine viste le invia analytics.trackPageView con il modello della rotta.
+      analyticsInstance = initializeAnalytics(firebaseApp, {
+        config: { send_page_view: false, ...currentPageParams() },
+      });
       setAnalyticsCollectionEnabled(analyticsInstance, true);
       console.log("🔥 Firebase Analytics inizializzato");
     } catch (error) {
@@ -129,7 +140,13 @@ async function initAnalytics(): Promise<void> {
 }
 
 async function initPerformance(): Promise<void> {
-  if (!measurementConsent || performanceInstance) return;
+  if (!measurementConsent) return;
+
+  if (performanceInstance) {
+    performanceInstance.instrumentationEnabled = true;
+    performanceInstance.dataCollectionEnabled = true;
+    return;
+  }
 
   if (performanceInitPromise) {
     await performanceInitPromise;
