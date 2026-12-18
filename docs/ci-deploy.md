@@ -6,7 +6,7 @@
 | `quality.yml` (schedule) | ogni lunedì alle 5 UTC | solo `audit-ci`, per le vulnerabilità nuove su codice che non cambia |
 | `deploy.yml` | solo a mano (dev/prod) | verifica che Quality Checks sia verde sul commit → regole e indici → functions → hosting web app → hosting add-in Word |
 
-Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10 (Workload Identity non ancora configurato); si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Finché le variabili di Workload Identity non esistono, si pubblica da terminale (vedi *Deploy da terminale*).
+Il deploy automatico su dev dopo ogni push e le anteprime delle PR sono stati tolti il 2026-12-10; si recuperano da git (`preview.yml`, job `deploy-dev` in `quality.yml`) quando serviranno. Workload Identity è attivo su **dev** dal 2026-12-18; finché non lo è anche su prod, la produzione si pubblica da terminale (vedi *Deploy da terminale*).
 
 Da Actions la **produzione** si pubblica così: Actions → *Deploy* → *Run workflow*, branch `main`, ambiente `prod`, poi *Review deployments* → *Approve* sull'environment `production`. La conferma scritta "jurio-it" è stata tolta il 2026-12-17: la sostituisce l'approvazione. Si può pubblicare una parte sola (`rules`, `functions`, `hosting`, `word`).
 
@@ -95,8 +95,12 @@ ENV_NAME=development
 
 NUM=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
 SA=github-deploy@$PROJECT.iam.gserviceaccount.com
+BUCKET=$PROJECT.firebasestorage.app   # bucket predefinito di Storage (VITE_FIREBASE_STORAGE_BUCKET)
 REPO_ID=1131312178     # nfcampaniolo/jurio
 OWNER_ID=150174713     # nfcampaniolo
+
+# Security Token Service: senza, lo scambio del token di GitHub fallisce
+gcloud services enable sts.googleapis.com iamcredentials.googleapis.com --project=$PROJECT
 ```
 
 ### 2. Pool e provider
@@ -149,16 +153,35 @@ gcloud iam service-accounts add-iam-policy-binding $SA --project=$PROJECT \
 ```sh
 for role in roles/firebasehosting.admin roles/firebaserules.admin roles/datastore.indexAdmin \
   roles/cloudfunctions.admin roles/run.admin roles/eventarc.admin roles/artifactregistry.admin \
-  roles/cloudscheduler.admin roles/secretmanager.viewer roles/serviceusage.serviceUsageConsumer; do
-  gcloud projects add-iam-policy-binding $PROJECT --member="serviceAccount:$SA" --role=$role --condition=None
+  roles/cloudscheduler.admin roles/secretmanager.viewer roles/serviceusage.serviceUsageConsumer \
+  roles/firebasestorage.viewer; do
+  gcloud projects add-iam-policy-binding $PROJECT --member="serviceAccount:$SA" --role=$role \
+    --condition=None --quiet > /dev/null && echo "ok $role"
 done
 
-# Le functions girano con il service account di Compute predefinito: il deploy deve poterlo "usare" (solo quello)
-gcloud iam service-accounts add-iam-policy-binding $NUM-compute@developer.gserviceaccount.com \
-  --project=$PROJECT --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser
+# Regole di Storage: la CLI legge il bucket predefinito. Solo su quel bucket e senza accesso ai file
+# (con il solo firebasestorage.viewer l'API risponde 404 e la CLI dice, a torto, "Storage has not been set up")
+gcloud storage buckets add-iam-policy-binding gs://$BUCKET \
+  --member="serviceAccount:$SA" --role=roles/storage.bucketViewer > /dev/null && echo "ok bucketViewer"
+
+# Il deploy deve poter "usare" i service account predefiniti (solo questi due):
+# Compute, con cui girano le functions; App Engine, che la CLI controlla sempre prima del deploy delle functions
+for runtime in $NUM-compute@developer.gserviceaccount.com $PROJECT@appspot.gserviceaccount.com; do
+  gcloud iam service-accounts add-iam-policy-binding $runtime --project=$PROJECT \
+    --member="serviceAccount:$SA" --role=roles/iam.serviceAccountUser > /dev/null && echo "ok actAs $runtime"
+done
 ```
 
-Se un deploy si ferma con `Permission denied` / `missing permission`, il messaggio nomina il permesso: aggiungere il ruolo che lo contiene, prima in dev e poi in prod. Dopo un mese di deploy: IAM → *Recommendations* sul service account, e togliere i permessi mai usati (probabilmente parte di `run.admin` e `artifactregistry.admin`).
+Controllo, prima di passare a GitHub: devono comparire 11 ruoli sul progetto.
+
+```sh
+gcloud projects get-iam-policy $PROJECT --flatten="bindings[].members" \
+  --filter="bindings.members:serviceAccount:$SA" --format="value(bindings.role)" | sort
+```
+
+**Limite noto.** I due service account predefiniti hanno `roles/editor`. Chi può pubblicare functions può quindi pubblicare codice che gira con quei permessi: la protezione vera è a monte (PR con CI verde, solo `deploy.yml`, approvazione per prod). La correzione di fondo è un service account dedicato al runtime delle functions con i soli ruoli necessari, e togliere `editor` ai predefiniti.
+
+Provato su dev il 2026-12-18 da Actions → *Deploy*. Se un deploy si ferma con `Permission denied` / `missing permission`, il messaggio nomina il permesso: aggiungere il ruolo che lo contiene, prima in dev e poi in prod. Dopo un mese di deploy: IAM → *Recommendations* sul service account, e togliere i permessi mai usati (probabilmente parte di `run.admin` e `artifactregistry.admin`).
 
 ### 5. Variabili del repository
 
