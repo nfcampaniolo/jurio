@@ -31,6 +31,7 @@ vi.mock("@/config/env", () => ({
 }));
 
 vi.mock("@/features/plans/hooks/stripeCheckout", () => ({
+  TERMS_VERSION: "2.0",
   fetchPlanPrice: (planId: string) => mockFetchPlanPrice(planId),
   createCheckoutSessionServer: (params: unknown) => mockCreateCheckoutSessionServer(params),
 }));
@@ -96,6 +97,16 @@ describe("StripeCheckout Component Suite", () => {
     });
 
     expect(mockFetchPlanPrice).toHaveBeenCalledWith("business");
+  });
+
+  test("sopra il pagamento indica attivazione immediata, Termini con versione e recesso", async () => {
+    render(<StripeCheckout planId="business" currency="EUR" />);
+
+    const note = await screen.findByTestId("checkout-terms-note");
+    expect(note).toHaveTextContent("si attiva subito dopo il pagamento e non si rinnova automaticamente");
+    expect(note).toHaveTextContent("(versione 2.0)");
+    expect(screen.getByRole("link", { name: "Termini e condizioni" })).toHaveAttribute("href", "https://jurio.it/termini");
+    expect(screen.getByRole("link", { name: "art. 4" })).toHaveAttribute("href", "https://jurio.it/termini#recesso");
   });
 
   test("calcola e mostra correttamente lo sconto quando è attivo un coupon", async () => {

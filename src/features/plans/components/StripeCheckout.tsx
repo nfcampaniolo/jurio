@@ -1,7 +1,7 @@
 import React from "react";
 import { toast } from "react-hot-toast";
 import { getStripePublishableKey } from "@/config/env";
-import { type StripeCheckoutProps, createCheckoutSessionServer, fetchPlanPrice } from "@/features/plans/hooks/stripeCheckout";
+import { type StripeCheckoutProps, TERMS_VERSION, createCheckoutSessionServer, fetchPlanPrice } from "@/features/plans/hooks/stripeCheckout";
 import { Loader2, AlertCircle } from "lucide-react";
 
 type ExtendedStripeProps = StripeCheckoutProps & {
@@ -136,6 +136,18 @@ export default function StripeCheckout({
           </div>
         </div>
       </div>
+
+      <p className="mb-3 text-[0.75rem] leading-relaxed text-(--color-muted)" data-testid="checkout-terms-note">
+        Il piano si attiva subito dopo il pagamento e non si rinnova automaticamente. L'acquisto è regolato dai{" "}
+        <a href="https://jurio.it/termini" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-(--color-text)">
+          Termini e condizioni
+        </a>{" "}
+        (versione {TERMS_VERSION}). Se acquisti come consumatore puoi recedere entro 14 giorni:{" "}
+        <a href="https://jurio.it/termini#recesso" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-(--color-text)">
+          art. 4
+        </a>
+        .
+      </p>
 
       <button
         onClick={onPay}

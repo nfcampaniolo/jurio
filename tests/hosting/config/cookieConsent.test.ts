@@ -179,7 +179,7 @@ describe("coerenza tra banner, policy e app", () => {
     expect(appHtml).toMatch(/<script src="\/cookie-consent\.js" data-floating="false"><\/script>/);
   });
 
-  it("nessuna pagina pubblica carica ancora GTM o iubenda fuori dal banner", () => {
+  it("nessuna pagina pubblica carica script o fogli di stile di terze parti", () => {
     const pages = fs
       .readdirSync(path.join(ROOT, "public"), { recursive: true })
       .map(String)
@@ -187,15 +187,27 @@ describe("coerenza tra banner, policy e app", () => {
 
     // Parser HTML invece di togliere i commenti con una regex: i commenti non diventano
     // elementi, quindi si controllano solo le risorse che il browser caricherebbe davvero.
+    // Un CMP esterno, GTM o un pixel passerebbero da qui: devono restare fuori dal sito.
     const parser = new DOMParser();
-    const blocked = /googletagmanager\.com\/gtm\.js|embeds\.iubenda\.com/;
+    const selector = [
+      "script[src]",
+      'link[rel~="stylesheet"]',
+      'link[rel~="preconnect"]',
+      'link[rel~="preload"]',
+      'link[rel~="modulepreload"]',
+      "iframe[src]",
+    ].join(", ");
+    const thirdParty = (url: string) => {
+      const { hostname } = new URL(url, "https://jurio.it/");
+      return hostname !== "jurio.it" && hostname !== "www.jurio.it";
+    };
 
     for (const page of pages) {
       const doc = parser.parseFromString(fs.readFileSync(path.join(ROOT, "public", page), "utf8"), "text/html");
-      const urls = [...doc.querySelectorAll("script[src], link[href], iframe[src], img[src]")].map(
+      const urls = [...doc.querySelectorAll(selector)].map(
         (el) => el.getAttribute("src") ?? el.getAttribute("href") ?? ""
       );
-      expect(urls.filter((url) => blocked.test(url)), page).toEqual([]);
+      expect(urls.filter(thirdParty), page).toEqual([]);
     }
   });
 });

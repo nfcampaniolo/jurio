@@ -14,35 +14,10 @@ interface JurioCookieConsentApi {
   ) => () => void;
 }
 
-interface IubendaPreferences {
-  purposes?: Record<number, boolean>;
-}
-
-interface IubendaCallbacks {
-  onPreferenceExpressedOrNotNeeded?: (
-    preference: IubendaPreferences
-  ) => void;
-}
-
-interface IubendaCSConfiguration {
-  callback?: IubendaCallbacks;
-}
-
-interface IubendaCSApi {
-  getPreferences: () => IubendaPreferences;
-}
-
-interface IubendaObject {
-  cs?: {
-    api?: IubendaCSApi;
-  };
-  csConfiguration?: IubendaCSConfiguration;
-}
-
 declare global {
   interface Window {
+    /** Banner dei cookie (public/cookie-consent.js), caricato in app.html prima dell'app. */
     JurioCookieConsent?: JurioCookieConsentApi;
-    _iub?: IubendaObject;
   }
 }
 
@@ -57,7 +32,6 @@ let performanceInitPromise: Promise<void> | null = null;
 let analyticsCollectionSetter:
   | typeof import("firebase/analytics").setAnalyticsCollectionEnabled
   | null = null;
-let registeredCallback: IubendaCallbacks | null = null;
 let registeredJurioConsentApi: JurioCookieConsentApi | null = null;
 let jurioConsentUnsubscribe: (() => void) | null = null;
 
@@ -230,29 +204,6 @@ async function applyMeasurementConsent(
   await Promise.all([initAnalytics(), initPerformance()]);
 }
 
-async function applyIubendaMeasurementPreferences(
-  preferences?: IubendaPreferences
-): Promise<void> {
-  const hasMeasurementConsent = preferences?.purposes?.[4] === true;
-  await applyMeasurementConsent(hasMeasurementConsent);
-}
-
-function registerConsentCallback(callbacks: IubendaCallbacks): void {
-  if (registeredCallback === callbacks) return;
-
-  const originalCallback =
-    callbacks.onPreferenceExpressedOrNotNeeded;
-
-  callbacks.onPreferenceExpressedOrNotNeeded = (preferences) => {
-    const currentPreferences =
-      preferences ?? window._iub?.cs?.api?.getPreferences();
-    void applyIubendaMeasurementPreferences(currentPreferences);
-    originalCallback?.(preferences);
-  };
-
-  registeredCallback = callbacks;
-}
-
 function registerJurioConsent(
   consentApi: JurioCookieConsentApi
 ): void {
@@ -272,27 +223,14 @@ export async function initializeOptionalServices(): Promise<void> {
 
   const consentApi = window.JurioCookieConsent;
 
-  if (consentApi) {
-    registerJurioConsent(consentApi);
-    const consentState = consentApi.get();
-    await applyMeasurementConsent(
-      consentState?.analytics === true
-    );
+  // Senza banner (script bloccato o non caricato) non c'è consenso: niente statistiche.
+  if (!consentApi) {
+    await applyMeasurementConsent(false);
     return;
   }
 
-  window._iub = window._iub ?? {};
-  window._iub.csConfiguration =
-    window._iub.csConfiguration ?? {};
-  window._iub.csConfiguration.callback =
-    window._iub.csConfiguration.callback ?? {};
-
-  registerConsentCallback(
-    window._iub.csConfiguration.callback
-  );
-
-  const preferences = window._iub.cs?.api?.getPreferences();
-  await applyIubendaMeasurementPreferences(preferences);
+  registerJurioConsent(consentApi);
+  await applyMeasurementConsent(consentApi.get()?.analytics === true);
 }
 
 export function getAnalyticsInstance(): Analytics | null {

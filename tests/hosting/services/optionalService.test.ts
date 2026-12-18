@@ -2,29 +2,46 @@ import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Analytics } from "firebase/analytics";
 import type { FirebasePerformance } from "firebase/performance";
 
-// --- TIPIZZAZIONE IUBENDA PER I TEST ---
-interface IubendaPreferences {
-  purposes?: Record<number, boolean>;
-}
-interface IubendaObject {
-  cs?: {
-    api?: {
-      getPreferences: () => IubendaPreferences;
-    };
-  };
-  csConfiguration?: {
-    callback?: {
-      onPreferenceExpressedOrNotNeeded?: (preference: IubendaPreferences) => void;
-    };
-  };
-}
+/**
+ * Firebase Analytics e Performance partono solo con il consenso "Statistiche" del banner
+ * dei cookie (public/cookie-consent.js → window.JurioCookieConsent).
+ */
 
-declare global {
-  interface Window {
-    _iub?: IubendaObject;
-  }
+type ConsentState = { analytics?: boolean };
+type ConsentListener = (state: ConsentState) => void;
+type ConsentWindow = Window & {
+  JurioCookieConsent?: {
+    get: () => ConsentState | null;
+    onChange: (callback: ConsentListener) => () => void;
+  };
+};
+
+const win = window as ConsentWindow;
+
+/** Banner finto: scelta iniziale (null = nessuna scelta) e funzione per simulare un clic. */
+function installBanner(initial: ConsentState | null) {
+  let state = initial;
+  const listeners: ConsentListener[] = [];
+
+  win.JurioCookieConsent = {
+    get: () => state,
+    onChange: (callback) => {
+      listeners.push(callback);
+      return () => {
+        const index = listeners.indexOf(callback);
+        if (index !== -1) listeners.splice(index, 1);
+      };
+    },
+  };
+
+  return {
+    choose(analytics: boolean) {
+      state = { analytics };
+      listeners.slice().forEach((listener) => listener({ analytics }));
+    },
+    listeners,
+  };
 }
-// --------------------------------------
 
 /* ---------- hoisted mocks ---------- */
 const {
@@ -59,7 +76,9 @@ vi.mock("firebase/performance", () => ({
   getPerformance: mockGetPerformance,
 }));
 
-describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
+const analyticsInit = { config: expect.objectContaining({ send_page_view: false }) };
+
+describe("Servizi facoltativi (Analytics e Performance) e consenso del banner", () => {
   const fakeAnalytics = { app: mockFirebaseApp } as unknown as Analytics;
   const fakePerformance = { app: mockFirebaseApp } as unknown as FirebasePerformance;
 
@@ -75,18 +94,18 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
     fakePerformance.instrumentationEnabled = false;
     fakePerformance.dataCollectionEnabled = false;
 
-    delete window._iub;
+    delete win.JurioCookieConsent;
   });
 
   afterEach(() => {
-    delete window._iub;
+    delete win.JurioCookieConsent;
   });
 
   /* -------------------------------------------------------------------------- */
-  /* SSR ENVIRONMENT                                                            */
+  /* SSR                                                                        */
   /* -------------------------------------------------------------------------- */
   describe("Ambiente Server-Side (SSR)", () => {
-    test("restituisce subito undefined e non attiva alcun servizio se window non esiste", async () => {
+    test("non attiva alcun servizio se window non esiste", async () => {
       const originalWindow = globalThis.window;
       // @ts-expect-error simulazione SSR
       delete globalThis.window;
@@ -108,96 +127,111 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
   });
 
   /* -------------------------------------------------------------------------- */
-  /* FIREBASE PERFORMANCE INITIALIZATION                                        */
+  /* CONSENSO                                                                   */
   /* -------------------------------------------------------------------------- */
-  describe("Inizializzazione Firebase Performance", () => {
-    test("non inizializza Performance prima del consenso", async () => {
-      const { initializeOptionalServices, getPerf } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      expect(mockGetPerformance).not.toHaveBeenCalled();
-      expect(getPerf()).toBeNull();
-    });
-
-    test("intercetta errori in initPerformance dopo il consenso e mantiene getPerf() a null", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 4: true } }),
-          },
-        },
-      };
-      mockGetPerformance.mockImplementationOnce(() => {
-        throw new Error("Performance non supportato");
-      });
-
-      const { initializeOptionalServices, getPerf } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      await vi.waitFor(() => {
-        expect(console.error).toHaveBeenCalledWith(
-          "Errore durante l'inizializzazione di Performance:",
-          expect.any(Error)
-        );
-        expect(getPerf()).toBeNull();
-      });
-    });
-
-    test("disabilita la raccolta Analytics e Performance quando il consenso viene revocato", async () => {
+  describe("Consenso", () => {
+    test("senza banner non c'è consenso: nessun servizio attivo", async () => {
       const { initializeOptionalServices, getAnalyticsInstance, getPerf } =
         await import("@/infrastructure/optionalService");
 
       await initializeOptionalServices();
-      const callback =
-        window._iub?.csConfiguration?.callback
-          ?.onPreferenceExpressedOrNotNeeded;
 
-      callback?.({ purposes: { 4: true } });
+      expect(mockInitializeAnalytics).not.toHaveBeenCalled();
+      expect(mockGetPerformance).not.toHaveBeenCalled();
+      expect(getAnalyticsInstance()).toBeNull();
+      expect(getPerf()).toBeNull();
+    });
 
+    test("con la scelta salvata Statistiche = sì attiva Analytics (senza page_view automatica) e Performance", async () => {
+      installBanner({ analytics: true });
+      const { initializeOptionalServices, getAnalyticsInstance, getPerf } =
+        await import("@/infrastructure/optionalService");
+
+      await initializeOptionalServices();
+
+      await vi.waitFor(() => {
+        expect(mockIsSupported).toHaveBeenCalled();
+        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, analyticsInit);
+        expect(getAnalyticsInstance()).toBe(fakeAnalytics);
+        expect(getPerf()).toBe(fakePerformance);
+      });
+      expect(mockSetAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(fakeAnalytics, true);
+    });
+
+    test("con Statistiche = no non attiva nulla", async () => {
+      installBanner({ analytics: false });
+      const { initializeOptionalServices, getAnalyticsInstance } = await import(
+        "@/infrastructure/optionalService"
+      );
+
+      await initializeOptionalServices();
+
+      expect(mockIsSupported).not.toHaveBeenCalled();
+      expect(mockInitializeAnalytics).not.toHaveBeenCalled();
+      expect(mockGetPerformance).not.toHaveBeenCalled();
+      expect(getAnalyticsInstance()).toBeNull();
+    });
+
+    test("senza una scelta attende il clic sul banner", async () => {
+      const banner = installBanner(null);
+      const { initializeOptionalServices, getAnalyticsInstance } = await import(
+        "@/infrastructure/optionalService"
+      );
+
+      await initializeOptionalServices();
+      expect(getAnalyticsInstance()).toBeNull();
+      expect(banner.listeners).toHaveLength(1);
+
+      banner.choose(true);
+
+      await vi.waitFor(() => {
+        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, analyticsInit);
+        expect(getAnalyticsInstance()).toBe(fakeAnalytics);
+      });
+    });
+
+    test("si registra al banner una sola volta anche con più inizializzazioni", async () => {
+      const banner = installBanner(null);
+      const { initializeOptionalServices } = await import("@/infrastructure/optionalService");
+
+      await initializeOptionalServices();
+      await initializeOptionalServices();
+
+      expect(banner.listeners).toHaveLength(1);
+    });
+
+    test("la revoca disattiva la raccolta di Analytics e Performance", async () => {
+      const banner = installBanner({ analytics: true });
+      const { initializeOptionalServices, getAnalyticsInstance, getPerf } =
+        await import("@/infrastructure/optionalService");
+
+      await initializeOptionalServices();
       await vi.waitFor(() => {
         expect(getAnalyticsInstance()).toBe(fakeAnalytics);
         expect(getPerf()).toBe(fakePerformance);
       });
-
       expect(fakePerformance.dataCollectionEnabled).toBe(true);
       expect(fakePerformance.instrumentationEnabled).toBe(true);
-      expect(mockSetAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(
-        fakeAnalytics,
-        true
-      );
 
-      callback?.({ purposes: { 4: false } });
+      banner.choose(false);
 
       expect(getAnalyticsInstance()).toBeNull();
       expect(getPerf()).toBeNull();
       expect(fakePerformance.dataCollectionEnabled).toBe(false);
       expect(fakePerformance.instrumentationEnabled).toBe(false);
-      expect(mockSetAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(
-        fakeAnalytics,
-        false
-      );
+      expect(mockSetAnalyticsCollectionEnabled).toHaveBeenLastCalledWith(fakeAnalytics, false);
     });
 
-    test("riattiva la raccolta se il consenso viene ridato dopo una revoca", async () => {
+    test("se il consenso torna dopo una revoca la raccolta riparte, senza reinizializzare", async () => {
+      const banner = installBanner({ analytics: true });
       const { initializeOptionalServices, getAnalyticsInstance, getPerf } =
         await import("@/infrastructure/optionalService");
 
       await initializeOptionalServices();
-      const callback =
-        window._iub?.csConfiguration?.callback
-          ?.onPreferenceExpressedOrNotNeeded;
-
-      callback?.({ purposes: { 4: true } });
       await vi.waitFor(() => expect(getAnalyticsInstance()).toBe(fakeAnalytics));
 
-      callback?.({ purposes: { 4: false } });
-      callback?.({ purposes: { 4: true } });
+      banner.choose(false);
+      banner.choose(true);
 
       await vi.waitFor(() => {
         expect(getAnalyticsInstance()).toBe(fakeAnalytics);
@@ -211,115 +245,11 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
   });
 
   /* -------------------------------------------------------------------------- */
-  /* IUBENDA CONSENT & ANALYTICS INITIALIZATION                                 */
+  /* ERRORI E CASI LIMITE                                                       */
   /* -------------------------------------------------------------------------- */
-  describe("Consenso Iubenda e Inizializzazione Analytics", () => {
-    test("inizializza Analytics se Iubenda restituisce il consenso per purposes[4] (Statistiche)", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 4: true } }),
-          },
-        },
-      };
-
-      const { initializeOptionalServices, getAnalyticsInstance } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      await vi.waitFor(() => {
-        expect(mockIsSupported).toHaveBeenCalled();
-        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, { config: expect.objectContaining({ send_page_view: false }) });
-        expect(getAnalyticsInstance()).toBe(fakeAnalytics);
-      });
-    });
-
-    test("non inizializza Analytics se Iubenda riporta purposes[4] false o mancante", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 1: true, 4: false } }),
-          },
-        },
-      };
-
-      const { initializeOptionalServices, getAnalyticsInstance } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      await vi.waitFor(() => {
-        expect(mockGetPerformance).not.toHaveBeenCalled();
-      });
-
-      expect(mockIsSupported).not.toHaveBeenCalled();
-      expect(mockInitializeAnalytics).not.toHaveBeenCalled();
-      expect(getAnalyticsInstance()).toBeNull();
-    });
-
-    test("attende il callback di Iubenda se l'utente non ha ancora interagito col banner", async () => {
-      const { initializeOptionalServices, getAnalyticsInstance } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      // Verifica che Analytics non sia stato chiamato
-      expect(getAnalyticsInstance()).toBeNull();
-
-      // Verifica che la funzione di callback sia stata iniettata
-      const iubCallback = window._iub?.csConfiguration?.callback?.onPreferenceExpressedOrNotNeeded;
-      expect(typeof iubCallback).toBe("function");
-
-      // Simuliamo l'utente che clicca su "Accetta Statistiche" sul banner
-      if (iubCallback) {
-        iubCallback({ purposes: { 4: true } });
-      }
-
-      await vi.waitFor(() => {
-        expect(mockInitializeAnalytics).toHaveBeenCalledWith(mockFirebaseApp, { config: expect.objectContaining({ send_page_view: false }) });
-        expect(getAnalyticsInstance()).toBe(fakeAnalytics);
-      });
-    });
-
-    test("preserva ed esegue un eventuale callback preesistente su window._iub", async () => {
-      const originalCallbackMock = vi.fn();
-      window._iub = {
-        csConfiguration: {
-          callback: {
-            onPreferenceExpressedOrNotNeeded: originalCallbackMock,
-          },
-        },
-      };
-
-      const { initializeOptionalServices } = await import(
-        "@/infrastructure/optionalService"
-      );
-
-      await initializeOptionalServices();
-
-      const newCallback = window._iub?.csConfiguration?.callback?.onPreferenceExpressedOrNotNeeded;
-      const fakePreference = { purposes: { 4: true } };
-      
-      if (newCallback) {
-        newCallback(fakePreference);
-      }
-
-      // Verifica che il callback originale (che avevamo salvato) sia stato comunque invocato
-      expect(originalCallbackMock).toHaveBeenCalledWith(fakePreference);
-    });
-
+  describe("Errori e casi limite", () => {
     test("non inizializza Analytics se isSupported() restituisce false", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 4: true } }),
-          },
-        },
-      };
+      installBanner({ analytics: true });
       mockIsSupported.mockResolvedValueOnce(false);
 
       const { initializeOptionalServices, getAnalyticsInstance } = await import(
@@ -328,22 +258,13 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
 
       await initializeOptionalServices();
 
-      await vi.waitFor(() => {
-        expect(mockIsSupported).toHaveBeenCalled();
-      });
-
+      await vi.waitFor(() => expect(mockIsSupported).toHaveBeenCalled());
       expect(mockInitializeAnalytics).not.toHaveBeenCalled();
       expect(getAnalyticsInstance()).toBeNull();
     });
 
-    test("intercetta eccezioni di inizializzazione Analytics registrandole su console.error", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 4: true } }),
-          },
-        },
-      };
+    test("un errore di inizializzazione di Analytics finisce in console.error", async () => {
+      installBanner({ analytics: true });
       mockInitializeAnalytics.mockImplementationOnce(() => {
         throw new Error("IndexedDB bloccato dal browser");
       });
@@ -363,18 +284,30 @@ describe("Optional Services Suite (Analytics & Performance - Iubenda)", () => {
       });
     });
 
-    test("evita inizializzazioni multiple consecutive di Analytics", async () => {
-      window._iub = {
-        cs: {
-          api: {
-            getPreferences: () => ({ purposes: { 4: true } }),
-          },
-        },
-      };
+    test("un errore di inizializzazione di Performance finisce in console.error", async () => {
+      installBanner({ analytics: true });
+      mockGetPerformance.mockImplementationOnce(() => {
+        throw new Error("Performance non supportato");
+      });
 
-      const { initializeOptionalServices } = await import(
+      const { initializeOptionalServices, getPerf } = await import(
         "@/infrastructure/optionalService"
       );
+
+      await initializeOptionalServices();
+
+      await vi.waitFor(() => {
+        expect(console.error).toHaveBeenCalledWith(
+          "Errore durante l'inizializzazione di Performance:",
+          expect.any(Error)
+        );
+        expect(getPerf()).toBeNull();
+      });
+    });
+
+    test("evita inizializzazioni multiple consecutive", async () => {
+      installBanner({ analytics: true });
+      const { initializeOptionalServices } = await import("@/infrastructure/optionalService");
 
       await initializeOptionalServices();
       await initializeOptionalServices();
