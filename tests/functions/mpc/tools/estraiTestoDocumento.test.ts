@@ -93,7 +93,8 @@ describe("registerEstraiTestoDocumento", () => {
 
     const first = await handler({ url: "https://jurio.it/giurisprudenza/abc123" });
     expect(first.content[0].text).toMatch(/Parte 1 di 3/);
-    expect(first.content[0].text).toContain("parte: 2");
+    expect(first.content[0].text).toContain("[Continua: richiama estrattoAnonimizzato con lo stesso url e parte: 2]");
+    expect(first.content[0].text).not.toContain("estraiTestoDocumento");
     expect(first.content[0].text.length).toBeLessThan(MAX_CHARS_PER_PARTE + 500);
 
     const last = await handler({ url: "https://jurio.it/giurisprudenza/abc123", parte: 3 });

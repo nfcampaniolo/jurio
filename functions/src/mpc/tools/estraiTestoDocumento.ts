@@ -41,7 +41,7 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
     {
       title: "Estratto anonimizzato del provvedimento",
       description:
-        "Restituisce l'estratto anonimizzato (testo completo, ripulito) di un provvedimento memorizzato su Jurio a partire dal suo URL pubblico.\n" +
+        "Restituisce l'estratto anonimizzato di un provvedimento memorizzato su Jurio a partire dal suo URL pubblico.\n" +
         "I nomi delle persone fisiche (parti, difensori) sono sostituiti con [omissis].\n" +
         `DOCUMENTI LUNGHI: il testo è restituito in parti da massimo ${fmt(MAX_CHARS_PER_PARTE)} caratteri. ` +
         "L'intestazione della risposta indica 'Parte N di M'. Se N < M, per leggere il seguito DEVI richiamare " +
@@ -127,7 +127,7 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
         ` (testo totale: ${fmt(fullText.length)} caratteri)\n${AVVISO_ANONIMIZZAZIONE}`;
       const footer = ultima
         ? ""
-        : `\n\n[Continua: richiama estraiTestoDocumento con lo stesso url e parte: ${richiesta + 1}]`;
+        : `\n\n[Continua: richiama estrattoAnonimizzato con lo stesso url e parte: ${richiesta + 1}]`;
 
       return {
         content: [{ type: "text", text: `${header}\n\n${parti[richiesta - 1]}${footer}` }],

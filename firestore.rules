@@ -282,10 +282,9 @@ service cloud.firestore {
       }
     }
 
+    // Codici OAuth del server MCP: emessi solo da /mcp/authorize/approve (Admin SDK), mai dal client.
     match /oauth_codes/{codeId} {
-      allow read, update, delete: if false;
-      allow create: if signedIn()
-        && request.resource.data.user == request.auth.uid;
+      allow read, write: if false;
     }
 
     match /oauth_tokens/{tokenId} {

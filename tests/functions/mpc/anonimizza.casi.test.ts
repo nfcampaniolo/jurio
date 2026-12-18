@@ -85,21 +85,47 @@ describe("anonimizzaTesto — nomi di leggi e di precedenti", () => {
     expect(anonimizzaTesto(testo)).toBe(testo);
   });
 
-  it("lascia i nomi dei precedenti, come nelle banche dati", () => {
-    const testo =
-      "Corte EDU, De Tommaso c. Italia; Corte EDU, Grande Camera, Cordella c. Italia; " +
+  it("lascia i titoli delle sentenze CEDU, pubblicati così dalla Corte", () => {
+    const testo = "Corte EDU, De Tommaso c. Italia; Corte EDU, Grande Camera, Cordella c. Italia; la sentenza Contrada c. Italia.";
+    expect(anonimizzaTesto(testo)).toBe(testo);
+  });
+
+  it("maschera le parti dei precedenti citati: il precedente resta citabile per numero e Rv", () => {
+    const out = anonimizzaTesto(
       "Cass. pen., Sez. 1, n. 12232/2012, Di Giacomo, Rv. 252923; Cass. pen., Sez. 5, n. 48044 del 2/7/2019, Di Giacinto, Rv. 277850; " +
-      "Cass. pen., Sez. 1, n. 37832 del 05/04/2019, Okoronko Samuel, Rv. 276842; Cass. pen., Sez. 1, n. 25833 del 23/04/2012, Testi, Rv. 253102; " +
-      "Sez. U, Dasgupta, ha affermato l'obbligo; " +
-      "la sentenza Mannino ha definito il concorso esterno e la Mannino resta un precedente fondamentale.";
+        "Cass. pen., Sez. 1, n. 37832 del 05/04/2019, Okoronko Samuel, Rv. 276842; Cass. pen., Sez. 1, n. 25833 del 23/04/2012, Testi, Rv. 253102; " +
+        "Sez. 2, n. 4471 del 2020, D'aguanno, Rv. 278012; Sez. U, Dasgupta, ha affermato l'obbligo; " +
+        "la sentenza Mannino ha definito il concorso esterno e la Mannino resta un precedente fondamentale."
+    );
+
+    expect(out).toContain("n. 12232/2012, [omissis], Rv. 252923");
+    expect(out).toContain("n. 48044 del 2/7/2019, [omissis], Rv. 277850");
+    expect(out).toContain("n. 37832 del 05/04/2019, [omissis], Rv. 276842");
+    expect(out).toContain("n. 25833 del 23/04/2012, [omissis], Rv. 253102");
+    expect(out).toContain("n. 4471 del 2020, [omissis], Rv. 278012");
+    expect(out).toContain("Sez. U, [omissis], ha affermato");
+    expect(out).toContain("la sentenza [omissis] ha definito");
+    expect(out).not.toMatch(/Giacomo|Giacinto|Okoronko|Samuel|Testi|aguanno|Dasgupta|Mannino/);
+  });
+
+  it("maschera la parte tra parentesi dopo il numero e dopo le Sezioni Unite", () => {
+    expect(anonimizzaTesto("Cass. pen., Sez. 4, n. 20416 del 04/03/2021 (La Rosa); conf. S.U. Franzese.")).toBe(
+      "Cass. pen., Sez. 4, n. 20416 del 04/03/2021 ([omissis]); conf. S.U. [omissis]."
+    );
+  });
+
+  it("non tocca sezioni, magistrati e organi che seguono numero o sezione", () => {
+    const testo =
+      "Cass. civ., n. 5068/2016, Sez. U; Cass. n. 1234/2019, Pres. Rossi, Rel. Bianchi; Sezioni Unite Penali; " +
+      "la sentenza Cass. n. 10/2020; la sentenza della Corte; Sez. U, n. 18287 del 2018; " +
+      "Cass. n. 123/2019, Giust. civ.; Cass. n. 456/2018, Foro it.; Cass. n. 789/2017, CED.";
     expect(anonimizzaTesto(testo)).toBe(testo);
   });
 
   it("maschera la parte che ha lo stesso cognome di un precedente citato", () => {
     const out = anonimizzaTesto("L'imputato Mario Mannino invoca la sentenza Mannino; il Mannino era incensurato.");
 
-    expect(out).toContain("la sentenza Mannino");
-    expect(out).not.toMatch(/Mario|imputato Mannino|il Mannino/);
+    expect(out).not.toMatch(/Mario|Mannino/);
   });
 });
 
@@ -114,7 +140,6 @@ describe("anonimizzaTesto — regioni, uffici, enti, sigle e società", () => {
     ["sigla sciolta tra parentesi", "Il Programma Integrato di Intervento (PRINT) approvato in variante; le aree del PRINT sono vincolate."],
     ["sigla senza vocali", "Il Comitato di Verifica aveva negato il nesso; il TAR riteneva che il CVCS dovesse considerare il CVCS."],
     ["questore", "Il decreto del Questore di Caserta; il Questore annullava il permesso."],
-    ["citazione tra parentesi", "Cass. pen., Sez. 4, n. 20416 del 04/03/2021 (La Rosa); Sez. 4, n. 20416 del 04/03/2021 (La Rosa)."],
     ["presidente del collegio", "La sentenza è stata emessa dal collegio presieduto da Grazia Rosa Anna Miccoli, con relatore Renata Sessa."],
     ["nomi propri di enti", "Il Consiglio Superiore della Magistratura e la Scuola Superiore della Magistratura; Corte dei Conti, Sez. II; la Corte dei Conti."],
     ["luoghi dopo il nome di un ente", "Un terreno nel Parco della Murgia materana; il Parco della Murgia è vincolato."],

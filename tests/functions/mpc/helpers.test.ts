@@ -14,6 +14,7 @@ type HelperExports = typeof import("@functions/mpc/helpers");
 let findByNumeroSentenzaAdmin: HelperExports["findByNumeroSentenzaAdmin"];
 let findBySottocategoriaAdmin: HelperExports["findBySottocategoriaAdmin"];
 let formatDocument: HelperExports["formatDocument"];
+let formatDataProvvedimento: HelperExports["formatDataProvvedimento"];
 let formatDoctrineDocument: HelperExports["formatDoctrineDocument"];
 let verifyPlanAndLimits: HelperExports["verifyPlanAndLimits"];
 
@@ -73,6 +74,7 @@ describe("MPC helpers", () => {
       findByNumeroSentenzaAdmin,
       findBySottocategoriaAdmin,
       formatDocument,
+      formatDataProvvedimento,
       formatDoctrineDocument,
       verifyPlanAndLimits,
     } = await import("@functions/mpc/helpers"));
@@ -215,15 +217,49 @@ describe("MPC helpers", () => {
         tipo_documento: "Sentenza",
         organo_giudicante: "Cassazione",
         numero_sentenza: "12/2025",
-        data_decisione: "2025-02-01",
+        dataSentenza: "2025-02-01",
         massima: "  Principio.  ",
         fattispecie_rilevante: "  Fatti. ",
       });
 
       expect(result).toContain("DOCUMENTO: Sentenza Cassazione, N. 12/2025");
+      expect(result).toContain("DATA: 01/02/2025");
       expect(result).toContain("MASSIMA: Principio.");
       expect(result).toContain("FATTISPECIE: Fatti.");
       expect(result).toContain("https://jurio.it/giurisprudenza/case-id");
+    });
+
+    it("adds section, subject, date and ECLI so documents with the same number can be told apart", () => {
+      const civile = formatDocument({
+        tipo_documento: "ordinanza",
+        organo_giudicante: "CORTE DI CASSAZIONE",
+        sezione: " TERZA SEZIONE CIVILE ",
+        materia: "Civile",
+        numero_sentenza: "28586/2026",
+        dataSentenza: { toMillis: () => Date.UTC(2026, 10, 3, 23, 30) },
+        ecli: " ECLI:IT:CASS:2026:28586CIV ",
+      });
+      expect(civile.split("\n").slice(0, 5)).toEqual([
+        "DOCUMENTO: ordinanza CORTE DI CASSAZIONE, N. 28586/2026",
+        "SEZIONE: TERZA SEZIONE CIVILE",
+        "MATERIA: Civile",
+        // 23:30 UTC del 3 novembre è già il 4 novembre in Italia.
+        "DATA: 04/11/2026",
+        "ECLI: ECLI:IT:CASS:2026:28586CIV",
+      ]);
+
+      // La ricerca vettoriale risponde in JSON: il Timestamp arriva come {_seconds, _nanoseconds}.
+      const penale = formatDocument({ sezione: "QUINTA SEZIONE PENALE", dataSentenza: { _seconds: 1_789_000_000, _nanoseconds: 0 } });
+      expect(penale).toContain("SEZIONE: QUINTA SEZIONE PENALE");
+      expect(penale).toMatch(/DATA: \d{2}\/\d{2}\/2026/);
+      expect(formatDocument({ data_sentenza: "15/03/2016" })).toContain("DATA: 15/03/2016");
+    });
+
+    it("omits missing or unreadable section, date and ECLI", () => {
+      const result = formatDocument({ sezione: " ", dataSentenza: "non una data", ecli: "" });
+      expect(result).not.toMatch(/SEZIONE:|DATA:|ECLI:|MATERIA:/);
+      expect(formatDataProvvedimento(null)).toBe("");
+      expect(formatDataProvvedimento({ _seconds: "x" })).toBe("");
     });
 
     it("omits blank optional text and formats doctrine defaults and cited statutes", () => {

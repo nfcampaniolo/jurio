@@ -9,7 +9,9 @@ export function registerRicercaIdentificativo(server: McpServer, authHeader: str
     {
       title: "Ricerca per Numero Sentenza, ECLI o URN",
       description:
-        "Usa questo strumento QUANDO l'utente chiede una sentenza specifica citando il suo identificativo (es. '123/2026', ECLI o URN).",
+        "Usa questo strumento QUANDO l'utente chiede una sentenza specifica citando il suo identificativo (es. '123/2026', ECLI o URN).\n" +
+        "Un numero/anno può corrispondere a più provvedimenti diversi (es. un'ordinanza civile e una sentenza penale): " +
+        "ogni risultato riporta organo, sezione, data ed ECLI per distinguerli.",
       inputSchema: {
         identificativo: z.string().max(100).describe("L'identificativo esatto (es. '456/2023' o ECLI)."),
       },
@@ -33,7 +35,12 @@ export function registerRicercaIdentificativo(server: McpServer, authHeader: str
         }
 
         const formatted = docs.map((doc) => formatDocument(doc)).join("\n\n---\n\n");
-        return { content: [{ type: "text", text: formatted }] };
+        // Lo stesso numero può appartenere a provvedimenti diversi (organi, sezioni o anni di deposito diversi).
+        const avviso = docs.length > 1
+          ? `ATTENZIONE: l'identificativo "${identificativo}" corrisponde a ${docs.length} provvedimenti DIVERSI. ` +
+            "Distinguili per organo, sezione, data ed ECLI; se non sai quale intende l'utente, chiediglielo prima di citarne uno.\n\n"
+          : "";
+        return { content: [{ type: "text", text: avviso + formatted }] };
       } catch (error: unknown) {
         return {
           content: [

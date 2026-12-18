@@ -98,9 +98,12 @@ export function registerRicercaSemantica(server: McpServer, authHeader: string):
         ),
       ];
       const totale = blocks.length;
-      const header = totale < safeLimit
-        ? `Trovati ${totale} ${totale === 1 ? "risultato" : "risultati"} sopra la soglia di pertinenza (richiesti: ${safeLimit}).\n\n`
+      // Il filtro dichiarato in testa permette al modello di verificarlo sul campo SEZIONE di ogni risultato.
+      const filtroApplicato = filtro ? `Filtro applicato: ${filtro.field} = ${filtro.value}.\n` : "";
+      const conteggio = totale < safeLimit
+        ? `Trovati ${totale} ${totale === 1 ? "risultato" : "risultati"} sopra la soglia di pertinenza (richiesti: ${safeLimit}).\n`
         : "";
+      const header = filtroApplicato || conteggio ? `${filtroApplicato}${conteggio}\n` : "";
       const formatted = header + blocks.join("\n\n---\n\n");
       return { content: [{ type: "text", text: formatted }] };
     }
