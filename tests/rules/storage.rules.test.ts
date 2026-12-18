@@ -66,6 +66,47 @@ describe("documenti degli utenti", () => {
     await assertFails(remove(ctx("bob"), "users/alice/documents/d1.pdf"));
     await assertSucceeds(remove(ctx("alice"), "users/alice/documents/d1.pdf"));
   });
+
+  it("caricare richiede un piano attivo; cancellare i propri file no", async () => {
+    await seedFiles(["users/free/documents/f1.pdf"]);
+    await assertFails(upload(ctx("free"), "users/free/documents/f2.pdf"));
+    await assertSucceeds(remove(ctx("free"), "users/free/documents/f1.pdf"));
+  });
+
+  it.each([
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/octet-stream",
+    "message/rfc822",
+    "text/plain",
+    "text/csv",
+    "image/jpeg",
+    "image/heic",
+    "audio/mpeg",
+    "audio/wav",
+    "video/mp4",
+    "video/quicktime",
+  ])("accetta i formati che la web app legge: %s", async (contentType) => {
+    await assertSucceeds(upload(ctx("alice"), "users/alice/documents/nuovo.pdf", contentType, "contenuto"));
+  });
+
+  it.each([
+    "text/html",
+    "image/svg+xml",
+    "application/javascript",
+    "text/javascript",
+    "application/x-msdownload",
+    "application/zip",
+  ])("rifiuta i tipi che il browser eseguirebbe o che non servono: %s", async (contentType) => {
+    await assertFails(upload(ctx("alice"), "users/alice/documents/nuovo.pdf", contentType, "contenuto"));
+  });
+
+  it("rifiuta i file vuoti", async () => {
+    await assertFails(upload(ctx("alice"), "users/alice/documents/vuoto.pdf", "application/pdf", ""));
+  });
 });
 
 describe("immagine del profilo", () => {
@@ -101,6 +142,19 @@ describe("immagine del profilo", () => {
     await assertFails(read(ctx("bob"), "users/alice/image.jpeg"));
     await assertFails(read(ctx("carol"), "users/alice/image.jpeg"));
   });
+
+  it("si carica solo una foto, fino a 10 MB, nella propria cartella", async () => {
+    await assertSucceeds(upload(ctx("alice"), "users/alice/image.jpeg", "image/png", "png"));
+    await assertSucceeds(upload(ctx("dave"), "users/dave/image.jpeg", "image/jpeg", "jpg"));
+    await assertFails(upload(ctx("alice"), "users/alice/image.jpeg", "image/svg+xml", "<svg/>"));
+    await assertFails(upload(ctx("alice"), "users/alice/image.jpeg", "application/pdf", "%PDF-1.4"));
+    await assertFails(upload(ctx("alice"), "users/alice/image.jpeg", "image/png", "x".repeat(10 * 1024 * 1024)));
+    await assertFails(upload(ctx("bob"), "users/alice/image.jpeg", "image/png", "png"));
+  });
+
+  it("la versione ridotta la scrive solo l'estensione (server)", async () => {
+    await assertFails(upload(ctx("alice"), "users/alice/image_1080x1080.jpeg", "image/jpeg", "jpg"));
+  });
 });
 
 describe("altri file dell'utente", () => {
@@ -114,10 +168,12 @@ describe("altri file dell'utente", () => {
     await assertFails(read(ctx(), "users/alice/allegati/a.pdf"));
   });
 
-  it("si scrive solo nella propria cartella", async () => {
-    await assertSucceeds(upload(ctx("alice"), "users/alice/allegati/b.pdf"));
+  it("fuori da documents/ e image.jpeg non si scrive, nemmeno nella propria cartella", async () => {
+    await assertFails(upload(ctx("alice"), "users/alice/allegati/b.pdf"));
+    await assertFails(upload(ctx("alice"), "users/alice/pagina.html", "text/html", "<html></html>"));
     await assertFails(upload(ctx("eve"), "users/alice/allegati/c.pdf"));
     await assertFails(remove(ctx("eve"), "users/alice/allegati/a.pdf"));
+    await assertSucceeds(remove(ctx("alice"), "users/alice/allegati/a.pdf"));
   });
 });
 

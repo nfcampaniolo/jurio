@@ -5,6 +5,8 @@ import { applyTeamVisibility } from "./_helper";
 import OpenAI from "openai";
 import { logSafeError } from "../_logging";
 import { pseudonymizeOutbound } from "../privacy/pseudonymization";
+import { consumeDailyFeature } from "../_utils";
+import { JURIO_USAGE_LIMITS } from "../_constants";
 
 const db = getDb();
 
@@ -127,6 +129,26 @@ export async function handleEmbeddingDocumentCreation(
 
   // Uniamo tutto in un'unica chiamata batch per risparmiare tempo e costi
   const fullInputArray = [...inputsToEmbed, ...chunksToEmbed];
+
+  // Quota giornaliera dell'utente, in blocchi: i documenti li crea il client, l'embedding lo paga Jurio.
+  if (typeof data.user === "string" && data.user) {
+    try {
+      await consumeDailyFeature(
+        data.user,
+        "document_embedding",
+        JURIO_USAGE_LIMITS.document_embedding.global.perDay,
+        fullInputArray.length,
+      );
+    } catch (error) {
+      if ((error as { code?: unknown })?.code === "quota_exceeded") {
+        console.warn(`[DOCUMENT_EMBEDDING_QUOTA] superata: ${fullInputArray.length} blocchi non indicizzati`);
+        await snap.ref.update({ isEmbeddingFailed: true, embeddingError: "quota_exceeded" });
+        return;
+      }
+      // Contatore non disponibile: si indicizza comunque, il documento non resta senza ricerca.
+      logSafeError("DOCUMENT_EMBEDDING_QUOTA_CHECK_FAILED", error);
+    }
+  }
 
   try {
     // Documenti degli utenti: a OpenAI vanno solo testi pseudonimizzati, con un unico vault per
