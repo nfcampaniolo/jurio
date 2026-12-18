@@ -387,7 +387,12 @@ export async function refundDailyFeature(uid: string, feature: JurioFeatureType,
   });
 }
 
-export async function consumeDailyFeature(uid: string, feature: JurioFeatureType, limit: number): Promise<{ remaining: number }> {
+export async function consumeDailyFeature(
+  uid: string,
+  feature: JurioFeatureType,
+  limit: number,
+  amount = 1,
+): Promise<{ remaining: number }> {
   // Isoliamo il contatore giornaliero unendo la chiave temporale alla feature
   const key = `${dayKeyRome()}_${feature}`;
   const ref = db.collection("usage").doc(uid).collection("days").doc(key);
@@ -395,7 +400,8 @@ export async function consumeDailyFeature(uid: string, feature: JurioFeatureType
   return await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const prev = snap.exists ? Number(snap.data()?.count ?? 0) : 0;
-    const next = prev + 1;
+    // amount > 1: risorse contate a unità (es. blocchi di testo per l'embedding), non a richieste.
+    const next = prev + amount;
 
     if (next > limit) {
       throw Object.assign(new Error("quota_exceeded"), { code: "quota_exceeded", feature, prev });

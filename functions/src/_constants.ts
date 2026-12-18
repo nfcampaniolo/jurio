@@ -11,6 +11,7 @@ export type JurioFeatureType =
   | "admin"
   | "feedback"
   | "embedding"
+  | "document_embedding"
   | "register"
   | "stripe_checkout"
   | "deep_analysis"
@@ -135,6 +136,11 @@ export const JURIO_USAGE_LIMITS = {
   }),
   admin: planLimits({ admin: [60, 500] }),
   feedback: planLimits({ global: [15, 100] }),
+  // Blocchi di testo dei documenti caricati mandati all'embedding (trigger processDocumentEmbedding),
+  // contati per blocco e non per richiesta. 5.000 al giorno coprono 50 analisi di documenti lunghi
+  // (100 blocchi l'una, il tetto di caratteri della web app); costo massimo circa 0,30 $ al giorno.
+  // Solo il valore giornaliero è usato.
+  document_embedding: planLimits({ global: [5000, 5000] }),
   embedding: planLimits({
     prova: [30, 300],
     admin: [30, 300],

@@ -34,6 +34,31 @@ service firebase.storage {
       return request.resource.size < 50 * 1024 * 1024;
     }
 
+    // File dell'utente: i formati che la web app sa leggere (PDF, Word, Excel, PowerPoint, email,
+    // testo, immagini, audio e video). Restano fuori i tipi che il browser eseguirebbe se il file
+    // venisse aperto dal bucket (text/html, image/svg+xml, JavaScript): niente phishing o XSS
+    // ospitati su Jurio. application/octet-stream copre i file a cui il browser non dà un tipo.
+    function isUserDocumentType() {
+      return request.resource.contentType.matches('application/(pdf|msword|rtf|vnd[.]ms-excel|vnd[.]ms-powerpoint|vnd[.]openxmlformats-officedocument[.].+|octet-stream)')
+        || request.resource.contentType.matches('message/rfc822')
+        || request.resource.contentType.matches('text/(plain|markdown|csv|rtf)')
+        || isPhotoType()
+        || request.resource.contentType.matches('(audio|video)/.+');
+    }
+
+    function isPhotoType() {
+      return request.resource.contentType.matches('image/(png|jpeg|webp|gif|heic|heif|tiff|bmp)');
+    }
+
+    // Tetti ampi: un'udienza registrata può superare i 100 MB.
+    function isUserDocumentSize() {
+      return request.resource.size > 0 && (
+        request.resource.contentType.matches('(audio|video)/.+')
+          ? request.resource.size < 500 * 1024 * 1024
+          : request.resource.size < 100 * 1024 * 1024
+      );
+    }
+
     function isVisibleTo(fileName) {
       let docId = fileName.replace('.pdf', '');
       return signedIn() &&
@@ -87,19 +112,26 @@ service firebase.storage {
     }
 
     // Regola per i documenti utente:
+    // Caricare un file richiede un piano attivo (anche la prova), come creare il documento in Firestore;
+    // leggere e cancellare i propri file resta sempre possibile.
     match /users/{userId}/documents/{fileName} {
       allow read: if isOwner(userId) || isVisibleTo(fileName);
       allow delete: if isOwner(userId);
-      allow create, update: if isOwner(userId);
+      allow create, update: if isOwner(userId) && youClient() && isUserDocumentType() && isUserDocumentSize();
     }
 
-    // Resto della cartella utente (image.jpeg, elenco per export ed eliminazione account):
-    // solo il proprietario. Basta che una regola consenta l'accesso perché passi, quindi qui
-    // non va aperto nulla in più: documents/ e l'immagine profilo hanno le loro regole.
+    // Immagine del profilo caricata dall'utente: solo foto, fino a 10 MB.
+    match /users/{userId}/image.jpeg {
+      allow create, update: if isOwner(userId) && isPhotoType() && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Resto della cartella utente (elenco per export ed eliminazione account): lettura e
+    // cancellazione del proprietario. Basta che una regola consenta l'accesso perché passi:
+    // qui non si scrive nulla, documents/ e image.jpeg hanno le loro regole.
     match /users/{userId}/{allPaths=**} {
       allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
-      allow create, update: if isOwner(userId);
+      allow create, update: if false;
     }
 
     // Immagine del profilo ridimensionata (estensione storage-resize-images): visibile come nome,

@@ -133,7 +133,12 @@ export const useProfile = () => {
       let avatarPathOrUrl = avatar;
 
       if (avatarFile) {
-        const { uploadAvatar } = await import("@/shared/services/storage");
+        const { uploadAvatar, avatarUploadProblem } = await import("@/shared/services/storage");
+        const avatarProblem = avatarUploadProblem(avatarFile);
+        if (avatarProblem) {
+          toast.error(avatarProblem);
+          return false;
+        }
         await uploadAvatar(avatarFile, user.uid);
         avatarPathOrUrl = `users/${user.uid}/image_1080x1080.jpeg`;
       }

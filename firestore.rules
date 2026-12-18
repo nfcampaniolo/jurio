@@ -79,7 +79,7 @@ service cloud.firestore {
     // l'esito dell'embedding. Un client che scrivesse visibleTo potrebbe far comparire un proprio
     // testo nell'archivio e nelle ricerche AI di un altro utente.
     function serverOnlyDocumentKeys() {
-      return ['visibleTo', 'embedding', 'isEmbeddingFinished', 'isEmbeddingFailed', 'lastVectorizedAt'];
+      return ['visibleTo', 'embedding', 'isEmbeddingFinished', 'isEmbeddingFailed', 'embeddingError', 'lastVectorizedAt'];
     }
 
     // Collegamenti ai fascicoli: una lista, con un tetto ampio.

@@ -82,8 +82,10 @@ vi.mock("@/features/auth/hooks/auth", () => ({
 }));
 
 /* ---------- mock storage & dynamic imports ---------- */
+const mockUploadProblem = vi.hoisted(() => vi.fn<(file: File) => string | null>(() => null));
 vi.mock("@/shared/services/storage", () => ({
   __esModule: true,
+  avatarUploadProblem: (file: File) => mockUploadProblem(file),
   uploadAvatar: (file: File, uid: string) => mockUploadAvatar(file, uid),
 }));
 
@@ -399,6 +401,28 @@ test("blocca il salvataggio con toast se nome o cognome sono vuoti", async () =>
         })
       );
       expect(result.current.avatarFile).toBeNull();
+    });
+
+    test("non carica un avatar non ammesso e non salva il profilo", async () => {
+      mockUploadProblem.mockReturnValueOnce("La foto è troppo grande: il limite è di 10 MB.");
+      const { result } = renderHook(() => useProfile());
+      await waitFor(() => {
+        expect(result.current.userData).not.toBeNull();
+      });
+
+      act(() => {
+        result.current.setAvatarFile(new File(["img"], "enorme.png", { type: "image/png" }));
+      });
+      let saved: unknown;
+      await act(async () => {
+        saved = await result.current.handleSave();
+      });
+
+      expect(saved).toBe(false);
+      expect(mockToast.error).toHaveBeenCalledWith("La foto è troppo grande: il limite è di 10 MB.");
+      expect(mockUploadAvatar).not.toHaveBeenCalled();
+      expect(mockSaveUserData).not.toHaveBeenCalled();
+      expect(result.current.saving).toBe(false);
     });
 
     test("gestisce errori durante il salvataggio tracciando analytics_error", async () => {

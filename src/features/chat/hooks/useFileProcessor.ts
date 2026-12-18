@@ -78,7 +78,7 @@ export const useFileProcessor = ({
         const [
           { fetchWithSecurity },
           { loadMaxima, checkDuplicateDocument },
-          { loadSentence },
+          { loadSentence, userFileUploadProblem },
           { extractTextFromMedia, extractTextFromFile },
         ] = await Promise.all([
           import("@/config/apiClient"),
@@ -113,6 +113,17 @@ export const useFileProcessor = ({
             let startedAt = performance.now();
 
             try {
+              // 0. Formato e dimensione ammessi da Storage (prima di spendere l'analisi)
+              const uploadProblem = userFileUploadProblem(file);
+              if (uploadProblem) {
+                return {
+                  success: false,
+                  fileName: file.name,
+                  reason: uploadProblem,
+                  kind: uploadProblem.includes("troppo grande") ? "too_large" : "warning",
+                };
+              }
+
               // 1. Duplicati
               const isDuplicate = await checkDuplicateDocument(
                 user.uid,
