@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { genkit, z } from "genkit";
+import type { ModelMiddleware } from "genkit/model";
 import { pseudonymizeGenkit, withPseudonymization } from "@functions/privacy/pseudonymization";
 
 /**
@@ -88,6 +89,11 @@ describe("pseudonimizzazione nel ciclo dei tool di Genkit", () => {
   it("aggiunge il middleware a quelli già presenti nella richiesta", async () => {
     const { ai, leggiFascicolo, modelRequests } = setup();
     const seenByOwnMiddleware: string[] = [];
+    // Tipo esplicito: `use` accetta un'unione di forme e TypeScript non deduce i parametri.
+    const ownMiddleware: ModelMiddleware = async (request, next) => {
+      seenByOwnMiddleware.push(JSON.stringify(request.messages));
+      return next(request);
+    };
 
     await withPseudonymization({}, () =>
       ai.generate({
@@ -95,12 +101,7 @@ describe("pseudonimizzazione nel ciclo dei tool di Genkit", () => {
         prompt: "Riassumi la posizione del cliente Mario Rossi.",
         tools: [leggiFascicolo],
         maxTurns: 3,
-        use: [
-          async (request, next) => {
-            seenByOwnMiddleware.push(JSON.stringify(request.messages));
-            return next(request);
-          },
-        ],
+        use: [ownMiddleware],
       })
     );
 
