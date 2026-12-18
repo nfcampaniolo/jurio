@@ -40,6 +40,19 @@ service firebase.storage {
              (request.auth.uid in firestore.get(/databases/(default)/documents/documents/$(docId)).data.visibleTo);
     }
 
+    // Stesso criterio di sharesTeam in firestore.rules (chi può leggere nome, cognome ed email):
+    // chi chiede è membro o owner del team assegnato a userId. Al massimo due letture Firestore.
+    function sharesTeamWith(userId) {
+      let teamId = firestore.get(/databases/(default)/documents/users/$(userId)).data.get('assignedTeamId', null);
+      return teamId != null &&
+             isInTeam(firestore.get(/databases/(default)/documents/teams/$(teamId)).data);
+    }
+
+    function isInTeam(team) {
+      return request.auth.uid in team.get('member_ids', []) ||
+             request.auth.uid in team.get('owners', []);
+    }
+
     function isCorteCostituzionaleSource(fileName) {
       let docId = fileName.replace('.pdf', '');
       return signedIn() &&
@@ -89,8 +102,11 @@ service firebase.storage {
       allow create, update: if isOwner(userId);
     }
 
+    // Immagine del profilo ridimensionata (estensione storage-resize-images): visibile come nome,
+    // cognome ed email, cioè al proprietario e allo stesso team. L'originale image.jpeg resta solo
+    // del proprietario (regola sopra).
     match /users/{userId}/image_1080x1080.jpeg {
-      allow read: if true;
+      allow read: if isOwner(userId) || (signedIn() && sharesTeamWith(userId));
     }
 
     match /case-study/{fileName} {

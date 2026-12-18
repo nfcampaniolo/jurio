@@ -68,13 +68,44 @@ describe("documenti degli utenti", () => {
   });
 });
 
-describe("altri file dell'utente", () => {
+describe("immagine del profilo", () => {
   beforeEach(async () => {
-    await seedFiles(["users/alice/image_1080x1080.jpeg", "users/alice/allegati/a.pdf"]);
+    await seedFirestore(env, {
+      "users/alice": { name: "Alice", assignedTeamId: "t1" },
+      "users/dave": { name: "Dave" },
+      "teams/t1": { member_ids: ["alice", "bob"], owners: ["carol"] },
+    });
+    await seedFiles([
+      "users/alice/image_1080x1080.jpeg",
+      "users/alice/image.jpeg",
+      "users/dave/image_1080x1080.jpeg",
+    ]);
   });
 
-  it("l'immagine del profilo è pubblica", async () => {
-    await assertSucceeds(read(ctx(), "users/alice/image_1080x1080.jpeg"));
+  it("la versione ridotta la vedono il proprietario e lo stesso team, come nome ed email", async () => {
+    await assertSucceeds(read(ctx("alice"), "users/alice/image_1080x1080.jpeg"));
+    await assertSucceeds(read(ctx("bob"), "users/alice/image_1080x1080.jpeg"));
+    await assertSucceeds(read(ctx("carol"), "users/alice/image_1080x1080.jpeg"));
+    await assertFails(read(ctx("eve"), "users/alice/image_1080x1080.jpeg"));
+    await assertFails(read(ctx(), "users/alice/image_1080x1080.jpeg"));
+  });
+
+  it("senza team la vede solo il proprietario", async () => {
+    await assertSucceeds(read(ctx("dave"), "users/dave/image_1080x1080.jpeg"));
+    await assertFails(read(ctx("alice"), "users/dave/image_1080x1080.jpeg"));
+    await assertFails(read(ctx(), "users/dave/image_1080x1080.jpeg"));
+  });
+
+  it("l'originale la vede solo il proprietario, anche nel team", async () => {
+    await assertSucceeds(read(ctx("alice"), "users/alice/image.jpeg"));
+    await assertFails(read(ctx("bob"), "users/alice/image.jpeg"));
+    await assertFails(read(ctx("carol"), "users/alice/image.jpeg"));
+  });
+});
+
+describe("altri file dell'utente", () => {
+  beforeEach(async () => {
+    await seedFiles(["users/alice/allegati/a.pdf"]);
   });
 
   it("i file fuori da documents/ li legge solo il proprietario", async () => {
