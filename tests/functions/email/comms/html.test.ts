@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   generateRequestEmail,
+  generateContactNotificationEmail,
   generateWelcomeEmail,
   CLAUDE_PLUGIN_URL,
 } from "../../../../functions/src/email/comms/html";
@@ -29,32 +30,27 @@ describe("comms email HTML", () => {
     expect(result).toContain("preferenze email");
   });
 
-  it("include i dati del ticket e mantiene integralmente messaggi fino a 300 caratteri", () => {
-    // Arrange
-    const message = "m".repeat(300);
+  it("conferma a chi scrive solo con il numero del ticket, senza testo inserito nel modulo", () => {
+    const result = generateRequestEmail("AbCdEfGhIj0123456789");
 
-    // Act
-    const result = generateRequestEmail("Ada", "T-42", "Accesso", message);
-
-    // Assert
     expect(result).toContain("<title>Ticket di Supporto Jurio</title>");
-    expect(result).toContain("<strong>Ada</strong>");
-    expect(result).toContain("#T-42");
-    expect(result).toContain("Accesso");
-    expect(result).toContain(message);
-    expect(result).not.toContain(`${message}...`);
+    expect(result).toContain("#AbCdEfGhIj0123456789");
+    expect(result).toContain("Se non hai scritto tu a Jurio, ignora questa email");
+    expect(result).not.toContain("Oggetto");
+    expect(result).not.toContain("Messaggio");
     expect(result).toContain(`${new Date().getFullYear()} Jurio`);
   });
 
-  it("tronca i messaggi oltre 300 caratteri e aggiunge i puntini di sospensione", () => {
-    // Arrange
-    const message = "x".repeat(301);
+  it("manda a contatti@ tutto il messaggio, con escape e senza troncarlo", () => {
+    const message = "riga uno\n" + "m".repeat(600) + " <b>grassetto</b> www.sito-falso.it";
+    const result = generateContactNotificationEmail("Ada <x>", "ada@example.com", "T-42", "Accesso & login", message);
 
-    // Act
-    const result = generateRequestEmail("Ada", "T-43", "Problema", message);
-
-    // Assert
-    expect(result).toContain(`${"x".repeat(300)}...`);
-    expect(result).not.toContain(message);
+    expect(result).toContain("Ada &lt;x&gt;");
+    expect(result).toContain("ada@example.com");
+    expect(result).toContain("Accesso &amp; login");
+    expect(result).toContain("m".repeat(600));
+    expect(result).toContain("&lt;b&gt;grassetto&lt;/b&gt;");
+    expect(result).not.toContain("<b>grassetto</b>");
+    expect(result).toContain("Email (non verificata)");
   });
 });

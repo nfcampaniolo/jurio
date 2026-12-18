@@ -62,23 +62,25 @@ export const generateWelcomeEmail = (nome: string) => {
   });
 };
 
-export const generateRequestEmail = (nome: string, id: string, subject: string, message: string) => {
-  const shortMessage = message.length > 300 ? message.substring(0, 300) + "..." : message;
-
+/**
+ * Conferma a chi ha scritto dal modulo contatti. Volutamente senza nome, oggetto né messaggio: il modulo è
+ * pubblico e l'indirizzo non è verificato, quindi qualunque testo inserito finirebbe in un'email di jurio.it
+ * verso un destinatario scelto da chi compila (phishing con il nostro dominio). Resta solo il numero del ticket.
+ */
+export const generateRequestEmail = (id: string) => {
   return renderEmailLayout({
     title: "Ticket di Supporto Jurio",
     preheader: `Abbiamo ricevuto la tua richiesta #${id}. Ti risponderemo entro 24 ore lavorative.`,
     eyebrow: "Assistenza",
     heading: "Abbiamo ricevuto la tua richiesta",
     body: `
-      ${paragraph(`Ciao <strong>${escapeHtml(nome)}</strong>,`)}
+      ${paragraph("Ciao,")}
       ${paragraph("grazie per averci scritto. La tua richiesta è stata registrata e verrà presa in carico dal nostro team il prima possibile.")}
       ${sectionLabel("Riepilogo della richiesta")}
       ${detailsTable([
         ["Numero ticket", `<span style="font-family:'SFMono-Regular', Menlo, Consolas, monospace;">#${escapeHtml(id)}</span>`],
-        ["Oggetto", escapeHtml(subject)],
-        ["Messaggio", `<span style="font-weight:400; color:#5f6672;">${escapeHtml(shortMessage)}</span>`],
       ])}
+      ${paragraph("Se non hai scritto tu a Jurio, ignora questa email: non riceverai altre comunicazioni.")}
       ${featureList([
         {
           title: "Tempi di risposta",
@@ -92,5 +94,28 @@ export const generateRequestEmail = (nome: string, id: string, subject: string, 
       ${button(`${SITE_URL}/contatti`, "Vai alla pagina contatti")}
     `,
     footerNote: `Questa è una notifica automatica, ti preghiamo di non rispondere a questo messaggio. Per aggiungere informazioni apri una nuova richiesta dalla ${link(`${SITE_URL}/contatti`, "pagina contatti")} indicando il numero di ticket.`,
+  });
+};
+
+/** Notifica interna a contatti@jurio.it con tutto il contenuto del messaggio (testo sempre con escape). */
+export const generateContactNotificationEmail = (
+  nome: string, email: string, id: string, subject: string, message: string
+) => {
+  return renderEmailLayout({
+    title: "Nuova richiesta dal modulo contatti",
+    preheader: `Ticket #${id}`,
+    eyebrow: "Modulo contatti",
+    heading: "Nuova richiesta di assistenza",
+    body: `
+      ${detailsTable([
+        ["Numero ticket", `#${escapeHtml(id)}`],
+        ["Nome", escapeHtml(nome)],
+        ["Email (non verificata)", escapeHtml(email)],
+        ["Oggetto", escapeHtml(subject)],
+      ])}
+      ${sectionLabel("Messaggio")}
+      ${paragraph(`<span style="white-space:pre-wrap;">${escapeHtml(message)}</span>`)}
+    `,
+    footerNote: "Rispondi a questa email per scrivere a chi ha compilato il modulo: l'indirizzo non è verificato.",
   });
 };

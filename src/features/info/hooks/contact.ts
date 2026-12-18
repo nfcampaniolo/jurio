@@ -5,6 +5,9 @@ import type {
 import { FirebaseError } from "firebase/app";
 // --- CONTACT & REGISTER ---
 
+/** Lunghezze massime dei campi: le stesse di validContact in firestore.rules. */
+export const CONTACT_FIELD_LIMITS = { name: 100, email: 254, subject: 200, message: 5000 } as const;
+
 export async function createContact(input: CreateContactInput): Promise<string> {
   const name = input.name?.trim();
   const email = input.email?.trim().toLowerCase();
@@ -16,6 +19,10 @@ export async function createContact(input: CreateContactInput): Promise<string> 
   if (!subject) throw new Error("Oggetto mancante");
   if (!message) throw new Error("Messaggio mancante");
   if (!input.consent) throw new Error("Consenso mancante");
+  if (name.length > CONTACT_FIELD_LIMITS.name) throw new Error("Nome troppo lungo");
+  if (email.length > CONTACT_FIELD_LIMITS.email) throw new Error("Email troppo lunga");
+  if (subject.length > CONTACT_FIELD_LIMITS.subject) throw new Error("Oggetto troppo lungo");
+  if (message.length > CONTACT_FIELD_LIMITS.message) throw new Error("Messaggio troppo lungo");
 
   const db = await getDb();
   const { addDoc, collection, serverTimestamp } = await import("firebase/firestore");
@@ -26,8 +33,8 @@ export async function createContact(input: CreateContactInput): Promise<string> 
     subject,
     message,
     consent: true,
-    page: input.page ?? null,
-    userAgent: input.userAgent ?? null,
+    page: input.page?.slice(0, 200) ?? null,
+    userAgent: input.userAgent?.slice(0, 500) ?? null,
     createdAt: serverTimestamp(),
   };
 

@@ -219,8 +219,23 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Modulo contatti pubblico: solo i campi del modulo, lunghezze massime come in SupportForm,
+    // ID automatico di Firestore (l'ID finisce nelle email come numero di ticket).
+    function validContact(d) {
+      return d.keys().hasOnly(['name', 'email', 'subject', 'message', 'consent', 'page', 'userAgent', 'createdAt'])
+        && d.keys().hasAll(['name', 'email', 'subject', 'message', 'consent', 'createdAt'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && d.email is string && d.email.size() <= 254 && d.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && d.subject is string && d.subject.size() > 0 && d.subject.size() <= 200
+        && d.message is string && d.message.size() >= 10 && d.message.size() <= 5000
+        && d.consent == true
+        && (!('page' in d) || d.page == null || (d.page is string && d.page.size() <= 200))
+        && (!('userAgent' in d) || d.userAgent == null || (d.userAgent is string && d.userAgent.size() <= 500))
+        && d.createdAt == request.time;
+    }
+
     match /contacts/{contactId} {
-      allow create: if true;
+      allow create: if contactId.matches('^[A-Za-z0-9]{20}$') && validContact(request.resource.data);
       allow read: if youAdmin();
       allow update, delete: if false;
     }

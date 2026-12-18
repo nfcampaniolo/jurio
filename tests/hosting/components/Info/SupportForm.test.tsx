@@ -36,6 +36,7 @@ vi.mock("react-hot-toast", () => ({
 /* ---------- mock services/contact ---------- */
 vi.mock("@/features/info/hooks/contact", () => ({
   createContact: (payload: CreateContactPayload) => mockCreateContact(payload),
+  CONTACT_FIELD_LIMITS: { name: 100, email: 254, subject: 200, message: 5000 },
 }));
 
 /* ---------- mock framer-motion ---------- */
