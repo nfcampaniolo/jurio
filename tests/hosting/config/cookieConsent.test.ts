@@ -185,9 +185,17 @@ describe("coerenza tra banner, policy e app", () => {
       .map(String)
       .filter((f) => f.endsWith(".html"));
 
+    // Parser HTML invece di togliere i commenti con una regex: i commenti non diventano
+    // elementi, quindi si controllano solo le risorse che il browser caricherebbe davvero.
+    const parser = new DOMParser();
+    const blocked = /googletagmanager\.com\/gtm\.js|embeds\.iubenda\.com/;
+
     for (const page of pages) {
-      const html = fs.readFileSync(path.join(ROOT, "public", page), "utf8").replace(/<!--[\s\S]*?-->/g, "");
-      expect(html, page).not.toMatch(/googletagmanager\.com\/gtm\.js|embeds\.iubenda\.com/);
+      const doc = parser.parseFromString(fs.readFileSync(path.join(ROOT, "public", page), "utf8"), "text/html");
+      const urls = [...doc.querySelectorAll("script[src], link[href], iframe[src], img[src]")].map(
+        (el) => el.getAttribute("src") ?? el.getAttribute("href") ?? ""
+      );
+      expect(urls.filter((url) => blocked.test(url)), page).toEqual([]);
     }
   });
 });
