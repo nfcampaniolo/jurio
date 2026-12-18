@@ -4,7 +4,9 @@ import { getDb, getAdmin, sanitize, getAdminAuth, getAdminStorage } from "../_de
 import { calculateReportData, WORD_AI_MINUTES } from "../email/_helper";
 import { enqueueMonthlyUsageEmail, enqueueDowngradeEmail } from "../email/plans/logic";
 import { SEZIONI_CASSAZIONE_CIVILE, SEZIONI_CASSAZIONE_PENALE } from "../_constants";
-import { logSafeError } from "../_logging";
+import { logSafeError, logSafeWarning } from "../_logging";
+import { requireCloudTasksOidc } from "./_taskAuth";
+import { downgradeTaskTarget } from "./schedule.logic";
 
 export type DowngradeTxResult = {
   skipped: "user_not_found" | "register_not_found" | "no_current_expire" | "outdated_task" | null;
@@ -387,9 +389,22 @@ export function downgradeEmailCoversExpiry(user: Record<string, unknown> | undef
   return sentMs !== null && sentMs >= expireSec * 1000;
 }
 
+/** Margine sull'orologio: Cloud Tasks non consegna prima di scheduleTime, ma gli orologi possono differire. */
+const DOWNGRADE_CLOCK_SKEW_MS = 60_000;
+
 export async function executeTasksDowngrade(req: Request, res: Response): Promise<void> {
   if (req.method !== "POST") {
     res.status(405).send("Method Not Allowed");
+    return;
+  }
+
+  // Solo Cloud Tasks, con il service account che crea le task di downgrade.
+  try {
+    const target = downgradeTaskTarget();
+    await requireCloudTasksOidc(req, { audience: target.url, serviceAccountEmail: target.serviceAccountEmail });
+  } catch (authError) {
+    logSafeWarning("TASKS_DOWNGRADE_UNAUTHORIZED", authError);
+    res.status(401).json({ error: "Unauthorized" });
     return;
   }
 
@@ -438,6 +453,12 @@ export async function executeTasksDowngrade(req: Request, res: Response): Promis
       return;
     }
 
+    // Mai prima della scadenza: 425 fa ritentare Cloud Tasks, che riprova dopo la scadenza.
+    if (currentExpire.toMillis() > Date.now() + DOWNGRADE_CLOCK_SKEW_MS) {
+      res.status(425).json({ ok: false, skipped: "not_expired_yet" });
+      return;
+    }
+
     // 2. Downgrade + claim email in modo consistente in transazione
     const txOut = await db.runTransaction(async (tx): Promise<DowngradeTxResult> => {
       const userSnap = await tx.get(userRef);
@@ -479,8 +500,10 @@ export async function executeTasksDowngrade(req: Request, res: Response): Promis
       };
     });
 
+    // Account cancellato (users rimosso, register rimasto): 200 perché Cloud Tasks non ritenti
+    // fino a 100 volte una task che non potrà mai riuscire.
     if (txOut.skipped === "user_not_found") {
-      res.status(404).json({ error: "User not found" });
+      res.status(200).json({ ok: true, skipped: "user_not_found" });
       return;
     }
 

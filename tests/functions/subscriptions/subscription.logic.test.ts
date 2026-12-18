@@ -37,7 +37,7 @@ vi.mock("@functions/_utils", () => ({
 vi.mock("@functions/email/comms/logic", () => ({
   enqueueWelcomeEmail: mocks.enqueueWelcome,
 }));
-vi.mock("@functions/schedules/schedule.logic", () => ({ scheduleDowngradeTask: mocks.schedule }));
+vi.mock("@functions/schedules/schedule.logic", () => ({ tryScheduleDowngradeTask: mocks.schedule }));
 vi.mock("firebase-admin/firestore", () => ({
   Timestamp: {
     now: mocks.timestampNow,
@@ -89,9 +89,7 @@ describe("subscription endpoints", () => {
     // Assert
     expect(mocks.validate).toHaveBeenCalledWith("user-1", "register", expect.any(Object));
     expect(mocks.txSet).toHaveBeenCalledTimes(2);
-    expect(mocks.schedule).toHaveBeenCalledWith(expect.objectContaining({
-      uid: "user-1", queue: "subscription-expire", expireSec: expect.any(Number),
-    }));
+    expect(mocks.schedule).toHaveBeenCalledWith("user-1", expect.any(Number));
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ created: true, uid: "user-1" }));
     // Un'unica email di benvenuto (che include la prova) alla creazione dell'account
