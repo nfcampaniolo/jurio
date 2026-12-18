@@ -3,7 +3,6 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
-    <!-- <script type="text/javascript" src="https://embeds.iubenda.com/widgets/7f06adba-d6ba-41a7-9758-69f5297af96e.js"></script> -->
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="application-name" content="Jurio">
@@ -29,7 +28,8 @@
     <script>
       window.JURIO_TERMS = {
         document: {
-          version: "1.1",
+          // Deve coincidere con TERMS_VERSION in StripeCheckout.tsx e nell'email di acquisto (c'è un test).
+          version: "2.0",
           lastUpdated: "18/12/2026"
         },
         provider: {
@@ -46,6 +46,12 @@
     <link rel="stylesheet" href="/styles.css?v=20261209">
 
     <link rel="stylesheet" href="/theme-istituzionale.css?v=20261209" />
+    <style>
+      /* I numeri degli articoli sono nel testo ("Art. 4"), così restano anche copiando o citando. */
+      .terms-content section:not(.no-counter) h2::before { content: none; }
+      .terms-content .modulo-recesso { padding: 1.25rem 1.5rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); }
+      .terms-content .modulo-recesso p { margin: 0 0 .6rem; }
+    </style>
 </head>
 
 <body>
@@ -71,41 +77,69 @@
                 <article class="terms-card">
                     <div class="terms-content">
 
-                        <section>
-                            <h2>Definizioni e Parti del Contratto</h2>
+                        <section id="art-1">
+                            <h2>Art. 1 – Definizioni e parti del contratto</h2>
                             <p>
-                                <strong>Titolare / Fornitore:</strong> si intende <strong><span data-config="provider.name"></span></strong> (di seguito anche il "Titolare"), che sviluppa e gestisce la piattaforma. Per comunicazioni è possibile contattare l'indirizzo: <a data-email="provider.email" style="font-weight: 600; text-decoration: underline; text-underline-offset: 3px;"></a>.
+                                <strong>Titolare / Fornitore:</strong> <strong><span data-config="provider.name">Jurio</span></strong> (di seguito anche il "Titolare"), che sviluppa e gestisce la piattaforma. Per comunicazioni: <a data-email="provider.email" href="mailto:contatti@jurio.it" style="font-weight: 600; text-decoration: underline; text-underline-offset: 3px;">contatti@jurio.it</a>.
                             </p>
                             <p>
                                 <strong>Utente:</strong> il soggetto che accede, si registra e utilizza il Servizio per finalità di studio, ricerca o supporto alla propria attività professionale.
                             </p>
                             <p>
-                                <strong>Jurio / Servizio:</strong> la piattaforma software accessibile online (SaaS) volta a supportare la ricerca e l'elaborazione di documentazione giuridica tramite intelligenza artificiale.
+                                <strong>Consumatore:</strong> l'Utente persona fisica che acquista per scopi estranei alla propria attività professionale (art. 3 del Codice del consumo, D.lgs. 206/2005), per esempio per studio personale. <strong>Professionista:</strong> l'Utente che acquista per la propria attività professionale o d'impresa, per esempio un avvocato o uno studio legale.
+                            </p>
+                            <p>
+                                <strong>Jurio / Servizio:</strong> la piattaforma software accessibile online (servizio digitale in modalità SaaS) volta a supportare la ricerca e l'elaborazione di documentazione giuridica tramite intelligenza artificiale.
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Licenza d'uso</h2>
+                        <section id="art-2">
+                            <h2>Art. 2 – Licenza d'uso e durata</h2>
                             <p>
                                 Il Servizio è un progetto indipendente. A fronte del pagamento del corrispettivo (volto unicamente alla copertura dei costi tecnici e di gestione infrastrutturale), il Titolare concede all'Utente una licenza d'uso personale, non esclusiva e non trasferibile per l'accesso a Jurio.
                             </p>
                             <p>
-                                La licenza ha una durata predeterminata indicata al momento dell'acquisto. Alla scadenza, la licenza non si rinnova automaticamente; l'Utente potrà decidere liberamente se acquistare un nuovo periodo di accesso.
+                                La licenza ha la durata indicata al momento dell'acquisto. <strong>Non si rinnova automaticamente</strong> e non prevede addebiti ricorrenti: alla scadenza l'Utente decide liberamente se acquistare un nuovo periodo.
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Corrispettivi, Pagamenti e Recesso</h2>
+                        <section id="art-3">
+                            <h2>Art. 3 – Prezzi, pagamento e attivazione</h2>
                             <p>
-                                I costi per l'acquisto delle licenze sono indicati sul Sito. Il pagamento avviene in via anticipata tramite circuiti sicuri messi a disposizione (es. <span data-config="payment.gateway"></span>). L'attivazione dell'account è contestuale al buon fine del pagamento.
+                                I prezzi sono indicati nella pagina <a href="/prezzi">Prezzi</a> e nel riepilogo dell'ordine prima del pagamento. Il pagamento avviene in via anticipata tramite <span data-config="payment.gateway">Stripe</span>. La licenza è attivata subito dopo il buon fine del pagamento.
                             </p>
                             <p>
-                                Se l'Utente agisce come consumatore, si applica il diritto di recesso previsto dal Codice del Consumo, incluso il termine ordinario di 14 giorni per i contratti a distanza, salvo le eccezioni previste dalla legge. Per la fornitura di contenuto digitale non su supporto materiale, la perdita del diritto di recesso può operare soltanto quando ricorrono i presupposti di legge: consenso espresso all'avvio durante il periodo di recesso, riconoscimento espresso della perdita del diritto e conferma del contratto su supporto durevole. La sola accettazione dei presenti Termini non sostituisce tali passaggi. Restano fermi i diritti inderogabili del consumatore e gli eventuali rimedi previsti dalla legge; la cessazione volontaria dell'uso non dà di per sé diritto al rimborso per il periodo già fruito, nei limiti consentiti dalla normativa applicabile.
+                                Dopo l'acquisto il Titolare invia all'indirizzo email dell'account una conferma d'ordine con il riepilogo, il collegamento a questi Termini e le informazioni sul recesso.
+                            </p>
+                            <p>
+                                Fuori dai casi di recesso dell'art. 4 e dai rimedi previsti dalla legge, l'interruzione volontaria dell'uso prima della scadenza non dà diritto al rimborso del periodo non utilizzato.
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Obblighi dell'Utente e Sospensione del Servizio</h2>
+                        <section id="recesso">
+                            <h2>Art. 4 – Diritto di recesso del consumatore</h2>
+                            <p>
+                                <strong>A chi si applica.</strong> Il diritto di recesso spetta al Consumatore (art. 1). Non spetta al Professionista che acquista per la propria attività.
+                            </p>
+                            <p>
+                                <strong>Termine.</strong> Il Consumatore può recedere dal contratto, senza indicarne le ragioni, entro <strong>14 giorni</strong> dal giorno dell'acquisto (artt. 52 e seguenti del Codice del consumo).
+                            </p>
+                            <p>
+                                <strong>Come esercitarlo.</strong> Basta inviare, prima della scadenza del termine, una dichiarazione esplicita a <a href="mailto:contatti@jurio.it">contatti@jurio.it</a>, indicando l'email dell'account e il numero d'ordine. Si può usare il <a href="#modulo-recesso">modulo tipo di recesso</a> qui sotto, ma non è obbligatorio.
+                            </p>
+                            <p>
+                                <strong>Rimborso.</strong> Il Titolare rimborsa i pagamenti ricevuti senza indebito ritardo e comunque entro 14 giorni dalla comunicazione del recesso, con lo stesso mezzo di pagamento usato per l'acquisto e senza costi per il Consumatore. Dal recesso l'accesso al piano acquistato cessa.
+                            </p>
+                            <p>
+                                <strong>Servizio iniziato durante il periodo di recesso.</strong> L'accesso è attivato subito dopo il pagamento. Se il Consumatore ha chiesto espressamente che il Servizio inizi durante il periodo di recesso, in caso di recesso è tenuto a pagare un importo proporzionale al servizio fornito fino alla comunicazione del recesso (art. 57, comma 3, del Codice del consumo). In mancanza di tale richiesta espressa, il rimborso è integrale.
+                            </p>
+                            <p>
+                                Restano fermi i rimedi previsti dalla legge per il difetto di conformità del servizio digitale (artt. 135-octies e seguenti del Codice del consumo).
+                            </p>
+                        </section>
+
+                        <section id="art-5">
+                            <h2>Art. 5 – Obblighi dell'Utente e sospensione del Servizio</h2>
                             <p>L'Utente si impegna a:</p>
                             <ul>
                                 <li>Custodire le credenziali di accesso, che sono strettamente personali e non condivisibili.</li>
@@ -117,8 +151,8 @@
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Proprietà Intellettuale</h2>
+                        <section id="art-6">
+                            <h2>Art. 6 – Proprietà intellettuale</h2>
                             <p>
                                 Il codice sorgente, le interfacce, i loghi e l'architettura del sistema rimangono di proprietà esclusiva del Titolare. L'Utente mantiene la piena responsabilità e i diritti di utilizzo sui documenti elaborati e sui risultati generati tramite i propri prompt.
                             </p>
@@ -127,8 +161,8 @@
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Limitazione di Responsabilità (AI e Output)</h2>
+                        <section id="art-7">
+                            <h2>Art. 7 – Limitazione di responsabilità (AI e output)</h2>
                             <p>
                                 Jurio utilizza modelli linguistici di Intelligenza Artificiale per l'elaborazione dei testi. Il Titolare fornisce il Servizio "così com'è" (<em>as is</em>) e "come disponibile".
                             </p>
@@ -136,29 +170,54 @@
                             <ul>
                                 <li>Gli output generati tramite Intelligenza Artificiale possono contenere inesattezze, "allucinazioni" o riferimenti normativi non pertinenti.</li>
                                 <li>Jurio è esclusivamente uno strumento di <strong>supporto alla ricerca</strong> e non sostituisce in alcun modo l'attività interpretativa o il giudizio critico dell'Utente.</li>
-                                <li>Le esclusioni o limitazioni di responsabilità operano solo nei limiti consentiti dalla legge e non escludono responsabilità inderogabili, né i diritti riconosciuti al consumatore.</li>
+                                <li>Le esclusioni o limitazioni di responsabilità operano solo nei limiti consentiti dalla legge e non escludono responsabilità inderogabili, né i diritti riconosciuti al Consumatore.</li>
                             </ul>
                         </section>
 
-                        <section>
-                            <h2>Disponibilità del Servizio (SLA)</h2>
+                        <section id="art-8">
+                            <h2>Art. 8 – Disponibilità del Servizio</h2>
                             <p>
                                 Il Titolare si impegna a mantenere il Servizio disponibile e può effettuare interventi di manutenzione o subire interruzioni dovute a fornitori e reti. Non è promesso uno specifico livello di servizio; ciò non limita i rimedi inderogabili previsti dalla legge in caso di mancata conformità o disservizio.
                             </p>
                         </section>
 
-                        <section>
-                            <h2>Legge Applicabile e Foro Competente</h2>
+                        <section id="art-9">
+                            <h2>Art. 9 – Modifiche dei Termini</h2>
                             <p>
-                                Il Titolare può aggiornare i Termini per esigenze tecniche, organizzative o normative e comunica le modifiche rilevanti con modalità adeguate prima della loro applicazione. Il presente Contratto è regolato dalla legge italiana. Per le controversie è competente il foro individuato dalla legge; per il consumatore resta fermo il foro inderogabile della sua residenza o domicilio, quando previsto.
+                                Il Titolare può aggiornare i Termini per esigenze tecniche, organizzative o normative e comunica le modifiche rilevanti con modalità adeguate prima della loro applicazione. Le modifiche si applicano agli acquisti successivi: per il periodo di licenza già pagato restano in vigore i Termini accettati al momento dell'acquisto, salvo le modifiche imposte dalla legge o più favorevoli all'Utente.
                             </p>
                         </section>
 
-                        <section class="no-counter vessatorie">
-                            <h3 style="margin-top: 0; font-family: var(--font-sans); font-size: 1.1rem; letter-spacing: -0.01em;">Approvazione specifica delle clausole vessatorie</h3>
-                            <p style="font-size: 0.9em; margin-bottom: 0; color: var(--color-muted); padding-bottom: 2em;">
-                                Le eventuali approvazioni specifiche richieste dagli artt. 1341 e 1342 c.c. devono essere raccolte con un atto separato e verificabile nell'effettivo flusso di adesione. La pubblicazione di questa informativa non costituisce da sola una dichiarazione di approvazione dell'Utente.
+                        <section id="art-10">
+                            <h2>Art. 10 – Legge applicabile e foro competente</h2>
+                            <p>
+                                Il presente contratto è regolato dalla legge italiana. Per le controversie è competente il foro individuato dalla legge; per il Consumatore resta fermo il foro inderogabile della sua residenza o del suo domicilio.
                             </p>
+                        </section>
+
+                        <section id="art-11">
+                            <h2>Art. 11 – Clausole che richiedono approvazione specifica (artt. 1341 e 1342 c.c.)</h2>
+                            <p>
+                                Nei confronti del Professionista, le clausole dell'art. 5 (sospensione del Servizio), dell'art. 7 (limitazione di responsabilità) e dell'art. 8 (disponibilità del Servizio) producono effetto solo se specificamente approvate per iscritto ai sensi degli artt. 1341 e 1342 c.c. L'accettazione generale di questi Termini non vale come approvazione specifica.
+                            </p>
+                            <p>
+                                Nei confronti del Consumatore si applicano in ogni caso le tutele degli artt. 33 e seguenti del Codice del consumo.
+                            </p>
+                        </section>
+
+                        <section id="modulo-recesso" class="no-counter">
+                            <h2>Allegato – Modulo tipo di recesso</h2>
+                            <p>Compilare e restituire il presente modulo solo se si desidera recedere dal contratto (art. 4).</p>
+                            <div class="modulo-recesso">
+                                <p>Destinatario: <strong>Jurio</strong> – <a href="mailto:contatti@jurio.it">contatti@jurio.it</a></p>
+                                <p>Con la presente io/noi (*) notifico/notifichiamo (*) il recesso dal mio/nostro (*) contratto per la fornitura del seguente servizio: licenza Jurio, piano ______________________</p>
+                                <p>Acquistato il: ______________ &nbsp; Numero d'ordine: ______________________</p>
+                                <p>Nome del/dei consumatore/i: ______________________________________</p>
+                                <p>Indirizzo email dell'account: ______________________________________</p>
+                                <p>Firma del/dei consumatore/i (solo se il presente modulo è inviato in versione cartacea): ______________________</p>
+                                <p>Data: ______________</p>
+                                <p style="margin-bottom: 0; font-size: .9em; color: var(--color-muted);">(*) Cancellare la dicitura inutile.</p>
+                            </div>
                         </section>
 
                     </div>
