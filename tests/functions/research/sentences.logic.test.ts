@@ -131,4 +131,28 @@ describe("sentence vector search endpoint", () => {
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ status: "GEMINI_FALLBACK" }));
   });
+
+  it("sends the query to OpenAI pseudonymized and runs the Gemini fallback with an active vault", async () => {
+    mocks.auth.mockResolvedValue({ uid: "user-2", isOAuthRequest: false });
+    mocks.get.mockResolvedValue({ docs: [] });
+    const { getActivePseudonymizationVault } = await import("@functions/privacy/pseudonymization");
+    let vaultInFallback: unknown;
+    mocks.fallback.mockImplementation(async () => {
+      vaultInFallback = getActivePseudonymizationVault();
+      return { sintesi: "Sintesi", queryAlternativa: "licenziamento di Mario Rossi" };
+    });
+    const { executeVectorSearchJurio } = await import("@functions/research/sentences.logic");
+
+    await executeVectorSearchJurio(
+      { method: "POST", body: { query: "licenziamento del dipendente Mario Rossi" } } as never,
+      response() as never
+    );
+
+    const inputs = mocks.embeddingCreate.mock.calls.map(([args]) => (args as { input: string }).input);
+    expect(inputs).toEqual([
+      "Contesto giuridico italiano dottrinale: licenziamento del dipendente {NOME_1}",
+      "Contesto giuridico italiano: licenziamento di {NOME_1}",
+    ]);
+    expect(vaultInFallback).toBeDefined();
+  });
 });

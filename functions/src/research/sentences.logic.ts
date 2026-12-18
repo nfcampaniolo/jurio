@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { FieldValue } from "firebase-admin/firestore";
+import { pseudonymizeOutbound, withPseudonymization } from "../privacy/pseudonymization";
 import { getOpenAIClient, authenticateRequest, applyFirestoreFilters, safeTruncateText, parseLimitParam, handleVectorSearchError } from "./_helper";
 import { corsHandlerDomain, validateUserPlanAndLimits,  } from "../_utils";
 import { incrementRagCounter } from "../genai/_utils";
@@ -43,7 +44,8 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
         validateUserPlanAndLimits(uid, "research"),
         client.embeddings.create({
           model: "text-embedding-3-small",
-          input: `Contesto giuridico italiano dottrinale: ${queryText}`,
+          // Servizio esterno (OpenAI): i dati personali della query diventano segnaposto.
+          input: pseudonymizeOutbound(`Contesto giuridico italiano dottrinale: ${queryText}`),
           dimensions: 1536,
         }),
       ]);
@@ -138,7 +140,9 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
 
       if (needsFallback && !isOAuthRequest) {
         try {
-          const fallbackResult = await legalGeminiFallbackFlow({ query: queryText });
+          const fallbackResult = await withPseudonymization({ query: queryText }, () =>
+            legalGeminiFallbackFlow({ query: queryText })
+          );
           
           if (fallbackResult && typeof fallbackResult.sintesi === "string" && typeof fallbackResult.queryAlternativa === "string") {
             geminiResponsePayload = {
@@ -154,7 +158,8 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
 
             const altEmbeddingRes = await client.embeddings.create({
               model: "text-embedding-3-small",
-              input: `Contesto giuridico italiano: ${altQueryText}`,
+              // Servizio esterno (OpenAI): i dati personali della query diventano segnaposto.
+              input: pseudonymizeOutbound(`Contesto giuridico italiano: ${altQueryText}`),
               dimensions: 1536,
             });
             
