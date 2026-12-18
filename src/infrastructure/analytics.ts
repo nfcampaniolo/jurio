@@ -284,3 +284,23 @@ export async function trackEvent(
     params
   );
 }
+/**
+ * Pagina vista, con il solo modello della rotta (es. /chat/:chatId): vedi pageContext.ts.
+ * Aggiorna anche i parametri che gtag.js allega a tutti gli eventi successivi.
+ */
+export async function trackPageView(pattern: string): Promise<void> {
+  const { setCurrentPage } = await import("@/infrastructure/pageContext");
+  const page = setCurrentPage(pattern);
+
+  const analytics = await getAnalyticsSafe();
+  if (!analytics) {
+    return;
+  }
+
+  const { logEvent, setDefaultEventParameters } = await import(
+    "firebase/analytics"
+  );
+
+  setDefaultEventParameters(page);
+  logEvent(analytics, "page_view", page);
+}

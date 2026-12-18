@@ -146,6 +146,13 @@
           }
         },
         {
+          "source": "/consent",
+          "function": {
+            "functionId": "consentLog",
+            "region": "europe-west1"
+          }
+        },
+        {
           "source": "**",
           "destination": "/app.html"
         }

@@ -333,6 +333,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Registro dei consensi cookie: scritto solo dalla funzione consentLog (POST /consent), mai letto dal client.
+    match /consentLog/{recordId} {
+      allow read, write: if false;
+    }
+
     match /deep_analysis_sessions/{sessionId} {
       allow read: if isVisibleTo() || isOwner();
       allow create: if isOwnerOnCreate()

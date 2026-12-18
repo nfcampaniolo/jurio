@@ -123,16 +123,25 @@ export const Footer: React.FC = () => {
             <a href="https://jurio.it/gdpr" className={linkClasses}>
               Trattamento dei dati
             </a>
+
+            <a href="https://jurio.it/cookie" className={linkClasses}>
+              Cookie Policy
+            </a>
+
+            {/* Gestito da public/cookie-consent.js (selettore [data-cookie-settings]) */}
+            <button type="button" data-cookie-settings className={`${linkClasses} cursor-pointer`}>
+              Preferenze cookie
+            </button>
           </div>
         </nav>
       </div>
 
       {/* Disclaimer e Copyright */}
       <div className="mt-16 pt-8 border-t border-(--color-border) flex flex-col items-center gap-4">
-        <p className="text-[11px] md:text-xs text-(--color-muted) text-center font-light max-w-4xl opacity-80 leading-relaxed">
+        <p className="text-[11px] md:text-xs text-(--color-muted) text-center font-light max-w-4xl leading-relaxed">
           Le fonti documentali, oggetto di sintesi e indicizzazione, provengono esclusivamente da archivi istituzionali ufficiali (Corte Suprema di Cassazione, Corte Costituzionale, Giustizia Amministrativa). Ogni elaborazione, sintesi e statistica generata dalla piattaforma si fonda rigorosamente su tali dati.
         </p>
-        <div className="text-[10px] uppercase tracking-widest text-(--color-muted) text-center font-medium opacity-70">
+        <div className="text-[10px] uppercase tracking-widest text-(--color-muted) text-center font-medium">
           &copy; {currentYear} Jurio. Tutti i diritti riservati.
         </div>
       </div>

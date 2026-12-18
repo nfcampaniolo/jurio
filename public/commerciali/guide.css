@@ -419,3 +419,31 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .guide-body *, .guide-body *::before, .guide-body *::after { transition: none !important; }
 }
+
+/* Le pagine A4 restano chiare anche con il tema scuro: sono pensate per la stampa
+   e alcuni elementi (copertina, schemi SVG) hanno colori fissi scuri. */
+@media (prefers-color-scheme: dark) {
+  .guide-body .guide-page {
+    color-scheme: light;
+    --color-bg: #f5f6f7;
+    --color-surface: #fff;
+    --color-text: #1a1d21;
+    --color-primary: #8a5c16;
+    --color-primary-hover: #70470f;
+    --color-border: #d6d9de;
+    --color-muted: #5f6672;
+    --ist-paper: #f4f1ec;
+    --ist-surface: #ffffff;
+    --ist-ink: #2a2521;
+    --ist-muted: #6a625a;
+    --ist-rule: #ddd5ca;
+    --ist-ochre-text: #8a6114;
+    --ist-ochre-display: #8a6114;
+    --g-paper: #fff;
+    --g-canvas: #f5f6f7;
+    --g-ink: #1a1d21;
+    --g-muted: #5f6672;
+    --g-line: #d6d9de;
+    --g-accent: #8a5c16;
+  }
+}

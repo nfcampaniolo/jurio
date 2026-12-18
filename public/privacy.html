@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="it">
 <head>
-    <!-- Consenso cookie + Google Tag Manager (caricato solo dopo consenso) -->
+    <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
   <!-- <script type="text/javascript" src="https://embeds.iubenda.com/widgets/7f06adba-d6ba-41a7-9758-69f5297af96e.js"></script> -->
   <meta charset="UTF-8">
@@ -20,7 +20,7 @@
     mode: "production",
 
     document: {
-      version: "1.1",
+      version: "1.2",
       lastUpdated: "18/12/2026"
     },
 
@@ -40,7 +40,8 @@
       hosting: "Google Cloud / Firebase (autenticazione, database, archiviazione file e funzioni server)",
       payment: "Stripe",
       ai: "Google Vertex AI/Gemini, API OpenAI (ricerca, embedding e funzionalità di supporto), Google Cloud Speech-to-Text; DeepSeek API e Tavily possono essere usati in specifiche funzioni o flussi amministrativi",
-      analytics: "Google Tag Manager e gli strumenti di analisi o marketing eventualmente configurati nel container (solo dopo il consenso della relativa categoria)",
+      analytics: "Google Analytics per Firebase e Firebase Performance Monitoring (Google Ireland Ltd), solo nell'area riservata e solo con il consenso alla categoria Statistiche; sul sito pubblico non sono usati strumenti di statistica, pubblicità o profilazione",
+      email: "Amazon Web Services EMEA SARL (Amazon SES, data center nell'Unione europea) per l'invio delle email di servizio e, a chi ha dato il consenso, delle comunicazioni promozionali",
       aiTraining:
         "In base alla funzionalità richiesta, i testi, i documenti, le query o l'audio necessari possono essere trasmessi ai servizi AI indicati. Le condizioni di conservazione, uso dei dati e localizzazione dipendono dal servizio, dall'account e dai termini applicabili; non viene formulata una garanzia generale di zero retention o di esclusione dall'addestramento per tutti i fornitori.",
       internationalTransfers:
@@ -54,11 +55,13 @@
       billing:
         "Per il periodo richiesto dagli obblighi civilistici, fiscali e contabili applicabili.",
       logs:
-        "Per il tempo necessario alla sicurezza, alla prevenzione degli abusi e alla gestione tecnica, secondo i cicli di conservazione dei sistemi utilizzati."
+        "Per il tempo necessario alla sicurezza, alla prevenzione degli abusi e alla gestione tecnica, secondo i cicli di conservazione dei sistemi utilizzati.",
+      consentLog: "24 mesi dalla scelta, poi cancellazione automatica",
+      analytics: "2 mesi in Google Analytics (dati degli eventi)"
     },
 
     options: {
-      marketing: false,
+      marketing: true,
       profiling: false,
       automatedDecision: false,
       nonEuTransfers: true,
@@ -128,6 +131,8 @@
                 <li>dati identificativi e di account, come nome, cognome ed email;</li>
                 <li>dati tecnici e di sicurezza necessari al funzionamento del servizio, come indirizzo IP, log e identificativi tecnici;</li>
                 <li>dati amministrativi e di fatturazione;</li>
+                <li>dati d'uso e di prestazione dell'area riservata, solo con il consenso alla categoria Statistiche;</li>
+                <li>le scelte sui cookie, associate a un codice casuale (registro dei consensi);</li>
                 <li>documenti, testi, prompt e altri contenuti inseriti dall'utente nel servizio.</li>
               </ul>
               <p>
@@ -155,9 +160,18 @@
                   legittimo interesse del Titolare, art. 6, par. 1, lett. f) GDPR,
                   nei limiti di quanto necessario e proporzionato.
                 </li>
+                <li>
+                  <strong>Statistiche d'uso dell'area riservata</strong> (Google Analytics per Firebase, Firebase Performance Monitoring):
+                  consenso dell'interessato, art. 6, par. 1, lett. a) GDPR, revocabile in ogni momento da Preferenze cookie.
+                </li>
+                <li>
+                  <strong>Registro dei consensi cookie</strong>, per dimostrare la scelta dell'utente:
+                  adempimento di un obbligo legale, art. 6, par. 1, lett. c) e art. 7, par. 1 GDPR.
+                </li>
                 <li data-section="marketing" hidden>
-                  <strong>Marketing</strong>:
-                  consenso dell'interessato, art. 6, par. 1, lett. a) GDPR.
+                  <strong>Email promozionali e offerte</strong>, solo a chi lo ha scelto nel profilo:
+                  consenso dell'interessato, art. 6, par. 1, lett. a) GDPR, revocabile in ogni momento dal profilo
+                  o dal link di disiscrizione presente in ogni email.
                 </li>
               </ul>
             </section>
@@ -171,8 +185,8 @@
                 <li><strong>Hosting / infrastruttura:</strong> <span data-config="service.hosting"></span></li>
                 <li><strong>Pagamenti:</strong> <span data-config="service.payment"></span></li>
                 <li><strong>Servizi AI:</strong> <span data-config="service.ai"></span></li>
-                <li><strong>Analisi e marketing online:</strong> <span data-config="service.analytics"></span></li>
-                <li><strong>Comunicazioni:</strong> servizi di posta elettronica e assistenza eventualmente coinvolti nella richiesta o nella gestione dell'account.</li>
+                <li><strong>Statistiche d'uso:</strong> <span data-config="service.analytics"></span></li>
+                <li><strong>Invio delle email:</strong> <span data-config="service.email"></span></li>
               </ul>
               <p style="margin-top: 1rem;"><strong style="color: var(--color-primary);">Trattamenti AI:</strong> <span data-config="service.aiTraining"></span> Gli strumenti AI producono supporto informativo e non adottano per conto del Titolare decisioni con effetti giuridici sull'utente.</p>
             </section>
@@ -210,6 +224,8 @@
                 <li><strong>Contenuti dell'utente:</strong> <span data-config="retention.userContent"></span></li>
                 <li><strong>Dati di fatturazione:</strong> <span data-config="retention.billing"></span></li>
                 <li><strong>Log tecnici e sicurezza:</strong> <span data-config="retention.logs"></span></li>
+                <li><strong>Registro dei consensi cookie:</strong> <span data-config="retention.consentLog"></span></li>
+                <li><strong>Statistiche d'uso:</strong> <span data-config="retention.analytics"></span></li>
               </ul>
               <p>
                 Quando non è possibile indicare un termine preciso, la conservazione è determinata sulla base
@@ -265,8 +281,9 @@
               <p>
                 L'uso di cookie e altri strumenti di tracciamento è disciplinato dalla
                 <a data-link="links.cookie">Cookie Policy</a>.
-                Gli strumenti soggetti a consenso non vengono attivati prima della relativa manifestazione
-                di volontà, secondo la normativa applicabile.
+                Sul sito pubblico sono usati solo strumenti tecnici; nell'area riservata le statistiche d'uso
+                si attivano solo dopo il consenso, che si può modificare in ogni momento da
+                <a href="#open-cookie-banner" data-cookie-settings>Preferenze cookie</a>.
               </p>
             </section>
 

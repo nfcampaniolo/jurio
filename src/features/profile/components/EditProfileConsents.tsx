@@ -78,6 +78,26 @@ export const EditProfileConsents: React.FC<EditProfileConsentsProps> = ({
             </motion.label>
           );
         })}
+
+        {/* Il pulsante è gestito da public/cookie-consent.js (selettore [data-cookie-settings]). */}
+        <div className="flex items-center justify-between gap-3.5 p-4 rounded-md border border-(--color-border) bg-(--color-surface) shadow-xs">
+          <div className="flex flex-col">
+            <span className="text-xs font-bold uppercase tracking-wider text-(--color-text)">Cookie e statistiche</span>
+            <span className="text-xs text-(--color-muted) font-light mt-0.5 leading-relaxed">
+              Statistiche d'uso aggregate (Google Analytics per Firebase), solo con il tuo consenso.{" "}
+              <a href="https://jurio.it/cookie" className="underline underline-offset-2 text-(--color-text)">
+                Cookie Policy
+              </a>
+            </span>
+          </div>
+          <button
+            type="button"
+            data-cookie-settings
+            className="shrink-0 text-xs font-semibold px-3 py-2 rounded-md border border-(--color-muted) text-(--color-text) hover:bg-(--color-bg) transition-colors cursor-pointer"
+          >
+            Preferenze cookie
+          </button>
+        </div>
       </div>
     </div>
   );
