@@ -383,8 +383,9 @@ export default function AddInWord() {
               salvato sui server Jurio né usato per addestrare modelli.
             </li>
             <li>
-              • <strong className={strong}>Elaborazione nell'Unione Europea:</strong> l'AI gira su Google
-              Vertex AI in UE; nomi, email e altri dati personali vengono pseudonimizzati prima dell'invio.
+              • <strong className={strong}>AI generativa nell'Unione Europea:</strong> i testi sono elaborati da
+              Google Vertex AI in UE; nomi, email e altri dati personali vengono pseudonimizzati prima dell'invio.
+              Le ricerche usano anche gli embedding di OpenAI, sempre senza dati personali.
             </li>
             <li>
               • <strong className={strong}>Nulla sul dispositivo:</strong> il contenuto del pannello resta
