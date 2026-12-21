@@ -1960,6 +1960,34 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "deep_analysis_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "job.status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "job.createdAt",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "deep_analysis_sessions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "job.status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "job.startedAt",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [

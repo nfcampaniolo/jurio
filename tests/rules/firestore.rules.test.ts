@@ -585,4 +585,11 @@ describe("deep_analysis_sessions", () => {
     await assertFails(db("bob").doc("deep_analysis_sessions/s1").update({ lastOpenedAt: firebase.firestore.FieldValue.serverTimestamp() }));
     await assertFails(db("bob").doc("deep_analysis_sessions/s1").get());
   });
+
+  it("gli avvii dei job li crea solo il server (il client non fa partire analisi da sé)", async () => {
+    await seedFirestore(env, { "deep_analysis_sessions/s1/job_dispatches/j1": { jobId: "j1" } });
+    await assertFails(db("alice").doc("deep_analysis_sessions/s1/job_dispatches/j2").set({ jobId: "j2" }));
+    await assertFails(db("alice").doc("deep_analysis_sessions/s1/job_dispatches/j1").get());
+    await assertFails(db("alice").doc("deep_analysis_sessions/s1/job_dispatches/j1").delete());
+  });
 });

@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => {
     "executeVectorSearchDoctrine",
     "executeLegalAgent",
     "executeDeepAnalysis",
+    "handleDeepAnalysisDispatch",
+    "dispatchStuckDeepAnalysisJobs",
     "executeSupport",
     "executeUpdateMetadataFromChat",
     "executeGenerateEmbedding",
@@ -86,8 +88,8 @@ vi.mock("../../functions/node_modules/firebase-functions/lib/esm/v2/options.mjs"
   setGlobalOptions: vi.fn((options: unknown) => { mocks.globalOptions.value = options; }),
 }));
 vi.mock("../../functions/node_modules/firebase-functions/lib/esm/v2/providers/firestore.mjs", () => ({
-  onDocumentCreated: vi.fn((...args: unknown[]) => mocks.register("document", args)),
-  onDocumentWritten: vi.fn((...args: unknown[]) => mocks.register("document", args)),
+  onDocumentCreated: vi.fn((...args: unknown[]) => ({ ...mocks.register("document", args), event: "created" })),
+  onDocumentWritten: vi.fn((...args: unknown[]) => ({ ...mocks.register("document", args), event: "written" })),
 }));
 vi.mock("../../functions/node_modules/firebase-functions/lib/esm/v2/providers/scheduler.mjs", () => ({
   onSchedule: vi.fn((...args: unknown[]) => mocks.register("schedule", args)),
@@ -105,6 +107,10 @@ vi.mock("../../functions/src/genai/legalAgent/logic", () => ({
 }));
 vi.mock("../../functions/src/genai/deepAnalysisAgent/logic", () => ({
   executeDeepAnalysis: mocks.handlers.executeDeepAnalysis,
+  handleDeepAnalysisDispatch: mocks.handlers.handleDeepAnalysisDispatch,
+}));
+vi.mock("../../functions/src/genai/deepAnalysisAgent/_jobs", () => ({
+  dispatchStuckDeepAnalysisJobs: mocks.handlers.dispatchStuckDeepAnalysisJobs,
 }));
 vi.mock("../../functions/src/genai/supportAgent/logic", () => ({
   executeSupport: mocks.handlers.executeSupport,
@@ -312,7 +318,7 @@ describe("functions/src/index", () => {
 
   it.each([
     "jurioMcpServer", "vectorSearchJurio", "vectorSearchDoctrine", "legalAgent", "deepAnalysisAgent",
-    "processDeepAnalysis", "support", "reasoning", "promptAgent", "enhancePromptAgent", "wordAgent",
+    "startDeepAnalysisJob", "support", "reasoning", "promptAgent", "enhancePromptAgent", "wordAgent",
     "generateEmbedding", "speechToTextAgent", "extractDocumentText", "updateMetadataFromChat",
   ] as const)("%s ha un tetto di 10 istanze (costi delle funzioni AI)", (exportName) => {
     const registration = functions[exportName] as unknown as { options: Record<string, unknown> };
@@ -365,6 +371,7 @@ describe("functions/src/index", () => {
     ["processFileCreation", "handleFileCreation"],
     ["syncDocumentChunks", "handleDocumentWritten"],
     ["recordAccountConsents", "handleAccountConsentsWritten"],
+    ["startDeepAnalysisJob", "handleDeepAnalysisDispatch"],
   ] as const)("dispatches %s document events to %s", async (exportName, mockName) => {
     // Arrange
     const event = { id: "event-1" };
@@ -415,6 +422,31 @@ describe("functions/src/index", () => {
     // Assert
     expect(result).toBe("processed");
     expect(handlerMock).toHaveBeenCalledWith(event);
+  });
+
+  it("avvia il deep analysis solo alla creazione di un avvio, non a ogni scrittura della sessione", () => {
+    const registration = functions.startDeepAnalysisJob as unknown as { kind: string; event: string; options: Record<string, unknown> };
+    expect(registration).toMatchObject({ kind: "document", event: "created" });
+    expect(registration.options).toMatchObject({
+      document: "deep_analysis_sessions/{sessionId}/job_dispatches/{dispatchId}",
+      secrets: ["GOOGLE_GENAI_API_KEY", "OPENAI_API_KEY", "TAVILY_API_KEY"],
+      timeoutSeconds: 540,
+      memory: "2GiB",
+      retry: false,
+    });
+    expect(functions).not.toHaveProperty("processDeepAnalysis");
+  });
+
+  it("il recupero dei job fermi crea nuovi avvii, leggero e senza chiavi API", async () => {
+    const registration = functions.recoverDeepAnalysisJobs as unknown as {
+      options: Record<string, unknown>;
+      handler: () => Promise<unknown>;
+    };
+
+    await registration.handler();
+
+    expect(registration.options).toEqual({ schedule: "every 5 minutes", timeoutSeconds: 60, memory: "256MiB" });
+    expect(mocks.handlers.dispatchStuckDeepAnalysisJobs).toHaveBeenCalledTimes(1);
   });
 
   it("schedules weekly and monthly jobs with their timezone and retry configuration", () => {
