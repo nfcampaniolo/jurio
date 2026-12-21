@@ -250,12 +250,11 @@ describe("team member endpoints", () => {
 
   describe("changeTeamMemberRole", () => {
     const teamSnap = (data: Record<string, unknown>) => ({ exists: true, data: () => data });
-    // functions/src usa la propria copia di firebase-admin: si verificano le trasformazioni reali.
+    // FieldValue è il mock di firebase-admin/firestore (vi.mock agisce anche sul codice delle funzioni).
     const teamUpdate = () => {
       const call = mocks.txUpdate.mock.calls.find(([ref]) => (ref as { id?: string }).id === "team-1");
-      const data = (call?.[1] ?? {}) as Record<string, { constructor: { name: string }; elements?: unknown[] }>;
-      const describe = (t: { constructor: { name: string }; elements?: unknown[] }) => ({ op: t.constructor.name, elements: t.elements });
-      return { owners: describe(data.owners), co_owners: describe(data.co_owners) };
+      const data = (call?.[1] ?? {}) as Record<string, unknown>;
+      return { owners: data.owners, co_owners: data.co_owners };
     };
     const arrangeTx = (team: Record<string, unknown>, member: { exists: boolean; data: () => unknown }) => {
       mocks.txGet.mockReset();
@@ -274,8 +273,8 @@ describe("team member endpoints", () => {
 
       expect(mocks.txUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: "member-1" }), { role: "owner" });
       expect(teamUpdate()).toEqual({
-        owners: { op: "ArrayUnionTransform", elements: ["member-1"] },
-        co_owners: { op: "ArrayRemoveTransform", elements: ["member-1"] },
+        owners: { union: "member-1" },
+        co_owners: { remove: "member-1" },
       });
       expect(mocks.buildActivity).toHaveBeenCalledWith({
         teamId: "team-1",
@@ -300,8 +299,8 @@ describe("team member endpoints", () => {
       await executeChangeTeamMemberRole({ body: { teamId: "team-1", targetUid: "member-1", role: "viewer" } } as never, res as never);
 
       expect(teamUpdate()).toEqual({
-        owners: { op: "ArrayRemoveTransform", elements: ["member-1"] },
-        co_owners: { op: "ArrayRemoveTransform", elements: ["member-1"] },
+        owners: { remove: "member-1" },
+        co_owners: { remove: "member-1" },
       });
       expect(res.status).toHaveBeenCalledWith(200);
     });
