@@ -23,6 +23,8 @@ import { PaymentHistory } from "@/features/plans/components/PaymentHistory";
 import { CurrentPlanCard } from "@/features/plans/components/CurrentPlanCard";
 import { PlansGrid } from "@/features/plans/components/PlansGrid";
 import { TeamPlansSection } from "@/features/plans/components/TeamPlansSection";
+import { PlanUnavailableModal } from "@/features/plans/components/PlanUnavailableModal";
+import { isPlanOnHold } from "@/features/plans/hooks/planAvailability";
 import { SEO } from "@/shared/components/SEO";
 import { Loader2 } from "lucide-react";
 
@@ -50,6 +52,8 @@ export const Plans: React.FC = () => {
   const [payOpen, setPayOpen] = useState<boolean>(false);
   const [selectedPlan, setSelectedPlan] = useState<string>("");
   const [activeCoupon, setActiveCoupon] = useState<CouponData | null>(null);
+  /** Piano scelto la cui sottoscrizione è sospesa: al posto del pagamento si apre l'avviso. */
+  const [unavailablePlan, setUnavailablePlan] = useState<string | null>(null);
 
   const statusRaw: string = planId;
   const status: StatusNormalized = normalizeStatus(statusRaw);
@@ -69,11 +73,18 @@ export const Plans: React.FC = () => {
     if (status === "personale" || status === "word" || status === "business") setBilling("yearly");
   }, [status]);
 
-  // Stabile per evitare ricalcoli
+  // Unico punto d'ingresso al pagamento (griglia, upgrade, team): qui si fermano i piani sospesi
   const openPaymentForPlan = useCallback((planName: string) => {
+    const plan = plans.find((p) => p.name === planName);
+    if (isPlanOnHold({ id: plan?.id, name: planName })) {
+      setUnavailablePlan(planName);
+      return;
+    }
     setSelectedPlan(planName);
     setPayOpen(true);
-  }, []);
+  }, [plans]);
+
+  const closeUnavailablePlan = useCallback(() => setUnavailablePlan(null), []);
 
   useEffect(() => {
     let isMounted = true;
@@ -366,6 +377,8 @@ export const Plans: React.FC = () => {
         initialPrice={selectedPlanData?.initial_price}
         activeCoupon={activeCoupon}
       />
+
+      <PlanUnavailableModal planName={unavailablePlan} onClose={closeUnavailablePlan} />
     </>
   );
 };

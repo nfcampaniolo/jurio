@@ -1,9 +1,11 @@
 import { FaInstagram, FaLinkedin } from 'react-icons/fa';
 import { Link } from 'react-router-dom';
 import React from 'react';
+import { LEGAL_ENTITY, legalEntityDetails } from '@/config/legalEntity';
 
 export const Footer: React.FC = () => {
   const currentYear = new Date().getFullYear();
+  const legalDetails = legalEntityDetails();
 
   const linkClasses =
     "text-(--color-muted) hover:text-(--color-text) transition-colors text-left focus:outline-none font-light";
@@ -142,8 +144,11 @@ export const Footer: React.FC = () => {
           Le fonti documentali, oggetto di sintesi e indicizzazione, provengono esclusivamente da archivi istituzionali ufficiali (Corte Suprema di Cassazione, Corte Costituzionale, Giustizia Amministrativa). Ogni elaborazione, sintesi e statistica generata dalla piattaforma si fonda rigorosamente su tali dati.
         </p>
         <div className="text-[10px] uppercase tracking-widest text-(--color-muted) text-center font-medium">
-          &copy; {currentYear} Jurio. Tutti i diritti riservati.
+          &copy; {currentYear} {LEGAL_ENTITY.name}. Tutti i diritti riservati.
         </div>
+        {legalDetails && (
+          <p className="text-[10px] text-(--color-muted) text-center font-light">{legalDetails}</p>
+        )}
       </div>
     </footer>
   );

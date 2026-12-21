@@ -1,4 +1,5 @@
 import emailStyles, { emailTheme as t } from "./emailStyles";
+import { LEGAL_ENTITY, legalEntityDetails } from "../legalEntity";
 
 /**
  * Componenti condivisi per le email transazionali Jurio.
@@ -193,6 +194,7 @@ export const renderEmailLayout = ({
   signature = true,
 }: EmailLayoutOptions): string => {
   const year = new Date().getFullYear();
+  const legalDetails = legalEntityDetails();
   const footerLinks = [
     link(SITE_URL, "jurio.it"),
     link(`${SITE_URL}/contatti`, "Assistenza"),
@@ -242,7 +244,8 @@ export const renderEmailLayout = ({
             <td class="footer" align="center" style="padding:24px 16px 40px 16px; font-size:12px; line-height:1.7; color:${t.muted};">
               ${footerNote ? `<p style="margin:0 0 10px 0;">${footerNote}</p>` : ""}
               <p style="margin:0 0 6px 0;">${footerLinks}</p>
-              <p style="margin:0;">&copy; ${year} Jurio &middot; Strumenti di intelligenza artificiale per professionisti legali</p>
+              <p style="margin:0;">&copy; ${year} ${escapeHtml(LEGAL_ENTITY.name)} &middot; Strumenti di intelligenza artificiale per professionisti legali</p>
+              ${legalDetails ? `<p style="margin:6px 0 0 0;">${escapeHtml(legalDetails)}</p>` : ""}
             </td>
           </tr>
         </table>
