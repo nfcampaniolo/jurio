@@ -6,13 +6,20 @@
     "erasableSyntaxOnly": false,
     "noUnusedLocals": false,
     "noUnusedParameters": false,
-    // I pacchetti server stanno solo in functions/package.json: test e codice delle funzioni
-    // prendono i tipi da functions/node_modules (come vite.config.ts per l'esecuzione); quello che
-    // lì manca (vitest, ...) si risolve dalla root come al solito.
+    // I pacchetti server stanno solo in functions/package.json. I test che li importano direttamente
+    // prendono i tipi da functions/node_modules, dagli stessi file che usa il codice delle funzioni
+    // (condizione "import" degli exports). Niente mappatura generica "*": porterebbe a file di tipi
+    // diversi per lo stesso pacchetto (.d.ts e .d.mts di genkit) e il typecheck esaurisce la memoria.
+    // Un test che importa un nuovo pacchetto server va aggiunto qui.
     "paths": {
       "@/*": ["../../src/*"],
       "@functions/*": ["../../functions/src/*"],
-      "*": ["../../functions/node_modules/@types/*", "../../functions/node_modules/*"]
+      "express": ["../../functions/node_modules/@types/express/index.d.ts"],
+      "firebase-admin/firestore": ["../../functions/node_modules/firebase-admin/lib/firestore/index.d.ts"],
+      "firebase-functions/v2/https": ["../../functions/node_modules/firebase-functions/lib/v2/providers/https.d.ts"],
+      "genkit": ["../../functions/node_modules/genkit/lib/index.d.mts"],
+      "genkit/model": ["../../functions/node_modules/genkit/lib/model.d.mts"],
+      "googleapis": ["../../functions/node_modules/googleapis/build/src/index.d.ts"]
     }
   },
   "include": ["./**/*.ts", "../../functions/src/types/**/*.d.ts"],
