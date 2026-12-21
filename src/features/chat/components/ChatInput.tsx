@@ -9,6 +9,7 @@ import type {
   SpeechRecognitionErrorEvent
 } from "@/shared/hooks/speech-recognition"; 
 import { PromptEnhancer } from "@/shared/components/PromptEnhancer";
+import { AI_INTERACTION_NOTICE } from "@/shared/services/aiDisclosure";
 
 interface ChatInputProps {
   inputValue: string;
@@ -440,6 +441,8 @@ export const ChatInput = ({
 
           </div>
         </div>
+        {/* AI Act, art. 50(1): chi scrive sa che risponde un sistema di intelligenza artificiale. */}
+        <p className="mt-2 text-center text-[11px] leading-snug text-(--color-muted)">{AI_INTERACTION_NOTICE}</p>
       </div>
     </div>
   );

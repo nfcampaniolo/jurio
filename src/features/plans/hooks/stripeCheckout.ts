@@ -3,7 +3,7 @@ import { trackEvent } from "@/infrastructure/analytics";
 import { fetchWithSecurity } from "@/config/apiClient";
 import { getStripe} from "@/config/env";
 /** Versione dei Termini mostrata al checkout: deve coincidere con public/termini.html (c'è un test). */
-export const TERMS_VERSION = "2.0";
+export const TERMS_VERSION = "2.1";
 
 export type StripeCurrency = "EUR" | "USD" | "GBP";
 export type PlanId = "personale" | "business" | "word" | "personale_m" | "business_m" | "word_m" | "team3" | "team5" | "team7";

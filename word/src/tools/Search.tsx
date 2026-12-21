@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Fonte } from "./types";
 import { isWordEnvironment } from "./utils";
+import { insertAiComment, replaceSelectionWithAiText } from "./word";
 import { useMemoryState } from "./memoryState";
 import { AiQuotaNote } from "../components/AiQuota";
 import { usePlan } from "../plan/PlanContext";
@@ -104,11 +105,7 @@ const Search: React.FC = () => {
   const handleInsertText = async () => {
     if (!isWordEnvironment(setError)) return;
     try {
-      await Word.run(async (context) => {
-        const selection = context.document.getSelection();
-        selection.insertText(testoQuote, Word.InsertLocation.replace);
-        await context.sync();
-      });
+      await replaceSelectionWithAiText(testoQuote);
     } catch (err) {
       console.error(err);
       setError("Impossibile inserire il testo nel documento.");
@@ -118,11 +115,7 @@ const Search: React.FC = () => {
   const handleInsertComment = async () => {
     if (!isWordEnvironment(setError)) return;
     try {
-      await Word.run(async (context) => {
-        const selection = context.document.getSelection();
-        selection.insertComment(testoQuote);
-        await context.sync();
-      });
+      await insertAiComment(testoQuote);
     } catch (err) {
       console.error(err);
       setError("Impossibile inserire il commento.");

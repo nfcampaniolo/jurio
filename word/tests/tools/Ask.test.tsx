@@ -106,7 +106,7 @@ describe("Chiedi al documento", () => {
     await screen.findByText("Risposta da annotare");
     expect(word.selection.insertComment).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Inserisci come commento" }));
-    await waitFor(() => expect(word.selection.insertComment).toHaveBeenCalledWith("Risposta da annotare"));
+    await waitFor(() => expect(word.selection.insertComment).toHaveBeenCalledWith("[Jurio AI] Risposta da annotare"));
   });
 
   it("il riquadro di invio ha la dettatura e il pulsante di invio si attiva solo con testo", () => {

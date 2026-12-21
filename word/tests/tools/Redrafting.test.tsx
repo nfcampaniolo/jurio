@@ -81,7 +81,7 @@ describe("Redrafting (Riscrivi)", () => {
     await screen.findByDisplayValue("Bozza");
     fireEvent.click(screen.getByRole("button", { name: /Appunta come Commento/ }));
     await waitFor(() =>
-      expect(word.selection.insertComment).toHaveBeenCalledWith("[PROPOSTA RE-DRAFTING]\n\nBozza")
+      expect(word.selection.insertComment).toHaveBeenCalledWith("[Jurio AI] [PROPOSTA RE-DRAFTING]\n\nBozza")
     );
   });
 

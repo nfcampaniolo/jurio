@@ -31,7 +31,7 @@ vi.mock("@/config/env", () => ({
 }));
 
 vi.mock("@/features/plans/hooks/stripeCheckout", () => ({
-  TERMS_VERSION: "2.0",
+  TERMS_VERSION: "2.1",
   fetchPlanPrice: (planId: string) => mockFetchPlanPrice(planId),
   createCheckoutSessionServer: (params: unknown) => mockCreateCheckoutSessionServer(params),
 }));
@@ -104,7 +104,7 @@ describe("StripeCheckout Component Suite", () => {
 
     const note = await screen.findByTestId("checkout-terms-note");
     expect(note).toHaveTextContent("si attiva subito dopo il pagamento e non si rinnova automaticamente");
-    expect(note).toHaveTextContent("(versione 2.0)");
+    expect(note).toHaveTextContent("(versione 2.1)");
     expect(screen.getByRole("link", { name: "Termini e condizioni" })).toHaveAttribute("href", "https://jurio.it/termini");
     expect(screen.getByRole("link", { name: "art. 4" })).toHaveAttribute("href", "https://jurio.it/termini#recesso");
   });

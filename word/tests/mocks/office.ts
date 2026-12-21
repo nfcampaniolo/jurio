@@ -2,7 +2,8 @@ import { vi } from "vitest";
 
 /**
  * Mock minimale di Office.js / Word API, sufficiente per i flussi usati dall'add-in:
- * lettura selezione/corpo, sostituzione testo, commenti, ricerca nel documento.
+ * lettura selezione/corpo, sostituzione testo, commenti, ricerca nel documento,
+ * marcatura del documento con testo generato dall'AI (proprietà personalizzate).
  */
 
 // I mock sostituiscono i namespace globali di Office.js con oggetti parziali: tipizzazione volutamente lasca
@@ -67,6 +68,9 @@ export interface WordMock {
   body: FakeRange & { search: ReturnType<typeof vi.fn>; insertParagraph: ReturnType<typeof vi.fn> };
   /** Range restituiti dalle ricerche, in ordine. */
   foundRanges: FakeRange[];
+  /** Proprietà personalizzate del documento (customProperties.add). */
+  customProperties: Record<string, unknown>;
+  addCustomProperty: ReturnType<typeof vi.fn>;
   run: ReturnType<typeof vi.fn>;
   sync: ReturnType<typeof vi.fn>;
 }
@@ -91,7 +95,12 @@ export function installWordMock(
   });
 
   const sync = vi.fn(async () => undefined);
-  const context = { document: { getSelection: () => selection, body }, sync };
+  const customProperties: Record<string, unknown> = {};
+  const addCustomProperty = vi.fn((key: string, value: unknown) => {
+    customProperties[key] = value;
+  });
+  const properties = { customProperties: { add: addCustomProperty } };
+  const context = { document: { getSelection: () => selection, body, properties }, sync };
   const run = vi.fn(async (cb: (ctx: typeof context) => Promise<unknown>) => cb(context));
 
   g.Word = {
@@ -101,7 +110,7 @@ export function installWordMock(
     SelectionMode: { start: "Start", end: "End", select: "Select" },
   };
 
-  return { selection, body, foundRanges, run, sync };
+  return { selection, body, foundRanges, customProperties, addCustomProperty, run, sync };
 }
 
 export interface DialogMock {

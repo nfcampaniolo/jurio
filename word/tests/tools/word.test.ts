@@ -1,13 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
+  AI_COMMENT_PREFIX,
+  AI_DOC_PROPERTY,
+  aiCommentText,
   footnotesSupported,
+  insertAiComment,
   insertCitation,
   insertFootnote,
   readDocumentText,
   readSelectionText,
+  replaceSelectionWithAiText,
   WORD_ONLY_MESSAGE,
 } from "@word/tools/word";
-import { installWordMock, uninstallOfficeMocks } from "../mocks/office";
+import { installOfficeMock, installWordMock, uninstallOfficeMocks } from "../mocks/office";
 
 const setRequirements = (supported: boolean) => {
   const office = (globalThis as unknown as { Office: Record<string, unknown> }).Office;
@@ -54,6 +59,49 @@ describe("operazioni su Word", () => {
     await insertFootnote("nota");
     expect(word.selection.getRange).toHaveBeenCalledWith("End");
     expect(word.selection.insertFootnote).toHaveBeenCalledWith("nota");
+  });
+
+  describe("testo generato dall'AI (AI Act, art. 50(2))", () => {
+    it("il testo sostituisce la selezione senza contenitori e il documento riceve la proprietà", async () => {
+      const word = installWordMock({ selectionText: "vecchio" });
+      installOfficeMock();
+      setRequirements(true);
+      await replaceSelectionWithAiText("Bozza AI");
+      expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
+      expect(word.selection.inserted.map((r) => r.text)).toEqual(["Bozza AI"]);
+      expect(word.customProperties).toEqual({ [AI_DOC_PROPERTY]: "true" });
+    });
+
+    it("senza WordApi 1.3 inserisce il testo e non tocca le proprietà", async () => {
+      const word = installWordMock();
+      installOfficeMock();
+      setRequirements(false);
+      await replaceSelectionWithAiText("Bozza AI");
+      expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
+      expect(word.addCustomProperty).not.toHaveBeenCalled();
+    });
+
+    it("se Word rifiuta la marcatura il testo resta inserito", async () => {
+      const word = installWordMock();
+      installOfficeMock();
+      setRequirements(true);
+      word.addCustomProperty.mockImplementationOnce(() => {
+        throw new Error("documento protetto");
+      });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      await expect(replaceSelectionWithAiText("Bozza AI")).resolves.toBeUndefined();
+      expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
+      expect(warn).toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
+    it("i commenti hanno il prefisso, una sola volta", async () => {
+      const word = installWordMock();
+      installOfficeMock();
+      await insertAiComment("Nota");
+      expect(word.selection.insertComment).toHaveBeenCalledWith(`${AI_COMMENT_PREFIX} Nota`);
+      expect(aiCommentText(`${AI_COMMENT_PREFIX} Nota`)).toBe(`${AI_COMMENT_PREFIX} Nota`);
+    });
   });
 
   it("fuori da Word lancia un messaggio chiaro", async () => {

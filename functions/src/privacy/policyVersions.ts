@@ -5,4 +5,4 @@
  * Se cambia una delle due pagine, aggiornare qui e pubblicare insieme Hosting e Functions.
  */
 export const PRIVACY_VERSION = "1.5";
-export const TERMS_VERSION = "2.0";
+export const TERMS_VERSION = "2.1";
