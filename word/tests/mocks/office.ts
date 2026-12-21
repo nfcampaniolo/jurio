@@ -3,7 +3,7 @@ import { vi } from "vitest";
 /**
  * Mock minimale di Office.js / Word API, sufficiente per i flussi usati dall'add-in:
  * lettura selezione/corpo, sostituzione testo, commenti, ricerca nel documento,
- * marcatura del testo generato dall'AI (controlli contenuto e proprietà del documento).
+ * marcatura del documento con testo generato dall'AI (proprietà personalizzate).
  */
 
 // I mock sostituiscono i namespace globali di Office.js con oggetti parziali: tipizzazione volutamente lasca
@@ -26,16 +26,7 @@ export interface InsertedRange {
   hyperlink?: string;
   font: { bold?: boolean; italic?: boolean };
   insertText: ReturnType<typeof vi.fn>;
-  insertContentControl: ReturnType<typeof vi.fn>;
   select: ReturnType<typeof vi.fn>;
-  /** Controlli contenuto creati sul range (tag/title/appearance impostati dal codice). */
-  contentControls: FakeContentControl[];
-}
-
-export interface FakeContentControl {
-  tag?: string;
-  title?: string;
-  appearance?: string;
 }
 
 /**
@@ -44,18 +35,11 @@ export interface FakeContentControl {
  */
 function makeRange(text: string, inserted: InsertedRange[] = [], textBefore = text): FakeRange {
   const insertedRange = (t: string): InsertedRange => {
-    const contentControls: FakeContentControl[] = [];
     const r: InsertedRange = {
       text: t,
       font: {},
       insertText: vi.fn((next: string) => insertedRange(next)),
-      insertContentControl: vi.fn(() => {
-        const control: FakeContentControl = {};
-        contentControls.push(control);
-        return control;
-      }),
       select: vi.fn(),
-      contentControls,
     };
     inserted.push(r);
     return r;
@@ -86,6 +70,7 @@ export interface WordMock {
   foundRanges: FakeRange[];
   /** Proprietà personalizzate del documento (customProperties.add). */
   customProperties: Record<string, unknown>;
+  addCustomProperty: ReturnType<typeof vi.fn>;
   run: ReturnType<typeof vi.fn>;
   sync: ReturnType<typeof vi.fn>;
 }
@@ -111,13 +96,10 @@ export function installWordMock(
 
   const sync = vi.fn(async () => undefined);
   const customProperties: Record<string, unknown> = {};
-  const properties = {
-    customProperties: {
-      add: vi.fn((key: string, value: unknown) => {
-        customProperties[key] = value;
-      }),
-    },
-  };
+  const addCustomProperty = vi.fn((key: string, value: unknown) => {
+    customProperties[key] = value;
+  });
+  const properties = { customProperties: { add: addCustomProperty } };
   const context = { document: { getSelection: () => selection, body, properties }, sync };
   const run = vi.fn(async (cb: (ctx: typeof context) => Promise<unknown>) => cb(context));
 
@@ -128,7 +110,7 @@ export function installWordMock(
     SelectionMode: { start: "Start", end: "End", select: "Select" },
   };
 
-  return { selection, body, foundRanges, customProperties, run, sync };
+  return { selection, body, foundRanges, customProperties, addCustomProperty, run, sync };
 }
 
 export interface DialogMock {

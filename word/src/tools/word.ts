@@ -97,14 +97,11 @@ export async function insertFootnote(text: string): Promise<void> {
 // TESTO GENERATO DALL'AI (AI Act, art. 50(2))
 // ─────────────────────────────────────────────
 // Il testo generato che entra nel documento resta riconoscibile da una macchina:
-// - il testo inserito sta in un controllo contenuto nascosto con tag AI_CONTENT_TAG (nel .docx è un
-//   <w:sdt> con <w:tag w:val="jurio-ai-generated"/>), invisibile per chi legge e scrive;
-// - i commenti iniziano con AI_COMMENT_PREFIX (i commenti non hanno tag);
-// - il documento riceve la proprietà personalizzata AI_DOC_PROPERTY, dove Word la supporta (WordApi 1.3).
+// - il documento riceve la proprietà personalizzata AI_DOC_PROPERTY, dove Word la supporta (WordApi 1.3);
+// - i commenti iniziano con AI_COMMENT_PREFIX.
+// Il testo inserito non viene avvolto in un controllo contenuto per scelta: resta testo normale dell'atto.
 // Se Word rifiuta la marcatura (documento protetto, versione vecchia) il testo resta inserito.
 
-export const AI_CONTENT_TAG = "jurio-ai-generated";
-export const AI_CONTENT_TITLE = "Testo generato con AI (Jurio)";
 export const AI_COMMENT_PREFIX = "[Jurio AI]";
 export const AI_DOC_PROPERTY = "JurioAIGenerated";
 
@@ -121,17 +118,10 @@ export function aiCommentText(text: string): string {
   return text.startsWith(AI_COMMENT_PREFIX) ? text : `${AI_COMMENT_PREFIX} ${text}`;
 }
 
-async function markAsAiGenerated(context: Word.RequestContext, range?: Word.Range): Promise<void> {
+async function markAsAiGenerated(context: Word.RequestContext): Promise<void> {
+  if (!supports("WordApi", "1.3")) return;
   try {
-    if (range) {
-      const control = range.insertContentControl();
-      control.tag = AI_CONTENT_TAG;
-      control.title = AI_CONTENT_TITLE;
-      control.appearance = "Hidden";
-    }
-    if (supports("WordApi", "1.3")) {
-      context.document.properties.customProperties.add(AI_DOC_PROPERTY, "true");
-    }
+    context.document.properties.customProperties.add(AI_DOC_PROPERTY, "true");
     await context.sync();
   } catch (error) {
     console.warn("[AI_MARKING] marcatura del testo generato non riuscita:", error);
@@ -142,9 +132,9 @@ async function markAsAiGenerated(context: Word.RequestContext, range?: Word.Rang
 export async function replaceSelectionWithAiText(text: string): Promise<void> {
   assertWord();
   await Word.run(async (context) => {
-    const range = context.document.getSelection().insertText(text, Word.InsertLocation.replace);
+    context.document.getSelection().insertText(text, Word.InsertLocation.replace);
     await context.sync();
-    await markAsAiGenerated(context, range);
+    await markAsAiGenerated(context);
   });
 }
 

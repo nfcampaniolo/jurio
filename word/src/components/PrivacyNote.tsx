@@ -32,8 +32,8 @@ export const PrivacyNote: React.FC = () => (
       <li>Nessuna modifica viene applicata al documento senza la tua conferma.</li>
       <li>
         I testi generati dall&apos;AI possono contenere errori: verifica fonti e citazioni. Quando li
-        inserisci restano riconoscibili: il testo sta in un controllo contenuto nascosto
-        (&laquo;Testo generato con AI&raquo;) e i commenti iniziano con [Jurio AI].
+        inserisci, il documento riceve la proprietà &laquo;JurioAIGenerated&raquo; e i commenti
+        iniziano con [Jurio AI]; il testo inserito resta testo normale.
       </li>
     </ul>
   </details>

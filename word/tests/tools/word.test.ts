@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   AI_COMMENT_PREFIX,
-  AI_CONTENT_TAG,
   AI_DOC_PROPERTY,
   aiCommentText,
   footnotesSupported,
@@ -63,39 +62,35 @@ describe("operazioni su Word", () => {
   });
 
   describe("testo generato dall'AI (AI Act, art. 50(2))", () => {
-    it("il testo che sostituisce la selezione sta in un controllo contenuto nascosto con tag", async () => {
+    it("il testo sostituisce la selezione senza contenitori e il documento riceve la proprietà", async () => {
       const word = installWordMock({ selectionText: "vecchio" });
       installOfficeMock();
       setRequirements(true);
       await replaceSelectionWithAiText("Bozza AI");
       expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
-      const [inserito] = word.selection.inserted;
-      expect(inserito.contentControls).toEqual([
-        { tag: AI_CONTENT_TAG, title: "Testo generato con AI (Jurio)", appearance: "Hidden" },
-      ]);
+      expect(word.selection.inserted.map((r) => r.text)).toEqual(["Bozza AI"]);
       expect(word.customProperties).toEqual({ [AI_DOC_PROPERTY]: "true" });
     });
 
-    it("senza WordApi 1.3 marca il testo ma non il documento", async () => {
+    it("senza WordApi 1.3 inserisce il testo e non tocca le proprietà", async () => {
       const word = installWordMock();
       installOfficeMock();
       setRequirements(false);
       await replaceSelectionWithAiText("Bozza AI");
-      expect(word.selection.inserted[0].contentControls[0].tag).toBe(AI_CONTENT_TAG);
-      expect(word.customProperties).toEqual({});
+      expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
+      expect(word.addCustomProperty).not.toHaveBeenCalled();
     });
 
     it("se Word rifiuta la marcatura il testo resta inserito", async () => {
       const word = installWordMock();
       installOfficeMock();
-      word.selection.insertText.mockImplementationOnce((t: string) => ({
-        text: t,
-        insertContentControl: () => {
-          throw new Error("documento protetto");
-        },
-      }));
+      setRequirements(true);
+      word.addCustomProperty.mockImplementationOnce(() => {
+        throw new Error("documento protetto");
+      });
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       await expect(replaceSelectionWithAiText("Bozza AI")).resolves.toBeUndefined();
+      expect(word.selection.insertText).toHaveBeenCalledWith("Bozza AI", "Replace");
       expect(warn).toHaveBeenCalled();
       warn.mockRestore();
     });

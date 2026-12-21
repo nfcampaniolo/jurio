@@ -8,7 +8,8 @@
  *   - quando si copiano, con una versione HTML che porta `<meta name="generator">` e gli stessi
  *     attributi (il testo semplice resta identico, per non sporcare gli atti dell'utente);
  *   - nel PDF stampato, con una nota visibile (vedi ReportSintesi).
- *   L'add-in Word marca il testo inserito con un controllo contenuto (word/src/tools/word.ts).
+ *   L'add-in Word marca il documento con una proprietà personalizzata e i commenti con un prefisso
+ *   (word/src/tools/word.ts); il testo inserito resta testo normale.
  *
  * Il razionale e i limiti di queste misure sono in compilance/ai-act/ (nota di classificazione).
  */
