@@ -194,7 +194,7 @@ describe("TeamPlansSection Component Suite", () => {
     expect(screen.getByText("-15%")).toBeInTheDocument();
   });
 
-  test("invoca handlePlanClick al click sul bottone di attivazione del piano", () => {
+  test("con i piani Team sospesi apre l'avviso senza passare dalle verifiche sul team", () => {
     renderSection();
 
     const buttons = screen.getAllByRole("button", { name: "Ottieni" });
@@ -202,10 +202,9 @@ describe("TeamPlansSection Component Suite", () => {
 
     fireEvent.click(buttons[0]);
 
-    expect(mockTeamPlansState.handlePlanClick).toHaveBeenCalledWith(
-      "team 3",
-      mockOpenPaymentForPlan
-    );
+    // In Plans openPaymentForPlan mostra l'avviso al posto del pagamento per i piani sospesi
+    expect(mockOpenPaymentForPlan).toHaveBeenCalledWith("team 3");
+    expect(mockTeamPlansState.handlePlanClick).not.toHaveBeenCalled();
   });
 
   test("renderizza il link diretto per contattare il supporto studio Enterprise", () => {

@@ -250,6 +250,19 @@ vi.mock("@/features/plans/components/TeamPlansSection", () => ({
   ),
 }));
 
+vi.mock("@/features/plans/components/PlanUnavailableModal", () => ({
+  __esModule: true,
+  PlanUnavailableModal: ({ planName, onClose }: { planName: string | null; onClose: () => void }) =>
+    planName ? (
+      <div data-testid="plan-unavailable-modal">
+        <p>Sospeso: {planName}</p>
+        <button type="button" onClick={onClose} data-testid="btn-close-unavailable">
+          Ho capito
+        </button>
+      </div>
+    ) : null,
+}));
+
 vi.mock("@/features/plans/components/PaymentHistory", () => ({
   __esModule: true,
   PaymentHistory: ({ uid }: { uid: string }) => (
@@ -453,6 +466,22 @@ describe("Plans Page Suite", () => {
 
     fireEvent.click(screen.getByTestId("btn-close-payment"));
     expect(screen.queryByTestId("payment-modal")).not.toBeInTheDocument();
+  });
+
+  test("per un piano sospeso mostra l'avviso al posto del pagamento", async () => {
+    render(<Plans />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("btn-select-business_m")).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByTestId("btn-select-business_m"));
+
+    expect(screen.queryByTestId("payment-modal")).not.toBeInTheDocument();
+    expect(screen.getByText("Sospeso: Business Mensile")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("btn-close-unavailable"));
+    expect(screen.queryByTestId("plan-unavailable-modal")).not.toBeInTheDocument();
   });
 
   test("cambia ciclo di fatturazione aggiornando i piani visualizzati nel PlansGrid", async () => {

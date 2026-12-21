@@ -5,6 +5,7 @@ import { getDynamicPricing } from "@/features/plans/hooks/usePlans";
 import { ConfirmModal } from "@/shared/components/ConfirmModal";
 import { useTeamPlans } from "@/features/teams/hooks/useTeamPlans"; 
 import { useAuth } from "@/context/useAuth";
+import { isPlanOnHold } from "@/features/plans/hooks/planAvailability";
 
 interface TeamPlansSectionProps {
   plans: PlanUI[];
@@ -87,7 +88,8 @@ export const TeamPlansSection: React.FC<TeamPlansSectionProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handlePlanClick(plan.name, openPaymentForPlan)}
+                      // Piano sospeso: avviso subito, senza passare dalle verifiche sul team
+                      onClick={() => isPlanOnHold(plan) ? openPaymentForPlan(plan.name) : void handlePlanClick(plan.name, openPaymentForPlan)}
                       className="w-full py-3 rounded-lg border border-(--color-border) bg-transparent text-(--color-text) text-[0.85rem] font-bold text-center outline-none hover:bg-(--color-surface)"
                     >
                       {plan.cta || "Ottieni"}
