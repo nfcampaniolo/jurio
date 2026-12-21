@@ -3,6 +3,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="application-name" content="Jurio">
@@ -21,12 +22,6 @@
     document: {
       version: "1.5",
       lastUpdated: "21/12/2026"
-    },
-
-    controller: {
-      name: "Jurio",
-      address: "Torino, Italia",
-      email: "contatti@jurio.it"
     },
 
     dpo: {
@@ -117,12 +112,16 @@
               <h2>Titolare del trattamento</h2>
               <p>Il Titolare del trattamento è:</p>
               <ul>
-                <li><strong><span data-config="controller.name"></span></strong></li>
-                <li>Indirizzo: <span data-config="controller.address"></span></li>
+                <li><strong><span data-entity="name">Jurio</span></strong></li>
+                <li>Indirizzo: <span data-entity="address">Torino, Italia</span></li>
+                <li data-entity-if="vatNumber" hidden>P.IVA: <span data-entity="vatNumber"></span></li>
+                <li data-entity-if="taxCode" hidden>Codice fiscale: <span data-entity="taxCode"></span></li>
+                <li data-entity-if="rea" hidden>REA: <span data-entity="rea"></span></li>
+                <li data-entity-if="pec" hidden>PEC: <a data-entity-email="pec" href="#"></a></li>
               </ul>
               <div class="contact">
                 Per richieste relative al trattamento dei dati e all'esercizio dei diritti:
-                <a data-email="controller.email" href="#"></a>.
+                <a data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
               </div>
 
               <div data-dpo-block style="display:none; margin-top: 1rem;">
@@ -266,7 +265,7 @@
               </p>
               <p>
                 Le richieste possono essere inviate a
-                <a data-email="controller.email" href="#"></a>.
+                <a data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
                 La richiesta viene normalmente riscontrata entro un mese; il termine può essere prorogato nei casi e con le modalità previste dall'art. 12 GDPR. Alcuni diritti si applicano solo quando ne ricorrono i presupposti di legge. L'interessato può inoltre proporre reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a>
                 o all'autorità di controllo competente.
               </p>

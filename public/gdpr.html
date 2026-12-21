@@ -4,6 +4,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="application-name" content="Jurio">
@@ -30,11 +31,6 @@
     window.JURIO_GDPR = {
       document: {
         lastUpdated: "21/12/2026"
-      },
-      provider: {
-        name: "Jurio",
-        address: "Torino, Italia",
-        email: "contatti@jurio.it"
       },
       privacyUrl: "/privacy",
       cookieUrl: "/cookie",
@@ -67,7 +63,7 @@
         <div class="legal-content">
           <section class="legal-section">
             <h2>Titolare e contatti</h2>
-            <p>Il titolare del trattamento è <strong><span data-config="provider.name"></span></strong>, con sede a <span data-config="provider.address"></span>. Per richieste sulla privacy: <a class="legal-email" data-email="provider.email" href="#"></a>.</p>
+            <p>Il titolare del trattamento è <strong><span data-entity="name">Jurio</span></strong>, con sede a <span data-entity="address">Torino, Italia</span>. Per richieste sulla privacy: <a class="legal-email" data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.</p>
           </section>
           <section class="legal-section">
             <h2>Dati e servizi</h2>
