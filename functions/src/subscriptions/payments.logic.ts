@@ -14,6 +14,7 @@ import { CheckoutSessionRequestBody } from "./_interfaces";
 import { queuePurchaseEmailOnceStripe } from "../email/plans/logic";
 import { tryScheduleDowngradeTask } from "../schedules/schedule.logic";
 import { logSafeError } from "../_logging";
+import { isPlanOnHold } from "./_catalog";
 
 const db = getDb();
 
@@ -35,6 +36,12 @@ export async function executePayWithStripeCreateCheckoutSession(req: Request, re
     const planId = normalizePlanId(rawId);
     if (!planId) {
       res.status(400).json({ error: "Bad Request: Missing/invalid 'id' (planId)" });
+      return;
+    }
+
+    // Sottoscrizione sospesa (funzionalità in affinamento): l'interfaccia mostra già un avviso
+    if (isPlanOnHold(planId)) {
+      res.status(403).json({ error: "Forbidden: Plan temporarily unavailable" });
       return;
     }
 
