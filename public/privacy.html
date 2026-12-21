@@ -19,8 +19,8 @@
     mode: "production",
 
     document: {
-      version: "1.4",
-      lastUpdated: "18/12/2026"
+      version: "1.5",
+      lastUpdated: "21/12/2026"
     },
 
     controller: {
@@ -38,11 +38,11 @@
     service: {
       hosting: "Google Cloud / Firebase (autenticazione, database, archiviazione file e funzioni server)",
       payment: "Stripe",
-      ai: "Google Vertex AI/Gemini, API OpenAI (ricerca, embedding e funzionalità di supporto), Google Cloud Speech-to-Text; DeepSeek API e Tavily possono essere usati in specifiche funzioni o flussi amministrativi",
+      ai: "Google Vertex AI/Gemini nell'Unione europea (AI generativa), API OpenAI (embedding per la ricerca, con i dati personali pseudonimizzati), Google Cloud Speech-to-Text nell'Unione europea (dettatura), Tavily (ricerca web, con query prive di dati personali); DeepSeek API, con OpenAI come riserva, solo per la redazione interna delle massime dei provvedimenti, senza contenuti degli utenti",
       analytics: "Google Analytics per Firebase e Firebase Performance Monitoring (Google Ireland Ltd), solo nell'area riservata e solo con il consenso alla categoria Statistiche; sul sito pubblico non sono usati strumenti di statistica, pubblicità o profilazione",
       email: "Amazon Web Services EMEA SARL (Amazon SES, data center nell'Unione europea) per l'invio delle email di servizio e, a chi ha dato il consenso, delle comunicazioni promozionali",
       aiTraining:
-        "In base alla funzionalità richiesta, i testi, i documenti, le query o l'audio necessari possono essere trasmessi ai servizi AI indicati. Le condizioni di conservazione, uso dei dati e localizzazione dipendono dal servizio, dall'account e dai termini applicabili; non viene formulata una garanzia generale di zero retention o di esclusione dall'addestramento per tutti i fornitori.",
+        "Il Titolare non usa i contenuti degli utenti (ricerche, conversazioni, documenti caricati, testi inviati dall'add-in Word, audio della dettatura) per addestrare modelli di intelligenza artificiale, propri o di terzi. I fornitori AI ricevono questi contenuti solo per eseguire la funzione richiesta e, in base ai rispettivi contratti, non li usano per addestrare i propri modelli: Google Vertex AI per il divieto di addestramento previsto dai termini di Google Cloud; le API di OpenAI, che non usano i dati dei clienti per l'addestramento senza un'adesione espressa, non data dal Titolare; Google Cloud Speech-to-Text, senza adesione al programma di raccolta dei dati per il miglioramento dei modelli. I fornitori possono conservare i dati per un tempo limitato per il funzionamento del servizio e la prevenzione degli abusi (per esempio la memoria cache di Google Vertex AI, fino a 24 ore, e i controlli antiabuso di OpenAI, fino a 30 giorni): non si garantisce quindi l'assenza di qualsiasi conservazione presso ogni fornitore.",
       internationalTransfers:
         "I dati possono essere trattati in Italia, nello Spazio Economico Europeo o in altri Paesi in funzione del fornitore, della funzione utilizzata e della configurazione applicabile. Quando ricorre un trasferimento verso un Paese terzo, il Titolare si avvale del meccanismo previsto dal GDPR per il caso concreto (ad esempio decisione di adeguatezza o garanzie appropriate). Per informazioni sulle garanzie applicabili alla specifica richiesta è possibile contattare il Titolare."
     },
