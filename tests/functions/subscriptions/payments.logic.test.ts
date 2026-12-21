@@ -51,7 +51,7 @@ describe("Stripe payment endpoints", () => {
     vi.clearAllMocks();
     mocks.secure.mockImplementation(async (_req: unknown, _res: unknown, callback: (uid: string) => Promise<void>) => callback("user-1"));
     mocks.validate.mockResolvedValue(undefined);
-    mocks.normalizePlanId.mockReturnValue("business");
+    mocks.normalizePlanId.mockReturnValue("personale");
     mocks.getStripe.mockReturnValue(mocks.stripe);
     mocks.getWebhookSecret.mockReturnValue("whsec_test");
     mocks.timestampNow.mockReturnValue({ now: true });
@@ -105,7 +105,7 @@ describe("Stripe payment endpoints", () => {
     const res = response();
 
     // Act
-    await executePayWithStripeCreateCheckoutSession({ body: { id: "business" } } as never, res as never);
+    await executePayWithStripeCreateCheckoutSession({ body: { id: "personale" } } as never, res as never);
 
     // Assert
     expect(mocks.validate).toHaveBeenCalledWith("user-1", "stripe_checkout", expect.any(Object));
@@ -139,7 +139,7 @@ describe("Stripe payment endpoints", () => {
     const res = response();
 
     // Act
-    await executePayWithStripeCreateCheckoutSession({ body: { id: "business" } } as never, res as never);
+    await executePayWithStripeCreateCheckoutSession({ body: { id: "personale" } } as never, res as never);
 
     // Assert
     expect(mocks.customerCreate).toHaveBeenCalledWith({ metadata: { uid: "user-1" } });
@@ -158,7 +158,7 @@ describe("Stripe payment endpoints", () => {
     const res = response();
 
     // Act
-    await executePayWithStripeCreateCheckoutSession({ body: { id: "business" } } as never, res as never);
+    await executePayWithStripeCreateCheckoutSession({ body: { id: "personale" } } as never, res as never);
 
     // Assert
     expect(res.status).toHaveBeenCalledWith(404);
@@ -176,7 +176,7 @@ describe("Stripe payment endpoints", () => {
     const res = response();
 
     // Act
-    await executePayWithStripeCreateCheckoutSession({ body: { id: "business" } } as never, res as never);
+    await executePayWithStripeCreateCheckoutSession({ body: { id: "personale" } } as never, res as never);
 
     // Assert
     expect(res.status).toHaveBeenCalledWith(500);
@@ -195,6 +195,22 @@ describe("Stripe payment endpoints", () => {
     // Assert
     expect(res.status).toHaveBeenCalledWith(400);
     expect(mocks.getStripe).not.toHaveBeenCalled();
+  });
+
+  it.each(["word", "word_m", "business", "business_m"])("rejects checkout for the on-hold plan %s", async (planId) => {
+    // Arrange
+    mocks.normalizePlanId.mockReturnValue(planId);
+    mocks.collection.mockImplementation(() => ({ doc: vi.fn(() => ({ get: vi.fn().mockResolvedValue({ exists: true }) })) }));
+    const { executePayWithStripeCreateCheckoutSession } = await import("@functions/subscriptions/payments.logic");
+    const res = response();
+
+    // Act
+    await executePayWithStripeCreateCheckoutSession({ body: { id: planId } } as never, res as never);
+
+    // Assert
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(mocks.getStripe).not.toHaveBeenCalled();
+    expect(mocks.checkoutCreate).not.toHaveBeenCalled();
   });
 
   it("rejects webhook requests that do not use POST or omit the signature", async () => {

@@ -5,6 +5,17 @@
 export const PAID_PLAN_IDS = ["personale", "business", "word", "personale_m", "business_m", "word_m"] as const;
 export type PaidPlanId = (typeof PAID_PLAN_IDS)[number];
 
+/**
+ * Piani con la sottoscrizione sospesa mentre alcune funzionalità vengono affinate: il checkout li rifiuta.
+ * I piani Team non sono in PAID_PLAN_IDS, quindi il checkout li rifiuta già.
+ * Allineato a src/features/plans/hooks/planAvailability.ts, che mostra l'avviso nella pagina dei piani.
+ */
+export const PLANS_ON_HOLD: ReadonlySet<string> = new Set<PaidPlanId>(["word", "word_m", "business", "business_m"]);
+
+export function isPlanOnHold(planId: string): boolean {
+  return PLANS_ON_HOLD.has(planId);
+}
+
 /** Provider di chi ha pagato di persona. I membri di un team ("team_invite") non rinnovano: paga il titolare. */
 export const PAID_PROVIDERS = new Set(["stripe", "paypal"]);
 
