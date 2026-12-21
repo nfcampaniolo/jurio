@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMonthlyPlan, isPaidPlan, PAID_PROVIDERS, planLabel } from "@functions/subscriptions/_catalog";
+import { isMonthlyPlan, isPaidPlan, isPlanOnHold, PAID_PROVIDERS, planLabel } from "@functions/subscriptions/_catalog";
 
 describe("plan catalog", () => {
   it("recognises the purchasable plans only", () => {
@@ -22,5 +22,11 @@ describe("plan catalog", () => {
     expect(isMonthlyPlan("business")).toBe(false);
     expect(PAID_PROVIDERS.has("stripe")).toBe(true);
     expect(PAID_PROVIDERS.has("team_invite")).toBe(false);
+  });
+
+  it("puts the Legal Integration and Business plans on hold, not Essential", () => {
+    for (const id of ["word", "word_m", "business", "business_m"]) expect(isPlanOnHold(id)).toBe(true);
+    expect(isPlanOnHold("personale")).toBe(false);
+    expect(isPlanOnHold("personale_m")).toBe(false);
   });
 });
