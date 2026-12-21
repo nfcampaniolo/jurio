@@ -264,10 +264,9 @@ describe("admin utilities", () => {
       expect(ecliCorrection({ ...decreto, ecli: "n.d." })).toEqual({ ecli: "ECLI:IT:CDS:2026:8750DCOL", motivo: "mancante" });
     });
 
-    it("replaces an ECLI that names another court, number or year", () => {
+    it("replaces an ECLI that names another court or number", () => {
       expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CASS:2026:8750PEN" })?.motivo).toBe("autorità diversa");
       expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2026:8751DCOL" })?.motivo).toBe("numero diverso");
-      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2025:8750DCOL" })?.motivo).toBe("anno diverso");
       expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:8750" })?.motivo).toBe("formato non valido");
     });
 
@@ -276,7 +275,15 @@ describe("admin utilities", () => {
       expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2026:08750DCOL" })).toBeNull();
     });
 
-    it("does not compare the year when the number has none (decision date may precede filing)", () => {
+    it("keeps an ECLI whose year differs: the stored number may carry the decision year", () => {
+      // Corte cost. decisa il 07/12/2016 e salvata come "20/2016": è la sentenza 20/2017.
+      const cost: SentenceDoc = {
+        organo_giudicante: "Corte Costituzionale",
+        tipo_documento: "sentenza",
+        data_sentenza: "2016-12-07",
+        numero_sentenza: "20/2016",
+        ecli: "ECLI:IT:COST:2017:20",
+      };
       const cass: SentenceDoc = {
         organo_giudicante: "Corte di Cassazione",
         materia: "civile",
@@ -285,6 +292,7 @@ describe("admin utilities", () => {
         numero_sentenza: "31479",
         ecli: "ECLI:IT:CASS:2026:31479CIV",
       };
+      expect(ecliCorrection(cost)).toBeNull();
       expect(ecliCorrection(cass)).toBeNull();
     });
 

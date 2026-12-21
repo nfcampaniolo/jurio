@@ -138,14 +138,17 @@ export function parseEcli(raw: string): ParsedEcli | null {
 
 export interface EcliCorrection {
   ecli: string;
-  motivo: "mancante" | "formato non valido" | "autorità diversa" | "numero diverso" | "anno diverso";
+  motivo: "mancante" | "formato non valido" | "autorità diversa" | "numero diverso";
 }
 
 /**
  * ECLI da scrivere sul documento, o null se quello salvato va tenuto.
- * Si sostituisce un ECLI presente solo quando contraddice i dati del provvedimento (autorità, numero o,
- * se il numero lo riporta, anno), e solo per gli organi il cui ECLI calcolato è affidabile. Una differenza
- * nel solo suffisso (OCAU/OCOL, DCAU/DCOL) non basta: il calcolo lo deduce da campi che possono mancare.
+ * Si sostituisce un ECLI presente solo quando contraddice organo o numero del provvedimento, e solo per gli
+ * organi il cui ECLI calcolato è affidabile. Non bastano:
+ * - una differenza nel solo suffisso (OCAU/OCOL, DCAU/DCOL): il calcolo lo deduce da campi che possono mancare;
+ * - una differenza nel solo anno: l'anno dell'ECLI è quello del numero della pronuncia, mentre in archivio
+ *   numero_sentenza può riportare l'anno della decisione (Corte cost. decisa il 07/12/2016, salvata come
+ *   "20/2016", è la 20/2017 con ECLI:IT:COST:2017:20). Lì è giusto l'ECLI, non il numero.
  */
 export function ecliCorrection(data: SentenceDoc): EcliCorrection | null {
   const computed = generateEcli(data);
@@ -160,9 +163,6 @@ export function ecliCorrection(data: SentenceDoc): EcliCorrection | null {
   if (!saved) return { ecli: computed, motivo: "formato non valido" };
   if (saved.authority !== expected.authority) return { ecli: computed, motivo: "autorità diversa" };
   if (saved.number !== expected.number) return { ecli: computed, motivo: "numero diverso" };
-  // Senza "/anno" nel numero l'anno calcolato viene dalla data della decisione, che può precedere il deposito.
-  const annoNelNumero = String(data.numero_sentenza ?? "").includes("/");
-  if (annoNelNumero && saved.year !== expected.year) return { ecli: computed, motivo: "anno diverso" };
   return null;
 }
 
