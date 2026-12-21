@@ -111,6 +111,78 @@ export function generateEcli(data: SentenceDoc): string {
   return `ECLI:IT:${authority}:${num}${suffix}`;
 }
 
+/**
+ * Organi per cui l'ECLI calcolato coincide con quello ufficiale. Per TAR, corti d'appello e tribunali
+ * il codice ufficiale contiene la sede (es. TARLAZ), che il calcolo non ricostruisce: lì vale quello salvato.
+ */
+const ECLI_AUTHORITIES_AFFIDABILI = new Set(["CASS", "COST", "CDS"]);
+
+export interface ParsedEcli {
+  authority: string;
+  year: string;
+  number: number;
+  suffix: string;
+}
+
+/** "ECLI:IT:CDS:2026:08750DCOL" → { authority: "CDS", year: "2026", number: 8750, suffix: "DCOL" }. */
+export function parseEcli(raw: string): ParsedEcli | null {
+  const match = /^ECLI:IT:([A-Za-z0-9.]+):(\d{4}):(\d+)([A-Za-z]*)$/.exec(raw.trim());
+  if (!match) return null;
+  return {
+    authority: match[1].toUpperCase(),
+    year: match[2],
+    number: parseInt(match[3], 10),
+    suffix: match[4].toUpperCase(),
+  };
+}
+
+export interface EcliCorrection {
+  ecli: string;
+  motivo: "mancante" | "formato non valido" | "autorità diversa" | "numero diverso" | "anno diverso";
+}
+
+/**
+ * ECLI da scrivere sul documento, o null se quello salvato va tenuto.
+ * Si sostituisce un ECLI presente solo quando contraddice i dati del provvedimento (autorità, numero o,
+ * se il numero lo riporta, anno), e solo per gli organi il cui ECLI calcolato è affidabile. Una differenza
+ * nel solo suffisso (OCAU/OCOL, DCAU/DCOL) non basta: il calcolo lo deduce da campi che possono mancare.
+ */
+export function ecliCorrection(data: SentenceDoc): EcliCorrection | null {
+  const computed = generateEcli(data);
+  const current = typeof data.ecli === "string" ? data.ecli.trim() : "";
+
+  if (!current || !current.startsWith("ECLI:")) return computed ? { ecli: computed, motivo: "mancante" } : null;
+
+  const expected = computed ? parseEcli(computed) : null;
+  if (!expected || !ECLI_AUTHORITIES_AFFIDABILI.has(expected.authority)) return null;
+
+  const saved = parseEcli(current);
+  if (!saved) return { ecli: computed, motivo: "formato non valido" };
+  if (saved.authority !== expected.authority) return { ecli: computed, motivo: "autorità diversa" };
+  if (saved.number !== expected.number) return { ecli: computed, motivo: "numero diverso" };
+  // Senza "/anno" nel numero l'anno calcolato viene dalla data della decisione, che può precedere il deposito.
+  const annoNelNumero = String(data.numero_sentenza ?? "").includes("/");
+  if (annoNelNumero && saved.year !== expected.year) return { ecli: computed, motivo: "anno diverso" };
+  return null;
+}
+
+/**
+ * Identità del provvedimento ricavata da organo e numero ("CDS:2026:8750"), "" se manca il numero.
+ * Serve a non scambiare per duplicati due provvedimenti diversi che hanno lo stesso ECLI per errore.
+ * Per gli organi con più sedi (TAR, corti d'appello, tribunali) il codice abbreviato non distingue la
+ * sede: si usa il nome completo dell'organo, così TAR Lazio e TAR Lombardia restano distinti.
+ */
+export function sentenceIdentity(data: SentenceDoc): string {
+  const num = getNumSentenzaECLI(buildNumeroSentenza(data));
+  if (!num) return "";
+  const authority = buildAuthorityCodeECLIFromOrgano(data.organo_giudicante);
+  if (!authority) return "";
+  const organo = ECLI_AUTHORITIES_AFFIDABILI.has(authority)
+    ? authority
+    : normalizeUpperSpaces(data.organo_giudicante ?? "").toUpperCase();
+  return `${organo}:${num}`;
+}
+
 const normalizeMeta = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 export function extractSubcats(raw: unknown): string[] { 
   if (!raw) return [];

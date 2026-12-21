@@ -1,7 +1,7 @@
 import { Timestamp, QueryDocumentSnapshot, DocumentReference, FieldValue } from "firebase-admin/firestore";
 import { Response } from "express";
 import { MaintenanceTaskBody, ProgressCallback, SentenceDoc } from "./_interfaces";
-import { generateUrn, generateEcli, extractSubcats } from "./_utils";
+import { generateUrn, ecliCorrection, extractSubcats, sentenceIdentity } from "./_utils";
 import { getDb } from "../_deps";
 import { validateUserPlanAndLimits } from "../_utils";
 import { logSafeError } from "../_logging";
@@ -121,12 +121,14 @@ async function forEachSentencePageInRange(
 export async function runCleanupDuplicates(
   onProgress: ProgressCallback,
   range: SentenceDateRange = todayRange()
-): Promise<{ deletedCount: number }> {
+): Promise<{ deletedCount: number; ecliCollisions: number }> {
   let deletedCount = 0;
+  let ecliCollisions = 0;
 
   // Memoria per tenere traccia di quelli già visti in questa sessione
   const seenUrns = new Set<string>();
-  const seenEclis = new Set<string>();
+  // ECLI → identità (organo + numero) del primo documento che lo porta
+  const seenEclis = new Map<string, string>();
 
   onProgress("Avvio pulizia duplicati (BulkWriter)...", { step: 2, action: "start" });
 
@@ -147,14 +149,24 @@ export async function runCleanupDuplicates(
         return; 
       }
 
-      // Se abbiamo già visto l'URN o l'ECLI, è un duplicato! Coda per eliminazione
-      if ((urn !== "" && seenUrns.has(urn)) || (ecli !== "" && seenEclis.has(ecli))) {
+      // Lo stesso ECLI indica un duplicato solo se coincidono anche organo e numero: un ECLI sbagliato
+      // non deve far cancellare un provvedimento diverso. Senza numero l'identità non è verificabile.
+      const identity = sentenceIdentity(docData);
+      const ecliOwner = ecli !== "" ? seenEclis.get(ecli) : undefined;
+      const sameEcli = ecliOwner !== undefined && identity !== "" && ecliOwner === identity;
+      if (ecliOwner !== undefined && !sameEcli) {
+        ecliCollisions++;
+        console.warn("ADMIN_ECLI_COLLISION", { docId: d.id, ecli });
+      }
+
+      // Se abbiamo già visto l'URN o lo stesso provvedimento con lo stesso ECLI, è un duplicato! Coda per eliminazione
+      if ((urn !== "" && seenUrns.has(urn)) || sameEcli) {
         void bulkWriter.delete(d.ref);
         deletedCount++;
       } else {
         // Altrimenti, è il documento "originale", lo salviamo nella memoria
         if (urn !== "") seenUrns.add(urn);
-        if (ecli !== "") seenEclis.add(ecli);
+        if (ecli !== "" && ecliOwner === undefined) seenEclis.set(ecli, identity);
       }
     });
 
@@ -168,8 +180,13 @@ export async function runCleanupDuplicates(
   // Attendiamo che svuoti tutta la coda di eliminazioni
   await bulkWriter.close();
   
-  onProgress("Pulizia duplicati completata.", { step: 2, action: "done", totalDeleted: deletedCount });
-  return { deletedCount };
+  onProgress(
+    ecliCollisions > 0
+      ? `Pulizia duplicati completata. ${ecliCollisions} documenti con un ECLI già visto ma organo o numero diversi (o mancanti): non eliminati, da verificare.`
+      : "Pulizia duplicati completata.",
+    { step: 2, action: "done", totalDeleted: deletedCount, ecliCollisions }
+  );
+  return { deletedCount, ecliCollisions };
 }
 
 export async function runUpdateFonte(
@@ -210,10 +227,10 @@ export async function runUpdateFonte(
       const newUrn = generateUrn(mergedData);
       if (docData.urn !== newUrn) { docUpdateData.urn = newUrn; needsUpdate = true; }
 
-      const newEcli = generateEcli(mergedData); 
-      if (!docData.ecli || !docData.ecli.startsWith("ECLI:")) {
-        if (newEcli) { docUpdateData.ecli = newEcli; needsUpdate = true; }
-      }
+      // Riempie l'ECLI mancante e corregge quello che contraddice organo e numero (es. un decreto del
+      // Consiglio di Stato salvato con un ECLI della Cassazione).
+      const correzione = ecliCorrection(mergedData);
+      if (correzione) { docUpdateData.ecli = correzione.ecli; needsUpdate = true; }
       
       if (needsUpdate) {
         // 2. Inviamo l'operazione al bulkWriter.

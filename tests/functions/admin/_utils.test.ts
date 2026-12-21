@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { extractSubcats, generateEcli, generateUrn } from "@functions/admin/_utils";
+import { ecliCorrection, extractSubcats, generateEcli, generateUrn, parseEcli, sentenceIdentity } from "@functions/admin/_utils";
 import type { SentenceDoc } from "@functions/admin/_interfaces";
 
 describe("admin utilities", () => {
@@ -248,6 +248,71 @@ describe("admin utilities", () => {
       expect(fromString).toEqual(["diritto penale"]);
       expect(fromBlank).toEqual([]);
       expect(fromFalsy).toEqual([]);
+    });
+  });
+
+  describe("ecliCorrection", () => {
+    const decreto: SentenceDoc = {
+      organo_giudicante: "Consiglio di Stato",
+      tipo_documento: "decreto",
+      data_sentenza: "2026-11-27",
+      numero_sentenza: "08750/2026",
+    };
+
+    it("fills a missing or non-ECLI value as before", () => {
+      expect(ecliCorrection({ ...decreto })).toEqual({ ecli: "ECLI:IT:CDS:2026:8750DCOL", motivo: "mancante" });
+      expect(ecliCorrection({ ...decreto, ecli: "n.d." })).toEqual({ ecli: "ECLI:IT:CDS:2026:8750DCOL", motivo: "mancante" });
+    });
+
+    it("replaces an ECLI that names another court, number or year", () => {
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CASS:2026:8750PEN" })?.motivo).toBe("autorità diversa");
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2026:8751DCOL" })?.motivo).toBe("numero diverso");
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2025:8750DCOL" })?.motivo).toBe("anno diverso");
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:8750" })?.motivo).toBe("formato non valido");
+    });
+
+    it("keeps an ECLI that differs only in the suffix or in leading zeros", () => {
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2026:8750DCAU" })).toBeNull();
+      expect(ecliCorrection({ ...decreto, ecli: "ECLI:IT:CDS:2026:08750DCOL" })).toBeNull();
+    });
+
+    it("does not compare the year when the number has none (decision date may precede filing)", () => {
+      const cass: SentenceDoc = {
+        organo_giudicante: "Corte di Cassazione",
+        materia: "civile",
+        tipo_documento: "ordinanza",
+        data_sentenza: "2025-12-10",
+        numero_sentenza: "31479",
+        ecli: "ECLI:IT:CASS:2026:31479CIV",
+      };
+      expect(ecliCorrection(cass)).toBeNull();
+    });
+
+    it("never overrides courts whose official ECLI carries the seat (TAR, appello, tribunali)", () => {
+      const tar: SentenceDoc = {
+        organo_giudicante: "Tribunale Amministrativo Regionale per il Lazio",
+        tipo_documento: "sentenza",
+        numero_sentenza: "1234/2026",
+        ecli: "ECLI:IT:TARLAZ:2026:1234SENT",
+      };
+      expect(ecliCorrection(tar)).toBeNull();
+    });
+  });
+
+  describe("parseEcli and sentenceIdentity", () => {
+    it("parses ECLI parts and normalizes the number", () => {
+      expect(parseEcli(" ECLI:IT:CDS:2026:08750DCOL ")).toEqual({ authority: "CDS", year: "2026", number: 8750, suffix: "DCOL" });
+      expect(parseEcli("ECLI:IT:CDS")).toBeNull();
+    });
+
+    it("identifies a decision by court and number, empty without a number", () => {
+      expect(sentenceIdentity({ organo_giudicante: "Corte Suprema di Cassazione", numero_sentenza: "08750/2026" })).toBe("CASS:2026:8750");
+      expect(sentenceIdentity({ organo_giudicante: "Consiglio di Stato", numero_sentenza: "8750/2026" })).toBe("CDS:2026:8750");
+      expect(sentenceIdentity({ organo_giudicante: "Corte di Cassazione" })).toBe("");
+      const lazio = sentenceIdentity({ organo_giudicante: "TAR  per il Lazio", numero_sentenza: "1234/2026" });
+      const lombardia = sentenceIdentity({ organo_giudicante: "TAR per la Lombardia", numero_sentenza: "1234/2026" });
+      expect(lazio).toBe("TAR PER IL LAZIO:2026:1234");
+      expect(lazio).not.toBe(lombardia);
     });
   });
 });

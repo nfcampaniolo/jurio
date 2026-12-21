@@ -79,7 +79,8 @@ export async function executeAdminMaintenanceTask(req: Request, res: Response): 
       finalStats: { 
         fontiAggiornate: resultFonte?.updatedSentences || 0, 
         documentiScansionati: resultMetadata?.scanned ?? resultFonte?.scanned ?? 0,
-        recordDuplicatiEliminatiDalDb: resultCleanup?.deletedCount || 0
+        recordDuplicatiEliminatiDalDb: resultCleanup?.deletedCount || 0,
+        ecliDaVerificare: resultCleanup?.ecliCollisions || 0
       }
     });
 
