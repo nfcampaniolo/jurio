@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   mcpCalls: {} as Record<string, number>,
   web: {} as Record<string, number>,
   emails: {} as Record<string, { email: string; name: string } | null>,
+  users: {} as Record<string, Record<string, unknown> | "error">,
   claimCreate: vi.fn(),
   claimDelete: vi.fn(),
   claimDoc: vi.fn(),
@@ -61,6 +62,17 @@ vi.mock("@functions/_deps", () => ({
           }),
         };
       }
+      if (name === "users") {
+        return {
+          doc: (uid: string) => ({
+            get: async () => {
+              const user = mocks.users[uid];
+              if (user === "error") throw new Error("unavailable");
+              return { data: () => user };
+            },
+          }),
+        };
+      }
       if (name === "internal_digests") {
         return { doc: mocks.claimDoc };
       }
@@ -93,6 +105,29 @@ describe("buildLeadsDigest", () => {
     mocks.mcpCalls = {};
     mocks.web = {};
     mocks.emails = {};
+    mocks.users = {};
+  });
+
+  it("esclude chi si è opposto, chi si è disiscritto e, per prudenza, chi non si riesce a leggere", async () => {
+    // Arrange
+    mocks.registers = {
+      optedOut: { planId: "prova", start: ts(NOW - 6 * DAY), expire: ts(NOW + DAY) },
+      unsubscribed: { planId: "prova", start: ts(NOW - 6 * DAY), expire: ts(NOW + DAY) },
+      unreadable: { planId: "prova", start: ts(NOW - 6 * DAY), expire: ts(NOW + DAY) },
+      marketingOff: { planId: "prova", start: ts(NOW - 6 * DAY), expire: ts(NOW + DAY) },
+    };
+    mocks.users = {
+      optedOut: { leadsDigestOptOut: true },
+      unsubscribed: { marketingUnsubscribedAt: ts(NOW - DAY) },
+      unreadable: "error",
+      marketingOff: { consents: { marketing: false } },
+    };
+
+    // Act
+    const digest = await buildLeadsDigest(new Date(NOW));
+
+    // Assert: il solo consenso marketing non dato non è un'opposizione
+    expect(digest.trialsEnding.map((l) => l.email)).toEqual(["marketingOff@example.com"]);
   });
 
   it("classifica i contatti nelle quattro sezioni, in ordine di attività", async () => {

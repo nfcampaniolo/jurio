@@ -5,6 +5,7 @@ import { FascicoloSelector } from "./FascicoloSelector";
 import { DocumentInputArea } from "./DocumentInputArea";
 import { PastFascicolo } from "../firebase/functions";
 import { isWordEnvironment } from "./utils";
+import { insertAiComment, replaceSelectionWithAiText } from "./word";
 import { readSseStream } from "./sse";
 import { ArrowSwap16Regular, Comment16Regular } from "@fluentui/react-icons";
 import { AiQuotaNote } from "../components/AiQuota";
@@ -96,11 +97,7 @@ const Redrafting: React.FC = () => {
   const handleReplaceInWord = async () => {
     if (!isWordEnvironment(setError) || !bozzaGenerata) return;
     try {
-      await Word.run(async (context) => {
-        const selection = context.document.getSelection();
-        selection.insertText(bozzaGenerata, Word.InsertLocation.replace);
-        await context.sync();
-      });
+      await replaceSelectionWithAiText(bozzaGenerata);
     } catch (err) {
       setError("Assicurati di avere il testo selezionato nel documento per poterlo sostituire.");
       console.log(err);
@@ -111,11 +108,7 @@ const Redrafting: React.FC = () => {
   const handleCommentInWord = async () => {
     if (!isWordEnvironment(setError) || !bozzaGenerata) return;
     try {
-      await Word.run(async (context) => {
-        const selection = context.document.getSelection();
-        selection.insertComment(`[PROPOSTA RE-DRAFTING]\n\n${bozzaGenerata}`);
-        await context.sync();
-      });
+      await insertAiComment(`[PROPOSTA RE-DRAFTING]\n\n${bozzaGenerata}`);
     } catch (err) {
       setError("Impossibile inserire il commento a margine.");
       console.log(err);

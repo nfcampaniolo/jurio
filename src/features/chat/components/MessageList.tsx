@@ -6,6 +6,7 @@ import { Typewriter } from "@/shared/components/Typewriter";
 import { type Source, type Message, type AnswerFeedbackContext } from "@/interfaces/interfaces";
 import { getSourceCitationLabel, isDisplayableSource } from "../utils/sourceCitationLabel";
 import { FeedbackComponent } from "@/shared/components/FeedbackComponent";
+import { AI_CONTENT_ATTRIBUTES, copyAiGeneratedText } from "@/shared/services/aiDisclosure";
 
 interface MessageListProps {
   messages: Message[];
@@ -48,7 +49,9 @@ export const MessageList = ({
 
   const copyMessage = async (message: Message) => {
     try {
-      await navigator.clipboard.writeText(message.content);
+      // Le risposte del modello si copiano marcate come generate dall'AI (AI Act, art. 50(2)).
+      if (message.role === "model") await copyAiGeneratedText(message.content);
+      else await navigator.clipboard.writeText(message.content);
       setCopiedMessageId(message.id);
       if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
       copiedTimeoutRef.current = setTimeout(() => setCopiedMessageId(null), 1500);
@@ -98,6 +101,7 @@ export const MessageList = ({
                   
                   {/* BUBBLE MESSAGGIO */}
                   <div 
+                    {...(msg.role === 'model' ? AI_CONTENT_ATTRIBUTES : {})}
                     className={`p-4 md:p-5 text-[15px] md:text-base wrap-break-word min-w-0 w-full transition-shadow ${
                       msg.role === 'user' 
                         ? 'bg-neutral-800 dark:bg-neutral-200 text-white dark:text-neutral-900 rounded-2xl rounded-br-xs antialiased font-normal shadow-sm' 

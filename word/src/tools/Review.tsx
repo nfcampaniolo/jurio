@@ -9,6 +9,7 @@ import { readSseStream } from "./sse";
 import { giurisprudenzaUrl } from "../config/env";
 import { ArrowUpRight12Regular, Comment16Regular } from "@fluentui/react-icons";
 import { useMemoryState } from "./memoryState";
+import { aiCommentText } from "./word";
 import {
   SavedInstructions,
   erroreSalvataggio,
@@ -127,7 +128,7 @@ const Review: React.FC = () => {
         const targetRange = await cercaRangePerTesto(context, tesi.testoOriginale);
 
         if (targetRange) {
-          targetRange.insertComment(buildCommentText(tesi));
+          targetRange.insertComment(aiCommentText(buildCommentText(tesi)));
           await context.sync();
         } else {
           console.error("❌ [ERRORE MATCH] Testo originale non trovato:", tesi.testoOriginale);
@@ -151,7 +152,7 @@ const Review: React.FC = () => {
           const targetRange = await cercaRangePerTesto(context, tesi.testoOriginale);
 
           if (targetRange) {
-            targetRange.insertComment(buildCommentText(tesi));
+            targetRange.insertComment(aiCommentText(buildCommentText(tesi)));
           }
         }
         await context.sync();

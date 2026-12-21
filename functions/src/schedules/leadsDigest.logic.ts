@@ -22,6 +22,10 @@ import { countMcpCalls30d, countMcpTokens, DAY_MS, toMillisOrNull } from "./_lif
  *  3. prove attive con Jurio collegato a un assistente AI
  *  4. clienti paganti in scadenza entro 3 giorni
  * Un solo invio al giorno: il claim è il documento internal_digests/leads_<giorno>.
+ *
+ * Base giuridica: legittimo interesse (informativa privacy, "Seguito commerciale"). Chi si oppone non compare:
+ * users.leadsDigestOptOut === true (impostato dal team su richiesta, il client non può scriverlo) oppure
+ * users.marketingUnsubscribedAt (ha usato il link di disiscrizione delle email promozionali).
  */
 
 const TRIAL_PLAN = "prova";
@@ -51,7 +55,19 @@ async function countWebActivity(uid: string, sinceMs: number): Promise<number> {
   }
 }
 
+/** true se l'utente si è opposto al seguito commerciale; in caso di errore di lettura lo esclude per prudenza. */
+export async function objectsToLeadsDigest(uid: string): Promise<boolean> {
+  try {
+    const data = (await getDb().collection("users").doc(uid).get()).data();
+    return data?.leadsDigestOptOut === true || data?.marketingUnsubscribedAt != null;
+  } catch (error) {
+    logSafeWarning("LEADS_DIGEST_OPT_OUT_READ_FAILED", error);
+    return true;
+  }
+}
+
 async function withContact(uid: string, build: () => Omit<DigestLead, "email" | "name">): Promise<DigestLead | null> {
+  if (await objectsToLeadsDigest(uid)) return null;
   const user = await getAuthEmailAndName(uid, "LEADS_DIGEST");
   if (!user) return null;
   return { email: user.email, name: user.name, ...build() };

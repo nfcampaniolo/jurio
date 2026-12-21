@@ -146,6 +146,7 @@ describe("ToolHome", () => {
     expect(screen.getByText(/per estremi \(numero o ECLI\)/)).toBeInTheDocument();
     expect(screen.getByText("Riservatezza dei documenti")).toBeInTheDocument();
     expect(screen.getByText(/non viene salvato sui server Jurio/)).toBeInTheDocument();
+    expect(screen.getByText(/commenti iniziano con \[Jurio AI\]/)).toBeInTheDocument();
   });
 });
 

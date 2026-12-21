@@ -17,6 +17,7 @@ import type { DeepAnalysisSession, PrecedenteReperito } from "../hooks/types";
 import { ArgomentazioneItem } from "./ArgomentazioneItem";
 import { OrientamentoItem, type MappedOrientamento } from "./OrientamentoItem";
 import { PrecedenteChip } from "./PrecedenteChip";
+import { AI_CONTENT_ATTRIBUTES, AI_DOCUMENT_NOTICE, copyAiGeneratedText } from "@/shared/services/aiDisclosure";
 
 interface ReportSintesiProps {
   session: DeepAnalysisSession;
@@ -114,7 +115,8 @@ CONCLUSIONI OPERATIVE
 ${conclusioniParsed.cleanText}
     `.trim();
 
-    await navigator.clipboard.writeText(testo);
+    // Testo generato dall'AI: si copia marcato come tale (AI Act, art. 50(2)).
+    await copyAiGeneratedText(testo);
     setCopiato(true);
     setTimeout(() => setCopiato(false), 2000);
   };
@@ -145,7 +147,7 @@ ${conclusioniParsed.cleanText}
   const conclusioniMappedRefs = mapRefsToObjects(conclusioniParsed.rawRefs);
 
   return (
-    <div className="mx-auto max-w-3xl bg-(--color-surface) rounded-xl border border-(--color-border) shadow-xs overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700 print:border-none print:shadow-none print:bg-white print:text-black print:max-w-none">
+    <div {...AI_CONTENT_ATTRIBUTES} className="mx-auto max-w-3xl bg-(--color-surface) rounded-xl border border-(--color-border) shadow-xs overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700 print:border-none print:shadow-none print:bg-white print:text-black print:max-w-none">
       
       {/* HEADER AZIONI */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-(--color-border) bg-(--color-bg) px-8 py-4 print:hidden">
@@ -187,6 +189,10 @@ ${conclusioniParsed.cleanText}
           </h1>
           <p className="text-xs text-(--color-muted) font-light print:text-gray-600">
             Pratica: {session.title || "Approfondimento"} · Fonti esaminate: {fontiValide.length}
+          </p>
+          {/* AI Act, art. 50: visibile anche nel PDF esportato con la stampa. */}
+          <p className="text-[11px] text-(--color-muted) print:text-gray-600" role="note">
+            {AI_DOCUMENT_NOTICE}
           </p>
         </header>
 

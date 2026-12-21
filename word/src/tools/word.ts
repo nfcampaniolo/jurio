@@ -1,3 +1,4 @@
+/* global console */
 /// <reference types="office-js" />
 
 /**
@@ -92,10 +93,71 @@ export async function insertFootnote(text: string): Promise<void> {
   });
 }
 
-export async function insertCommentOnSelection(text: string): Promise<void> {
+// ─────────────────────────────────────────────
+// TESTO GENERATO DALL'AI (AI Act, art. 50(2))
+// ─────────────────────────────────────────────
+// Il testo generato che entra nel documento resta riconoscibile da una macchina:
+// - il testo inserito sta in un controllo contenuto nascosto con tag AI_CONTENT_TAG (nel .docx è un
+//   <w:sdt> con <w:tag w:val="jurio-ai-generated"/>), invisibile per chi legge e scrive;
+// - i commenti iniziano con AI_COMMENT_PREFIX (i commenti non hanno tag);
+// - il documento riceve la proprietà personalizzata AI_DOC_PROPERTY, dove Word la supporta (WordApi 1.3).
+// Se Word rifiuta la marcatura (documento protetto, versione vecchia) il testo resta inserito.
+
+export const AI_CONTENT_TAG = "jurio-ai-generated";
+export const AI_CONTENT_TITLE = "Testo generato con AI (Jurio)";
+export const AI_COMMENT_PREFIX = "[Jurio AI]";
+export const AI_DOC_PROPERTY = "JurioAIGenerated";
+
+function supports(set: string, version: string): boolean {
+  try {
+    return Boolean(Office?.context?.requirements?.isSetSupported(set, version));
+  } catch {
+    return false;
+  }
+}
+
+/** Testo di un commento generato dall'AI, con il prefisso che lo identifica (una sola volta). */
+export function aiCommentText(text: string): string {
+  return text.startsWith(AI_COMMENT_PREFIX) ? text : `${AI_COMMENT_PREFIX} ${text}`;
+}
+
+async function markAsAiGenerated(context: Word.RequestContext, range?: Word.Range): Promise<void> {
+  try {
+    if (range) {
+      const control = range.insertContentControl();
+      control.tag = AI_CONTENT_TAG;
+      control.title = AI_CONTENT_TITLE;
+      control.appearance = "Hidden";
+    }
+    if (supports("WordApi", "1.3")) {
+      context.document.properties.customProperties.add(AI_DOC_PROPERTY, "true");
+    }
+    await context.sync();
+  } catch (error) {
+    console.warn("[AI_MARKING] marcatura del testo generato non riuscita:", error);
+  }
+}
+
+/** Sostituisce la selezione con un testo generato dall'AI, marcato come tale. */
+export async function replaceSelectionWithAiText(text: string): Promise<void> {
   assertWord();
   await Word.run(async (context) => {
-    context.document.getSelection().insertComment(text);
+    const range = context.document.getSelection().insertText(text, Word.InsertLocation.replace);
     await context.sync();
+    await markAsAiGenerated(context, range);
+  });
+}
+
+/** Commento generato dall'AI su un range (o sulla selezione), con il prefisso AI_COMMENT_PREFIX. */
+export async function insertAiComment(
+  text: string,
+  target?: (context: Word.RequestContext) => Word.Range
+): Promise<void> {
+  assertWord();
+  await Word.run(async (context) => {
+    const range = target ? target(context) : context.document.getSelection();
+    range.insertComment(aiCommentText(text));
+    await context.sync();
+    await markAsAiGenerated(context);
   });
 }

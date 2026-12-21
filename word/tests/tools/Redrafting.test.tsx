@@ -70,6 +70,8 @@ describe("Redrafting (Riscrivi)", () => {
     await waitFor(() =>
       expect(word.selection.insertText).toHaveBeenCalledWith("Bozza rivista dall'avvocato", "Replace")
     );
+    // Il testo inserito resta riconoscibile come generato dall'AI (AI Act, art. 50(2)).
+    await waitFor(() => expect(word.selection.inserted[0]?.contentControls[0]?.tag).toBe("jurio-ai-generated"));
   });
 
   it("può appuntare la proposta come commento", async () => {
@@ -81,7 +83,7 @@ describe("Redrafting (Riscrivi)", () => {
     await screen.findByDisplayValue("Bozza");
     fireEvent.click(screen.getByRole("button", { name: /Appunta come Commento/ }));
     await waitFor(() =>
-      expect(word.selection.insertComment).toHaveBeenCalledWith("[PROPOSTA RE-DRAFTING]\n\nBozza")
+      expect(word.selection.insertComment).toHaveBeenCalledWith("[Jurio AI] [PROPOSTA RE-DRAFTING]\n\nBozza")
     );
   });
 

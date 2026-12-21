@@ -536,7 +536,7 @@ describe("Search (Ricerca e inserimento)", () => {
     writeMemoryState("search_testoQuote", "Sintesi approvata");
     render(<Search />);
     fireEvent.click(screen.getByRole("button", { name: "Commento" }));
-    await waitFor(() => expect(word.selection.insertComment).toHaveBeenCalledWith("Sintesi approvata"));
+    await waitFor(() => expect(word.selection.insertComment).toHaveBeenCalledWith("[Jurio AI] Sintesi approvata"));
   });
 
   it("non scrive il contesto nel localStorage", () => {

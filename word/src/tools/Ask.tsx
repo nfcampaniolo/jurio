@@ -20,7 +20,7 @@ import FonteCard from "./FonteCard";
 import { useMemoryState } from "./memoryState";
 import { readSseStream } from "./sse";
 import { Fonte } from "./types";
-import { insertCommentOnSelection, readDocumentText, readSelectionText } from "./word";
+import { insertAiComment, readDocumentText, readSelectionText } from "./word";
 
 type Contesto = "selection" | "document" | "none";
 
@@ -150,7 +150,7 @@ const Ask: React.FC = () => {
 
   const commenta = async (text: string) => {
     try {
-      await insertCommentOnSelection(text);
+      await insertAiComment(text);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Impossibile inserire il commento.");
     }

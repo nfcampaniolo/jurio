@@ -246,6 +246,7 @@ describe("Review (Analisi conformità)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Appunta a margine" }));
       await waitFor(() => expect(word.foundRanges[0]?.insertComment).toHaveBeenCalled());
       const comment = word.foundRanges[0].insertComment.mock.calls[0][0] as string;
+      expect(comment.startsWith("[Jurio AI] ")).toBe(true);
       expect(comment).toContain("[SEMAFORO ROSSO]");
       expect(comment).toContain("ORIENTAMENTO:\nOrientamento consolidato");
       expect(comment).toContain(`Link: https://jurio.it/giurisprudenza/${UUID}`);

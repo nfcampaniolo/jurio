@@ -16,6 +16,7 @@ import type { DueDiligenceData } from "./RenderDueDiligence";
 import type { PreparazioneCasoData } from "./RenderPreparazioneCaso";
 import type { Sentenza, Ordinanza, Decreto, DocumentoGiurisprudenzaGenerico } from "@/interfaces/interfaces";
 import { isFonteAmmessa } from "@/features/document/constants/fontiAmmesse";
+import { AI_CONTENT_ATTRIBUTES, AI_DOCUMENT_NOTICE } from "@/shared/services/aiDisclosure";
 
 // L'unione dei tipi ora è sicura
 type JurioDocument = Sentenza | Ordinanza | Decreto | DocumentoGiurisprudenzaGenerico | Record<string, unknown>;
@@ -69,6 +70,8 @@ export const MassimaCard: React.FC<Props> = ({ result, file, share, uid = "", id
   const shouldShowSidebar = file && (documentName || 'organo_giudicante' in result) && canShowSidebarBySource;
   // Se il PDF originale non è mostrabile (fonte non ammessa o file assente), si mostra il testo integrale anonimizzato
   const shouldShowTestoIntegrale = isGiurisprudenzaRoute && Boolean(id) && !shouldShowSidebar;
+  // Fuori da /giurisprudenza la scheda è l'analisi AI di un documento dell'utente (AI Act, art. 50).
+  const isAiAnalysis = !isGiurisprudenzaRoute;
 
   return (
     <div className="flex flex-col lg:flex-row items-start gap-8 m-3">
@@ -81,7 +84,11 @@ export const MassimaCard: React.FC<Props> = ({ result, file, share, uid = "", id
           docGenerico={isGenerico ? (result as unknown as DocumentoGiurisprudenzaGenerico) : null} 
         />
 
-        <div className="mt-6">
+        {isAiAnalysis && (
+          <p className="text-[11px] text-(--color-muted)" role="note">{AI_DOCUMENT_NOTICE}</p>
+        )}
+
+        <div className="mt-6" {...(isAiAnalysis ? AI_CONTENT_ATTRIBUTES : {})}>
           {getRenderer()}
         </div>
       </div>

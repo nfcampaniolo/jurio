@@ -11,6 +11,7 @@ import { ConfirmModal } from "@/shared/components/ConfirmModal";
 import { ATTACHMENT_REQUIRED_ERROR } from "../utils/attachmentMention";
 import type { AttachedDocument } from "@/interfaces/interfaces";
 import type { DeepAnalysisConfig, PrecedenteReperito } from "../hooks/types";
+import { AI_CONTENT_ATTRIBUTES, AI_INTERACTION_NOTICE } from "@/shared/services/aiDisclosure";
 
 interface Props {
   sessioneId: string | null;
@@ -263,6 +264,9 @@ export const WorkspaceIndagine: React.FC<Props> = ({
           )}
 
           {activeSession?.status === "review" && activeSession?.mappaDialettica && !isCompleted && (
+            // AI Act, art. 50: inquadramento e mappa dialettica sono generati dall'AI.
+            <div {...AI_CONTENT_ATTRIBUTES} className="space-y-3">
+            <p className="text-[11px] text-(--color-muted)" role="note">{AI_INTERACTION_NOTICE}</p>
             <ReviewPhase
               activeSession={activeSession}
               messaggioEsito={messaggioEsito}
@@ -278,6 +282,7 @@ export const WorkspaceIndagine: React.FC<Props> = ({
               avviaGenerazioneSintesi={handleGeneraSintesi}
               fontiApprovateCount={fontiApprovateCount}
             />
+            </div>
           )}
 
           {((activeSession?.status === "completed" || isCompleted) && activeSession?.sintesiStrategica) && (

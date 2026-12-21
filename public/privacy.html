@@ -19,8 +19,8 @@
     mode: "production",
 
     document: {
-      version: "1.4",
-      lastUpdated: "18/12/2026"
+      version: "1.5",
+      lastUpdated: "21/12/2026"
     },
 
     controller: {
@@ -55,7 +55,7 @@
         "Con l'eliminazione dell'account dal profilo sono cancellati, lato server, i dati dell'account, i contenuti, i file caricati e le email di servizio in coda; restano solo i dati di fatturazione, l'impronta della prova gratuita e il registro dei consensi cookie, per i tempi indicati.",
       teamLog: "12 mesi per il registro delle attività del team",
       emails: "30 giorni per le copie tecniche delle email inviate",
-      reports: "90 giorni per i report mensili di utilizzo, con i testi pseudonimizzati",
+      reports: "90 giorni per i report mensili sul controllo qualità, con i testi pseudonimizzati",
       trialClaims:
         "24 mesi dall'attivazione della prova gratuita, poi cancellazione automatica. Si conserva solo un'impronta cifrata dell'email, da cui non si ricava l'indirizzo, anche dopo l'eliminazione dell'account, per evitare che la prova venga ripetuta.",
       billing:
@@ -69,7 +69,7 @@
 
     options: {
       marketing: true,
-      profiling: false,
+      profiling: true,
       automatedDecision: false,
       nonEuTransfers: true,
       thirdPartyData: true
@@ -141,6 +141,7 @@
                 <li>dati d'uso e di prestazione dell'area riservata, solo con il consenso alla categoria Statistiche;</li>
                 <li>le scelte sui cookie, associate a un codice casuale (registro dei consensi);</li>
                 <li>le accettazioni e i consensi dati nell'account (informativa, Termini, comunicazioni, email promozionali), con data, origine della scelta e versione dei documenti, comprese le revoche (registro dei consensi dell'account);</li>
+                <li>dati sull'uso del piano, come scadenza della prova o dell'abbonamento, numero di richieste e collegamento di Jurio a un assistente AI;</li>
                 <li>documenti, testi, prompt e altri contenuti inseriti dall'utente nel servizio.</li>
               </ul>
               <p>
@@ -184,6 +185,23 @@
                   adempimento di un obbligo legale, art. 6, par. 1, lett. c) e art. 7, par. 1 GDPR, e legittimo interesse
                   a dimostrare l'accettazione dei Termini, art. 6, par. 1, lett. f) GDPR.
                 </li>
+                <li>
+                  <strong>Controllo qualità del servizio</strong>: ogni mese il team esamina un report con le conversazioni
+                  e le analisi approfondite del mese precedente, per trovare risposte errate, interrotte o poco pertinenti e
+                  correggere il servizio. Nei report nomi, email e altri dati personali sono pseudonimizzati; li leggono solo
+                  gli amministratori e sono cancellati dopo 90 giorni; con l'eliminazione dell'account l'utente è tolto anche dai report esistenti.
+                  Base giuridica: legittimo interesse del Titolare a garantire un servizio corretto e sicuro, art. 6, par. 1, lett. f) GDPR.
+                  Ci si può opporre scrivendo a <a data-email="controller.email" href="#"></a>.
+                </li>
+                <li>
+                  <strong>Seguito commerciale</strong>: il team riceve ogni giorno un riepilogo interno con nome ed email
+                  degli utenti la cui prova è in scadenza o collegata a un assistente AI, di chi senza un piano prova
+                  ancora a usare Jurio e dei clienti con l'abbonamento in scadenza, con il numero di richieste e di attività
+                  (vedi Profilazione). Serve a offrire assistenza e a proporre il piano adatto.
+                  Base giuridica: legittimo interesse del Titolare, art. 6, par. 1, lett. f) GDPR.
+                  Chi si oppone, scrivendo a <a data-email="controller.email" href="#"></a> o usando il link di disiscrizione
+                  delle email promozionali, non compare più nel riepilogo.
+                </li>
                 <li data-section="marketing" hidden>
                   <strong>Email promozionali e offerte</strong>, solo a chi lo ha scelto nel profilo:
                   consenso dell'interessato, art. 6, par. 1, lett. a) GDPR, revocabile in ogni momento dal profilo
@@ -205,6 +223,7 @@
                 <li><strong>Invio delle email:</strong> <span data-config="service.email"></span></li>
               </ul>
               <p style="margin-top: 1rem;"><strong style="color: var(--color-primary);">Trattamenti AI:</strong> <span data-config="service.aiTraining"></span> Gli strumenti AI producono supporto informativo e non adottano per conto del Titolare decisioni con effetti giuridici sull'utente.</p>
+              <p>I contenuti generati dall'AI sono indicati come tali nel servizio; quando vengono copiati o inseriti in un documento Word portano una marcatura leggibile da una macchina (un attributo nel testo copiato, un controllo contenuto nascosto o il prefisso "[Jurio AI]" nei commenti), come richiede l'art. 50 del Regolamento (UE) 2024/1689 sull'intelligenza artificiale. La marcatura non contiene dati personali.</p>
             </section>
 
             <section data-section="thirdPartyData" hidden>
@@ -241,7 +260,7 @@
                 <li><strong>Eliminazione dell'account:</strong> <span data-config="retention.accountDeletion"></span></li>
                 <li><strong>Registro delle attività del team:</strong> <span data-config="retention.teamLog"></span></li>
                 <li><strong>Email di servizio:</strong> <span data-config="retention.emails"></span></li>
-                <li><strong>Report di utilizzo:</strong> <span data-config="retention.reports"></span></li>
+                <li><strong>Report sul controllo qualità:</strong> <span data-config="retention.reports"></span></li>
                 <li><strong>Prova gratuita già usata:</strong> <span data-config="retention.trialClaims"></span></li>
                 <li><strong>Dati di fatturazione:</strong> <span data-config="retention.billing"></span></li>
                 <li><strong>Log tecnici e sicurezza:</strong> <span data-config="retention.logs"></span></li>
@@ -284,8 +303,12 @@
             <section data-section="profiling" hidden>
               <h2>Profilazione</h2>
               <p>
-                I dati sono utilizzati per finalità di profilazione nei limiti descritti in questa informativa
-                e secondo la base giuridica applicabile.
+                Il riepilogo del seguito commerciale (vedi Finalità) ordina gli utenti in prova in base all'attività
+                (richieste dall'assistente AI collegato e attività sulla piattaforma) per decidere chi contattare per primo.
+                È una forma limitata di profilazione: la leggono solo persone del team, non produce decisioni automatizzate
+                né effetti giuridici e non modifica piani o prezzi. Base giuridica: legittimo interesse, art. 6, par. 1, lett. f) GDPR;
+                ci si può opporre in ogni momento come indicato sopra (art. 21 GDPR). Non sono usati strumenti di profilazione
+                pubblicitaria.
               </p>
             </section>
 
