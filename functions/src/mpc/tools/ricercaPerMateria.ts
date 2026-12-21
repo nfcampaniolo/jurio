@@ -11,6 +11,10 @@ export function registerRicercaPerMateria(server: McpServer, authHeader: string)
       title: "Ricerca per Area Giuridica o Sottocategoria",
       description:
         "Trova sentenze filtrate per materia (MACRO-AREA o SOTTOCATEGORIA).\n" +
+        "È un filtro, non una ricerca per pertinenza: i risultati sono ordinati per data, dal più recente, e includono " +
+        "ogni provvedimento classificato nella materia, anche quando la massima riguarda una questione diversa " +
+        "(es. una sentenza in tema di reformatio in peius resa in un processo per bancarotta). " +
+        "Per trovare i precedenti più pertinenti a una questione usa ricercaSemantica.\n" +
         "Se cerchi per macro-area, DEVI usare uno dei seguenti valori esatti: '" +
         NOMI_AREE +
         "'.",
@@ -52,8 +56,11 @@ export function registerRicercaPerMateria(server: McpServer, authHeader: string)
           };
         }
 
+        const intestazione =
+          `${docs.length} ${docs.length === 1 ? "provvedimento" : "provvedimenti"} per la materia '${termine.trim()}', ordinati per data (dal più recente), ` +
+          "non per pertinenza. Per i precedenti più pertinenti a una questione usa ricercaSemantica.";
         const formatted = docs.map((doc) => formatDocument(doc)).join("\n\n---\n\n");
-        return { content: [{ type: "text", text: formatted }] };
+        return { content: [{ type: "text", text: `${intestazione}\n\n${formatted}` }] };
       } catch (error: unknown) {
         return {
           content: [

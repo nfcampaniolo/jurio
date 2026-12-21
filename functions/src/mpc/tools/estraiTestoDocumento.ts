@@ -44,9 +44,10 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
         "Restituisce l'estratto anonimizzato di un provvedimento memorizzato su Jurio a partire dal suo URL pubblico.\n" +
         "I nomi delle persone fisiche (parti, difensori) sono sostituiti con [omissis].\n" +
         `DOCUMENTI LUNGHI: il testo è restituito in parti da massimo ${fmt(MAX_CHARS_PER_PARTE)} caratteri. ` +
-        "L'intestazione della risposta indica 'Parte N di M'. Se N < M, per leggere il seguito DEVI richiamare " +
-        "lo strumento con lo stesso 'url' e 'parte' = N+1, ripetendo finché non arrivi alla parte M " +
-        "(che riporta 'fine del documento').",
+        "L'intestazione della risposta indica sempre 'Parte N di M', anche quando M = 1. Se N < M, per leggere il seguito " +
+        "DEVI richiamare lo strumento con lo stesso 'url' e 'parte' = N+1, ripetendo finché non arrivi alla parte M " +
+        "(che riporta 'fine del documento'). Il numero di pagine nell'intestazione è quello del PDF originale, " +
+        "non il numero di parti.",
       inputSchema: {
         url: z
           .string()
@@ -100,31 +101,30 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
       const totaleParti = parti.length;
       const richiesta = parte ?? 1;
 
+      // Le "parti" sono i blocchi di testo restituiti da questo tool; le "pagine" sono quelle del PDF.
+      // Le due unità restano distinte in ogni messaggio, anche quando il testo sta in una sola parte.
+      const partiTesto = `${totaleParti} ${totaleParti === 1 ? "parte" : "parti"}`;
+      const pagineTesto = pagine > 0 ? `PDF di ${pagine} ${pagine === 1 ? "pagina" : "pagine"}` : "PDF";
+
       if (richiesta > totaleParti) {
         return {
           content: [
             {
               type: "text",
-              text: `La parte richiesta non esiste. Il documento ha ${totaleParti} ${totaleParti === 1 ? "parte" : "parti"}.`,
+              text:
+                `La parte ${richiesta} non esiste: il testo di questo provvedimento è diviso in ${partiTesto} ` +
+                `(${pagineTesto}). Richiedi una parte da 1 a ${totaleParti}.`,
             },
           ],
           isError: true,
         };
       }
 
-      if (totaleParti === 1) {
-        return {
-          content: [
-            { type: "text", text: `ESTRAZIONE COMPLETATA (Pagine: ${pagine})\n${AVVISO_ANONIMIZZAZIONE}\n\n${fullText}` },
-          ],
-        };
-      }
-
       const ultima = richiesta === totaleParti;
       const header =
-        `ESTRAZIONE COMPLETATA (Pagine: ${pagine}) — Parte ${richiesta} di ${totaleParti}` +
+        `ESTRAZIONE COMPLETATA — Parte ${richiesta} di ${totaleParti}` +
         (ultima ? " — fine del documento" : "") +
-        ` (testo totale: ${fmt(fullText.length)} caratteri)\n${AVVISO_ANONIMIZZAZIONE}`;
+        ` (${pagineTesto}; testo totale: ${fmt(fullText.length)} caratteri)\n${AVVISO_ANONIMIZZAZIONE}`;
       const footer = ultima
         ? ""
         : `\n\n[Continua: richiama estrattoAnonimizzato con lo stesso url e parte: ${richiesta + 1}]`;

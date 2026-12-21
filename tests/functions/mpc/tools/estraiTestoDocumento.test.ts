@@ -46,8 +46,11 @@ describe("registerEstraiTestoDocumento", () => {
       { storagePath: "sentences/8c0893ca-5a7a-471a-9ed0-128ab34d0bfa.pdf", format: "readable" }
     );
 
-    expect(result.content[0].text).toContain("ESTRAZIONE COMPLETATA (Pagine: 12)");
+    expect(result.content[0].text).toContain(
+      "ESTRAZIONE COMPLETATA — Parte 1 di 1 — fine del documento (PDF di 12 pagine; testo totale: 14 caratteri)"
+    );
     expect(result.content[0].text).toContain("testo estratto");
+    expect(result.content[0].text).not.toContain("[Continua");
   });
 
   it("returns an error when URL does not include a valid document id", async () => {
@@ -103,7 +106,21 @@ describe("registerEstraiTestoDocumento", () => {
 
     const outOfRange = await handler({ url: "https://jurio.it/giurisprudenza/abc123", parte: 4 });
     expect(outOfRange.isError).toBe(true);
-    expect(outOfRange.content[0].text).toBe("La parte richiesta non esiste. Il documento ha 3 parti.");
+    expect(outOfRange.content[0].text).toBe(
+      "La parte 4 non esiste: il testo di questo provvedimento è diviso in 3 parti (PDF di 40 pagine). Richiedi una parte da 1 a 3."
+    );
+  });
+
+  it("keeps parts and PDF pages apart in the out-of-range message of a single-part document", async () => {
+    const { handler } = setup();
+    mocks.mcpFetch.mockResolvedValue({ data: { pages: 6, text: "testo breve" } });
+
+    const result = await handler({ url: "https://jurio.it/giurisprudenza/abc123", parte: 99 });
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toBe(
+      "La parte 99 non esiste: il testo di questo provvedimento è diviso in 1 parte (PDF di 6 pagine). Richiedi una parte da 1 a 1."
+    );
   });
 
   it("splitInParti preserves all content and prefers paragraph boundaries", () => {

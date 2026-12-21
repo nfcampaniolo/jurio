@@ -37,7 +37,10 @@ describe("registerRicercaPerMateria", () => {
 
     expect(server.registerTool).toHaveBeenCalledWith("ricercaPerMateria", expect.any(Object), expect.any(Function));
     expect(mocks.findBySottocategoriaAdmin).toHaveBeenCalledWith("Diritto Penale", 21, {});
-    expect(result.content[0].text).toBe("formatted:one\n\n---\n\nformatted:two");
+    expect(result.content[0].text).toBe(
+      "2 provvedimenti per la materia 'Diritto Penale', ordinati per data (dal più recente), non per pertinenza. " +
+        "Per i precedenti più pertinenti a una questione usa ricercaSemantica.\n\nformatted:one\n\n---\n\nformatted:two"
+    );
   });
 
   it("returns authorization failures without starting a search", async () => {
