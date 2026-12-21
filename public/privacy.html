@@ -3,6 +3,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="application-name" content="Jurio">
@@ -38,11 +39,11 @@
     service: {
       hosting: "Google Cloud / Firebase (autenticazione, database, archiviazione file e funzioni server)",
       payment: "Stripe",
-      ai: "Google Vertex AI/Gemini, API OpenAI (ricerca, embedding e funzionalità di supporto), Google Cloud Speech-to-Text; DeepSeek API e Tavily possono essere usati in specifiche funzioni o flussi amministrativi",
+      ai: "Google Vertex AI/Gemini nell'Unione europea (AI generativa), API OpenAI (embedding per la ricerca, con i dati personali pseudonimizzati), Google Cloud Speech-to-Text nell'Unione europea (dettatura), Tavily (ricerca web, con query prive di dati personali); DeepSeek API, con OpenAI come riserva, solo per la redazione interna delle massime dei provvedimenti, senza contenuti degli utenti",
       analytics: "Google Analytics per Firebase e Firebase Performance Monitoring (Google Ireland Ltd), solo nell'area riservata e solo con il consenso alla categoria Statistiche; sul sito pubblico non sono usati strumenti di statistica, pubblicità o profilazione",
       email: "Amazon Web Services EMEA SARL (Amazon SES, data center nell'Unione europea) per l'invio delle email di servizio e, a chi ha dato il consenso, delle comunicazioni promozionali",
       aiTraining:
-        "In base alla funzionalità richiesta, i testi, i documenti, le query o l'audio necessari possono essere trasmessi ai servizi AI indicati. Le condizioni di conservazione, uso dei dati e localizzazione dipendono dal servizio, dall'account e dai termini applicabili; non viene formulata una garanzia generale di zero retention o di esclusione dall'addestramento per tutti i fornitori.",
+        "Il Titolare non usa i contenuti degli utenti (ricerche, conversazioni, documenti caricati, testi inviati dall'add-in Word, audio della dettatura) per addestrare modelli di intelligenza artificiale, propri o di terzi. I fornitori AI ricevono questi contenuti solo per eseguire la funzione richiesta e, in base ai rispettivi contratti, non li usano per addestrare i propri modelli: Google Vertex AI per il divieto di addestramento previsto dai termini di Google Cloud; le API di OpenAI, che non usano i dati dei clienti per l'addestramento senza un'adesione espressa, non data dal Titolare; Google Cloud Speech-to-Text, senza adesione al programma di raccolta dei dati per il miglioramento dei modelli. I fornitori possono conservare i dati per un tempo limitato per il funzionamento del servizio e la prevenzione degli abusi (per esempio la memoria cache di Google Vertex AI, fino a 24 ore, e i controlli antiabuso di OpenAI, fino a 30 giorni): non si garantisce quindi l'assenza di qualsiasi conservazione presso ogni fornitore.",
       internationalTransfers:
         "I dati possono essere trattati in Italia, nello Spazio Economico Europeo o in altri Paesi in funzione del fornitore, della funzione utilizzata e della configurazione applicabile. Quando ricorre un trasferimento verso un Paese terzo, il Titolare si avvale del meccanismo previsto dal GDPR per il caso concreto (ad esempio decisione di adeguatezza o garanzie appropriate). Per informazioni sulle garanzie applicabili alla specifica richiesta è possibile contattare il Titolare."
     },
@@ -117,12 +118,16 @@
               <h2>Titolare del trattamento</h2>
               <p>Il Titolare del trattamento è:</p>
               <ul>
-                <li><strong><span data-config="controller.name"></span></strong></li>
-                <li>Indirizzo: <span data-config="controller.address"></span></li>
+                <li><strong><span data-entity="name">Jurio</span></strong></li>
+                <li>Indirizzo: <span data-entity="address">Torino, Italia</span></li>
+                <li data-entity-if="vatNumber" hidden>P.IVA: <span data-entity="vatNumber"></span></li>
+                <li data-entity-if="taxCode" hidden>Codice fiscale: <span data-entity="taxCode"></span></li>
+                <li data-entity-if="rea" hidden>REA: <span data-entity="rea"></span></li>
+                <li data-entity-if="pec" hidden>PEC: <a data-entity-email="pec" href="#"></a></li>
               </ul>
               <div class="contact">
                 Per richieste relative al trattamento dei dati e all'esercizio dei diritti:
-                <a data-email="controller.email" href="#"></a>.
+                <a data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
               </div>
 
               <div data-dpo-block style="display:none; margin-top: 1rem;">
@@ -285,7 +290,7 @@
               </p>
               <p>
                 Le richieste possono essere inviate a
-                <a data-email="controller.email" href="#"></a>.
+                <a data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
                 La richiesta viene normalmente riscontrata entro un mese; il termine può essere prorogato nei casi e con le modalità previste dall'art. 12 GDPR. Alcuni diritti si applicano solo quando ne ricorrono i presupposti di legge. L'interessato può inoltre proporre reclamo al <a href="https://www.garanteprivacy.it/">Garante per la protezione dei dati personali</a>
                 o all'autorità di controllo competente.
               </p>

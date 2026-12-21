@@ -11,6 +11,8 @@ import { reportDeepAnalysisProgress } from "./_progress";
 import { ATTACHMENT_REQUIRED_MESSAGE, mentionsAttachment } from "./_attachments";
 import { logSafeError } from "../../_logging";
 import { withPseudonymization } from "../../privacy/pseudonymization";
+import type { FirestoreEvent, QueryDocumentSnapshot } from "firebase-functions/v2/firestore";
+import { STALE_PROCESSING_MS, initialDispatchRef, jobDispatchData } from "./_jobs";
 import {
   createDeepAnalysisCorrelationId,
   getSafeErrorType,
@@ -225,6 +227,8 @@ export async function executeDeepAnalysis(req: Request, res: Response): Promise<
           }),
         };
         transaction.set(sessionRef, sanitize(queuedSession), { merge: true });
+        // Fa partire il job (trigger startDeepAnalysisJob): una sola volta, alla creazione.
+        transaction.create(initialDispatchRef(sessionRef, job.id), jobDispatchData(job.id, action, "queued"));
       });
     } catch (error) {
       if (error instanceof Error && error.message === "ANALYSIS_ALREADY_RUNNING") {
@@ -254,11 +258,25 @@ export async function executeDeepAnalysis(req: Request, res: Response): Promise<
  * modello, embedding e Tavily riceverebbero quesito e documenti in chiaro. Un solo vault per
  * tutto il job, così la stessa persona ha lo stesso segnaposto in ogni fase.
  */
-export async function processDeepAnalysisJob(sessionId: string): Promise<void> {
-  return withPseudonymization({}, () => runDeepAnalysisJob(sessionId));
+export async function processDeepAnalysisJob(sessionId: string, expectedJobId?: string): Promise<void> {
+  return withPseudonymization({}, () => runDeepAnalysisJob(sessionId, expectedJobId));
 }
 
-async function runDeepAnalysisJob(sessionId: string): Promise<void> {
+/** Trigger startDeepAnalysisJob: un avvio nuovo in job_dispatches (vedi _jobs.ts). */
+export async function handleDeepAnalysisDispatch(
+  event: FirestoreEvent<QueryDocumentSnapshot | undefined, { sessionId: string; dispatchId: string }>,
+): Promise<void> {
+  const dispatch = event.data;
+  if (!dispatch) return;
+  const jobId: unknown = dispatch.data()?.jobId;
+  // L'avvio è solo un segnale: si cancella subito, così non resta orfano se poi l'utente cancella
+  // la sessione. I doppioni li ferma la transazione di avvio, non questo documento.
+  await dispatch.ref.delete().catch((error: unknown) => logSafeError("[DEEP_ANALYSIS] avvio non cancellato", error));
+  if (typeof jobId !== "string") return;
+  await processDeepAnalysisJob(event.params.sessionId, jobId);
+}
+
+async function runDeepAnalysisJob(sessionId: string, expectedJobId?: string): Promise<void> {
   const sessionRef = db.collection("deep_analysis_sessions").doc(sessionId);
   const job = await db.runTransaction(async (transaction) => {
     const sessionSnap = await transaction.get(sessionRef);
@@ -267,9 +285,11 @@ async function runDeepAnalysisJob(sessionId: string): Promise<void> {
     const session = sessionSnap.data() ?? {};
     const currentJob = session.job as DeepAnalysisJob | undefined;
     if (!currentJob || (currentJob.status !== "queued" && currentJob.status !== "processing")) return null;
+    // Un avvio vecchio non esegue il job successivo della stessa sessione: ha il suo avvio.
+    if (expectedJobId && currentJob.id !== expectedJobId) return null;
     if (currentJob.status === "processing") {
       const startedAt = currentJob.startedAt as admin.firestore.Timestamp | undefined;
-      if (!startedAt || Date.now() - startedAt.toMillis() < 10 * 60 * 1000) return null;
+      if (!startedAt || Date.now() - startedAt.toMillis() < STALE_PROCESSING_MS) return null;
     }
     if ((currentJob.attemptCount ?? 0) >= 3) {
       return { ...currentJob, terminal: true, session };

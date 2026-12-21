@@ -3,6 +3,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="application-name" content="Jurio">
@@ -31,10 +32,6 @@
           // Deve coincidere con TERMS_VERSION in StripeCheckout.tsx e nell'email di acquisto (c'è un test).
           version: "2.1",
           lastUpdated: "21/12/2026"
-        },
-        provider: {
-          name: "Jurio",
-          email: "contatti@jurio.it"
         },
         payment: {
           gateway: "Stripe"
@@ -80,7 +77,7 @@
                         <section id="art-1">
                             <h2>Art. 1 – Definizioni e parti del contratto</h2>
                             <p>
-                                <strong>Titolare / Fornitore:</strong> <strong><span data-config="provider.name">Jurio</span></strong> (di seguito anche il "Titolare"), che sviluppa e gestisce la piattaforma. Per comunicazioni: <a data-email="provider.email" href="mailto:contatti@jurio.it" style="font-weight: 600; text-decoration: underline; text-underline-offset: 3px;">contatti@jurio.it</a>.
+                                <strong>Titolare / Fornitore:</strong> <strong><span data-entity="name">Jurio</span></strong><span data-entity-if="details" hidden> (<span data-entity-details></span>)</span> (di seguito anche il "Titolare"), che sviluppa e gestisce la piattaforma. Per comunicazioni: <a data-entity-email="email" href="mailto:contatti@jurio.it" style="font-weight: 600; text-decoration: underline; text-underline-offset: 3px;">contatti@jurio.it</a>.
                             </p>
                             <p>
                                 <strong>Utente:</strong> il soggetto che accede, si registra e utilizza il Servizio per finalità di studio, ricerca o supporto alla propria attività professionale.
@@ -214,7 +211,7 @@
                             <h2>Allegato – Modulo tipo di recesso</h2>
                             <p>Compilare e restituire il presente modulo solo se si desidera recedere dal contratto (art. 4).</p>
                             <div class="modulo-recesso">
-                                <p>Destinatario: <strong>Jurio</strong> – <a href="mailto:contatti@jurio.it">contatti@jurio.it</a></p>
+                                <p>Destinatario: <strong data-entity="name">Jurio</strong> – <a data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a></p>
                                 <p>Con la presente io/noi (*) notifico/notifichiamo (*) il recesso dal mio/nostro (*) contratto per la fornitura del seguente servizio: licenza Jurio, piano ______________________</p>
                                 <p>Acquistato il: ______________ &nbsp; Numero d'ordine: ______________________</p>
                                 <p>Nome del/dei consumatore/i: ______________________________________</p>
@@ -233,7 +230,8 @@
 
     <footer style="padding: 2rem 0; text-align: center; color: var(--color-muted); font-size: 0.85rem;">
         <div class="container">
-            <span>© <span id="currentYear"></span> Jurio. Tutti i diritti riservati.</span>
+            <span>© <span id="currentYear"></span> <span data-entity="name">Jurio</span>. Tutti i diritti riservati.</span>
+            <span data-entity-if="details" hidden><br><span data-entity-details></span></span>
         </div>
     </footer>
 

@@ -4,6 +4,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="application-name" content="Jurio">
@@ -29,12 +30,7 @@
   <script>
     window.JURIO_GDPR = {
       document: {
-        lastUpdated: "23/10/2026"
-      },
-      provider: {
-        name: "Jurio",
-        address: "Torino, Italia",
-        email: "contatti@jurio.it"
+        lastUpdated: "21/12/2026"
       },
       privacyUrl: "/privacy",
       cookieUrl: "/cookie",
@@ -67,11 +63,11 @@
         <div class="legal-content">
           <section class="legal-section">
             <h2>Titolare e contatti</h2>
-            <p>Il titolare del trattamento è <strong><span data-config="provider.name"></span></strong>, con sede a <span data-config="provider.address"></span>. Per richieste sulla privacy: <a class="legal-email" data-email="provider.email" href="#"></a>.</p>
+            <p>Il titolare del trattamento è <strong><span data-entity="name">Jurio</span></strong>, con sede a <span data-entity="address">Torino, Italia</span>. Per richieste sulla privacy: <a class="legal-email" data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.</p>
           </section>
           <section class="legal-section">
             <h2>Dati e servizi</h2>
-            <p>Jurio tratta i dati dell'account, i dati tecnici e di sicurezza, le informazioni necessarie per pagamenti e assistenza, e i contenuti che l'utente inserisce o carica (ricerche, conversazioni, documenti e, se si usa la dettatura, audio e trascrizioni). A seconda della funzione, alcuni contenuti sono elaborati da fornitori cloud, AI o vocali. I dati inviati e le condizioni applicabili dipendono dalla funzione utilizzata; non si assume una garanzia generale di assenza di conservazione da parte di ogni fornitore.</p>
+            <p>Jurio tratta i dati dell'account, i dati tecnici e di sicurezza, le informazioni necessarie per pagamenti e assistenza, e i contenuti che l'utente inserisce o carica (ricerche, conversazioni, documenti e, se si usa la dettatura, audio e trascrizioni). A seconda della funzione, alcuni contenuti sono elaborati da fornitori cloud, AI o vocali. I dati inviati e le condizioni applicabili dipendono dalla funzione utilizzata; non si assume una garanzia generale di assenza di conservazione da parte di ogni fornitore. I contenuti degli utenti non sono usati per addestrare modelli di intelligenza artificiale, né da Jurio né dai fornitori AI, i cui contratti lo escludono.</p>
             <p>Per la componente giurisprudenziale, Jurio conserva metadati e sintesi dei provvedimenti ufficiali per consentire all'utente la verifica dei riferimenti, e ne rende disponibile un estratto anonimizzato, con i nomi delle persone fisiche oscurati da un filtro automatico.</p>
           </section>
           <section class="legal-section">

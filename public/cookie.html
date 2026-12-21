@@ -3,6 +3,7 @@
 <head>
     <!-- Consenso cookie: nessuno strumento non necessario prima della scelta -->
     <script src="/cookie-consent.js"></script>
+    <script src="/legal-entity.js" defer></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="application-name" content="Jurio">
@@ -31,10 +32,6 @@
       document: {
         version: "2.0",
         lastUpdated: "18/12/2026"
-      },
-      provider: {
-        name: "Jurio",
-        email: "contatti@jurio.it"
       }
     };
   </script>
@@ -190,8 +187,8 @@
           <section class="legal-section">
             <h2>8. Titolare del trattamento e contatti</h2>
             <p>
-              Il Titolare del trattamento è <span data-config="provider.name">Jurio</span>. Per domande su questa informativa o per esercitare i diritti previsti dal GDPR puoi scrivere a
-              <a class="legal-email" data-email="provider.email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
+              Il Titolare del trattamento è <span data-entity="name">Jurio</span><span data-entity-if="details" hidden> (<span data-entity-details></span>)</span>. Per domande su questa informativa o per esercitare i diritti previsti dal GDPR puoi scrivere a
+              <a class="legal-email" data-entity-email="email" href="mailto:contatti@jurio.it">contatti@jurio.it</a>.
               Tutte le informazioni sul trattamento dei dati sono nella <a href="/privacy">Privacy Policy</a>.
             </p>
           </section>
