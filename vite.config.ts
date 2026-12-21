@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from "vitest/config";
+import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
@@ -12,6 +13,24 @@ function appRelease(): string {
     return new Date().toISOString().slice(0, 16);
   }
 }
+
+/**
+ * I pacchetti server (firebase-admin, genkit, express, stripe, ...) sono solo in functions/package.json.
+ * Nei test delle funzioni un import che dalla root non si risolve si risolve come se partisse da
+ * functions/src: i test usano le stesse versioni della produzione e vi.mock agisce sulla stessa copia
+ * usata dal codice delle funzioni.
+ */
+const FUNCTIONS_ENTRY = path.resolve(__dirname, "functions/src/index.ts");
+const serverPackagesFromFunctions: Plugin = {
+  name: "server-packages-from-functions",
+  enforce: "pre",
+  async resolveId(source, importer, options) {
+    if (!importer || /^[./\0]/.test(source) || source.startsWith("@/") || source.startsWith("@functions/")) return null;
+    const fromRoot = await this.resolve(source, importer, { ...options, skipSelf: true });
+    if (fromRoot) return null;
+    return this.resolve(source, FUNCTIONS_ENTRY, { ...options, skipSelf: true });
+  },
+};
 
 export default defineConfig({
   define: {
@@ -71,14 +90,6 @@ export default defineConfig({
       input: {
         app: path.resolve(__dirname, "app.html"),
       },
-      // Esclude moduli server se accidentalmente referenziati nel codice client
-      external: [
-        "express",
-        "firebase-admin",
-        "firebase-functions",
-        "@google-cloud/tasks",
-        "@google-cloud/vision",
-      ],
     },
   },
   test: {
@@ -100,6 +111,7 @@ export default defineConfig({
       },
       {
         extends: true,
+        plugins: [serverPackagesFromFunctions],
         test: {
           name: "functions",
           environment: "node",

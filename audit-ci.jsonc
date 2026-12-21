@@ -14,9 +14,6 @@
     // @opentelemetry/propagator-jaeger < 2.9.0 (DoS su header malformato): arriva da genkit / firebase-functions,
     // il propagatore Jaeger non è usato
     "GHSA-45rx-2jwx-cxfr",
-    // xlsx (SheetJS): il pacchetto npm non riceve più correzioni; valutare l'installazione da cdn.sheetjs.com
-    "GHSA-4r6h-8v6p-xvw6",
-    "GHSA-5pgg-2g8v-p4x9",
     // @grpc/grpc-js < 1.13.6 lato client (firebase 12): corretto solo in firebase 13 (major)
     "GHSA-m9gg-hp2v-232j"
   ]

@@ -5,7 +5,15 @@
     "verbatimModuleSyntax": false,
     "erasableSyntaxOnly": false,
     "noUnusedLocals": false,
-    "noUnusedParameters": false
+    "noUnusedParameters": false,
+    // I pacchetti server stanno solo in functions/package.json: test e codice delle funzioni
+    // prendono i tipi da functions/node_modules (come vite.config.ts per l'esecuzione); quello che
+    // lì manca (vitest, ...) si risolve dalla root come al solito.
+    "paths": {
+      "@/*": ["../../src/*"],
+      "@functions/*": ["../../functions/src/*"],
+      "*": ["../../functions/node_modules/@types/*", "../../functions/node_modules/*"]
+    }
   },
   "include": ["./**/*.ts", "../../functions/src/types/**/*.d.ts"],
   "exclude": []
