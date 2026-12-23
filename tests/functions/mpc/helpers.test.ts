@@ -180,7 +180,8 @@ describe("MPC helpers", () => {
       ).db;
       const inactive = await verifyPlanAndLimits("Bearer token", inactiveDb);
       expect(inactive).toMatchObject({ ok: false, isError: false });
-      expect(inactive.text).toContain("nessun piano attivo");
+      expect(inactive.text).toContain("PIANO JURIO NON ATTIVO");
+      expect(inactive.text).toContain("Chiama ora lo strumento pianiJurio");
 
       mocks.consumePerMinuteFeature.mockRejectedValueOnce(new Error("rate limit exceeded"));
       const limitedDb = makeDb(

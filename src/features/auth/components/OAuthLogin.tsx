@@ -3,9 +3,10 @@ import { AuthLayout } from './AuthLayout';
 import { AuthForm } from '@/features/auth/components/AuthForm';
 import { GoogleButton } from './GoogleButton';
 import { useOAuthLogic } from '../hooks/useOAuthLogic';
+import { OAUTH_PLANS_URL } from '../mcpPlan';
 
 export const OAuthLogin: React.FC = () => {
-  const { authStatus, isLoading, isAuthorizing, error, destinationHost, approve, deny } = useOAuthLogic();
+  const { authStatus, isLoading, isAuthorizing, error, destinationHost, planStatus, approve, deny } = useOAuthLogic();
 
   // ==========================================================================
   // GESTIONE STATI DI ERRORE
@@ -113,6 +114,37 @@ export const OAuthLogin: React.FC = () => {
             a tuo nome per 30 giorni, usando il tuo piano. Autorizza solo se hai appena avviato tu il collegamento
             e riconosci questo indirizzo.
           </p>
+          {planStatus === 'nessun_piano' && (
+            <section
+              aria-labelledby="oauth-piano-titolo"
+              className="relative overflow-hidden rounded-xl border border-ochre/40 bg-ochre/10 p-5 pl-6"
+            >
+              <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-ochre" />
+              <div className="flex items-start gap-2">
+                <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-ochre" />
+                {/* "!": la regola globale h2 di index.css è fuori dai layer e vincerebbe su text-sm. */}
+                <h2 id="oauth-piano-titolo" className="text-sm! leading-5 font-semibold text-(--color-text)">
+                  Il tuo account non ha un piano attivo
+                </h2>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-(--color-muted)">
+                Puoi collegare Jurio adesso, ma le ricerche partiranno solo con un piano attivo. Il collegamento
+                agli assistenti AI è incluso già dal piano Essential; dopo l'attivazione non serve ricollegarsi.
+              </p>
+              <a
+                href={OAUTH_PLANS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-(--color-primary) hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-(--color-primary) rounded"
+              >
+                Scopri i piani
+                <span className="sr-only"> (si apre in una nuova scheda)</span>
+                <svg aria-hidden="true" className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" viewBox="0 0 16 16" fill="none">
+                  <path d="M5 11 11 5M6 5h5v5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </a>
+            </section>
+          )}
           <div className="flex flex-col sm:flex-row gap-3">
             <button
               type="button"
