@@ -6,6 +6,7 @@ import { registerRicercaIdentificativo } from "./tools/ricercaIdentificativo";
 import { registerRicercaPerMateria } from "./tools/ricercaPerMateria";
 import { registerCatalogoPrompt } from "./tools/ricercaPrompt";
 import { registerEstraiTestoDocumento } from "./tools/estraiTestoDocumento";
+import { registerPianiJurio } from "./tools/pianiJurio";
 import { recordMcpToolCall, type McpUsageContext } from "./usage";
 
 type AnyToolCallback = (...args: unknown[]) => unknown;
@@ -46,6 +47,7 @@ export function createMcpServer(authHeader: string, usage?: McpUsageContext): Mc
   registerRicercaPerMateria(server, authHeader);
   registerCatalogoPrompt(server, authHeader);
   registerEstraiTestoDocumento(server, authHeader);
+  registerPianiJurio(server, authHeader);
 
   return server;
 }

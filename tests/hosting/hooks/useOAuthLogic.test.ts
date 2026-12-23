@@ -10,9 +10,14 @@ import {
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { OAUTH_APPROVE_URL, useOAuthLogic } from "@/features/auth/hooks/useOAuthLogic";
 
-const { mockFetchWithSecurity, mockUseAuth } = vi.hoisted(() => ({
+const { mockFetchWithSecurity, mockUseAuth, mockGetRegisterPlanId } = vi.hoisted(() => ({
   mockFetchWithSecurity: vi.fn(),
   mockUseAuth: vi.fn(),
+  mockGetRegisterPlanId: vi.fn(),
+}));
+
+vi.mock("@/shared/services/user", () => ({
+  getRegisterPlanId: (...args: unknown[]) => mockGetRegisterPlanId(...args),
 }));
 
 vi.mock("@/context/useAuth", () => ({
@@ -51,6 +56,7 @@ describe("useOAuthLogic Hook Suite", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
+    mockGetRegisterPlanId.mockResolvedValue("business");
 
     originalLocation = window.location;
     mockReplace = vi.fn();
@@ -214,6 +220,56 @@ describe("useOAuthLogic Hook Suite", () => {
     });
 
     expect(mockFetchWithSecurity).not.toHaveBeenCalled();
+  });
+
+  test("legge il piano dell'utente e resta in caricamento finché non sa se mostrare l'avviso", async () => {
+    let resolvePlan: (planId: string) => void = () => {};
+    mockGetRegisterPlanId.mockReturnValue(new Promise<string>((resolve) => { resolvePlan = resolve; }));
+    authenticated();
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    expect(mockGetRegisterPlanId).toHaveBeenCalledWith("usr_flv_2026");
+    expect(result.current.planStatus).toBe("caricamento");
+    expect(result.current.isLoading).toBe(true);
+
+    await act(async () => resolvePlan("nessuno"));
+
+    expect(result.current.planStatus).toBe("nessun_piano");
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  test.each([
+    ["personale_m", "attivo"],
+    ["prova", "attivo"],
+    ["", "nessun_piano"],
+    ["scaduto", "nessun_piano"],
+  ])("il piano %s vale %s per il collegamento MCP", async (planId, atteso) => {
+    mockGetRegisterPlanId.mockResolvedValue(planId);
+    authenticated();
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    await waitFor(() => expect(result.current.planStatus).toBe(atteso));
+  });
+
+  test("se il piano non si legge non mostra l'avviso e non blocca il consenso", async () => {
+    mockGetRegisterPlanId.mockRejectedValue(new Error("permission-denied"));
+    authenticated();
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    await waitFor(() => expect(result.current.planStatus).toBe("sconosciuto"));
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  test("senza login non legge il piano", () => {
+    mockUseAuth.mockReturnValue({ user: null, status: "unauthenticated" });
+
+    const { result } = renderHook(() => useOAuthLogic());
+
+    expect(result.current.planStatus).toBe("sconosciuto");
+    expect(mockGetRegisterPlanId).not.toHaveBeenCalled();
   });
 
   test("deny torna al client con access_denied e lo state, senza chiedere codici", () => {

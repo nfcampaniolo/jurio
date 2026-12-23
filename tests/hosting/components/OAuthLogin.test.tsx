@@ -4,6 +4,7 @@ import  { type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { OAuthLogin } from "@/features/auth/components/OAuthLogin";
 import { useOAuthLogic } from "@/features/auth/hooks/useOAuthLogic";
+import { OAUTH_PLANS_URL } from "@/features/auth/mcpPlan";
 
 /* ---------- Mock Sottocomponenti ---------- */
 vi.mock("@/features/auth/components/AuthLayout", () => ({
@@ -208,5 +209,47 @@ describe("OAuthLogin Component Suite", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Annulla" }));
     expect(deny).toHaveBeenCalledOnce();
+  });
+
+  test("senza piano attivo avvisa e porta ai prezzi in una nuova scheda, lasciando possibile il collegamento", () => {
+    setMockOAuthState({
+      authStatus: "authenticated",
+      destinationHost: "claude.ai",
+      planStatus: "nessun_piano",
+      approve: vi.fn(),
+      deny: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <OAuthLogin />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole("heading", { level: 2, name: "Il tuo account non ha un piano attivo" })).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: /Scopri i piani/ });
+    expect(link).toHaveAttribute("href", OAUTH_PLANS_URL);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("button", { name: "Autorizza" })).toBeEnabled();
+  });
+
+  test.each(["attivo", "sconosciuto"] as const)("con piano %s non mostra l'avviso", (planStatus) => {
+    setMockOAuthState({
+      authStatus: "authenticated",
+      destinationHost: "claude.ai",
+      planStatus,
+      approve: vi.fn(),
+      deny: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <OAuthLogin />
+      </MemoryRouter>
+    );
+
+    expect(screen.queryByText("Il tuo account non ha un piano attivo")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Scopri i piani/ })).not.toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import { TESTO_PIANO_RICHIESTO, testoFunzioneNonInclusa } from "../pianoRichiesto";
+
 export interface McpFetchOptions {
   /** Tempo massimo complessivo (ms), condiviso fra tutti i tentativi. */
   timeoutMs?: number;
@@ -95,8 +97,9 @@ export async function mcpFetch<T>(
         } catch {
           // corpo non JSON: messaggio generico
         }
+        // Non è un errore del connettore: il modello apre la scheda dei piani invece di riferire un errore.
         return {
-          errorText: reason ?? "Accesso non consentito: nessun piano attivo rilevato. Attiva o rinnova il tuo piano su: https://jurio.it/prezzi",
+          errorText: reason ? testoFunzioneNonInclusa(reason) : TESTO_PIANO_RICHIESTO,
           isError: false,
         };
       }

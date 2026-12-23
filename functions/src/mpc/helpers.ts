@@ -3,6 +3,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { logSafeWarning } from "../_logging";
 import { consumePerMinuteFeature, consumeDailyFeature } from "../_utils";
 import { anonimizzaTesto } from "./anonimizza";
+import { MCP_PLAN_IDS, TESTO_PIANO_RICHIESTO } from "./pianoRichiesto";
 
 export interface JurioDocument {
   id?: string;
@@ -45,23 +46,15 @@ export interface AuthVerificationResult {
   text: string;
 }
 
-/** Piani con accesso al server MCP: tutti quelli che includono le funzioni Essential. */
-const ALLOWED_PLANS = new Set([
-  "prova",
-  "admin",
-  "business",
-  "personale",
-  "business_m",
-  "personale_m",
-  "word",
-  "word_m",
-]);
+/** Piani con accesso al server MCP (elenco in pianoRichiesto). */
+const ALLOWED_PLANS = new Set(MCP_PLAN_IDS);
 
-/**
- * Verifica l'autenticazione dell'utente, la validità del piano e i limiti di frequenza (rate limiting).
- */
-/** Link del messaggio di piano mancante: i parametri UTM attribuiscono gli acquisti al connettore MCP. */
-export const MCP_PLAN_REQUIRED_URL = "https://jurio.it/prezzi?utm_source=mcp&utm_medium=connector&utm_campaign=plan_required";
+export function isMcpPlanAllowed(planId: string): boolean {
+  return ALLOWED_PLANS.has(planId);
+}
+
+/** Link del messaggio di piano mancante, ora in pianoRichiesto (modulo senza dipendenze). */
+export { MCP_PLAN_REQUIRED_URL } from "./pianoRichiesto";
 
 /**
  * Chi è senza piano e prova ancora a usare Jurio dal suo assistente AI è il contatto più caldo:
@@ -78,29 +71,20 @@ async function recordMcpPlanDenial(db: Firestore, uid: string): Promise<void> {
   }
 }
 
-export async function verifyPlanAndLimits(
-  authHeader: string,
-  db: Firestore
-): Promise<AuthVerificationResult> {
+type McpUidResult = { ok: true; uid: string } | { ok: false; denial: AuthVerificationResult };
+
+const denied = (text: string): McpUidResult => ({ ok: false, denial: { ok: false, isError: true, text } });
+
+/** Utente del token MCP (token OAuth del connettore, o ID token Firebase per compatibilità). */
+export async function resolveMcpUid(authHeader: string, db: Firestore): Promise<McpUidResult> {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    return {
-      ok: false,
-      isError: true,
-      text: "Sessione Jurio non valida o token assente. Verifica l'autenticazione OAuth e ricollega il connettore.",
-    };
+    return denied("Sessione Jurio non valida o token assente. Verifica l'autenticazione OAuth e ricollega il connettore.");
   }
 
   const token = authHeader.replace("Bearer ", "").trim();
   if (!token) {
-    return {
-      ok: false,
-      isError: true,
-      text: "Token di autenticazione non valido.",
-    };
+    return denied("Token di autenticazione non valido.");
   }
-
-
-  let uid: string | null = null;
 
   const tokenSnap = await db.collection("oauth_tokens").doc(token).get();
 
@@ -114,35 +98,32 @@ export async function verifyPlanAndLimits(
       typeof expiresAt.toDate !== "function" ||
       expiresAt.toDate() <= new Date()
     ) {
-      return {
-        ok: false,
-        isError: true,
-        text: "Token OAuth non valido o scaduto. Ricollega il connettore Jurio.",
-      };
+      return denied("Token OAuth non valido o scaduto. Ricollega il connettore Jurio.");
     }
 
-    uid = String(tokenData.user);
-  } else {
-    // Compatibilità con richieste autenticate mediante Firebase ID token.
-    try {
-      const decodedToken = await getAuth().verifyIdToken(token);
-      uid = decodedToken.uid;
-    } catch {
-      return {
-        ok: false,
-        isError: true,
-        text: "Token di autenticazione non valido o scaduto.",
-      };
-    }
+    return { ok: true, uid: String(tokenData.user) };
   }
 
-  if (!uid) {
-    return {
-      ok: false,
-      isError: true,
-      text: "Accesso negato: impossibile identificare l'utente.",
-    };
+  // Compatibilità con richieste autenticate mediante Firebase ID token.
+  try {
+    const decodedToken = await getAuth().verifyIdToken(token);
+    if (!decodedToken.uid) return denied("Accesso negato: impossibile identificare l'utente.");
+    return { ok: true, uid: decodedToken.uid };
+  } catch {
+    return denied("Token di autenticazione non valido o scaduto.");
   }
+}
+
+/**
+ * Verifica l'autenticazione dell'utente, la validità del piano e i limiti di frequenza (rate limiting).
+ */
+export async function verifyPlanAndLimits(
+  authHeader: string,
+  db: Firestore
+): Promise<AuthVerificationResult> {
+  const resolved = await resolveMcpUid(authHeader, db);
+  if (!resolved.ok) return resolved.denial;
+  const { uid } = resolved;
 
   const limits = { perMinute: 20, perDay: 200 };
 
@@ -163,13 +144,10 @@ export async function verifyPlanAndLimits(
 
     const planId = String(userSnap.data()?.planId ?? "");
 
-    if (!ALLOWED_PLANS.has(planId)) {
+    if (!isMcpPlanAllowed(planId)) {
       await recordMcpPlanDenial(db, uid);
-      return {
-        ok: false,
-        isError: false,
-        text: `Accesso non consentito: nessun piano attivo rilevato. Per utilizzare gli strumenti di ricerca giuridica di Jurio tramite MCP è necessario un abbonamento. Attiva o rinnova il tuo piano su: ${MCP_PLAN_REQUIRED_URL}`,
-      };
+      // Non è un errore del connettore: il modello apre la scheda dei piani invece di riferire un errore.
+      return { ok: false, isError: false, text: TESTO_PIANO_RICHIESTO };
     }
 
     return { ok: true, isError: false, text: "Autorizzato" };

@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/context/useAuth";
 import { fetchWithSecurity } from "@/config/apiClient";
+import { getRegisterPlanId } from "@/shared/services/user";
+import { hasMcpPlan } from "../mcpPlan";
 
 const CONNECTION_ERROR =
   "Si è verificato un errore durante la connessione. Riprova più tardi.";
@@ -10,6 +12,12 @@ export const OAUTH_APPROVE_URL = "/mcp/authorize/approve";
 
 const MAX_CLIENT_ID_LENGTH = 256;
 const MAX_STATE_LENGTH = 2048;
+
+/**
+ * Piano dell'utente per l'avviso del consenso. "sconosciuto" se la lettura fallisce:
+ * in quel caso niente avviso, il collegamento non dipende da questa lettura.
+ */
+export type OAuthPlanStatus = "caricamento" | "attivo" | "nessun_piano" | "sconosciuto";
 
 type OAuthParams = {
   clientId: string | null;
@@ -132,8 +140,34 @@ export function useOAuthLogic() {
 
   const error = urlError || asyncError;
 
+  // Piano letto da register (regola: solo il proprietario); stato per uid, così un cambio di account riparte da capo.
+  const uid = authStatus === "authenticated" ? user?.uid ?? null : null;
+  const [plan, setPlan] = useState<{ uid: string; status: Exclude<OAuthPlanStatus, "caricamento"> } | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    getRegisterPlanId(uid)
+      .then((planId) => {
+        if (!cancelled) setPlan({ uid, status: hasMcpPlan(planId) ? "attivo" : "nessun_piano" });
+      })
+      .catch(() => {
+        if (!cancelled) setPlan({ uid, status: "sconosciuto" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
+
+  const planStatus: OAuthPlanStatus = !uid
+    ? "sconosciuto"
+    : plan?.uid === uid
+      ? plan.status
+      : "caricamento";
+
+  // Il consenso compare con l'avviso già deciso: niente salto della pagina quando arriva il piano.
   const isLoading =
-    authStatus === "loading" || isAuthorizing;
+    authStatus === "loading" || isAuthorizing || planStatus === "caricamento";
 
   /** Dominio a cui verrà mandato il codice: è ciò che l'utente deve riconoscere prima di autorizzare. */
   const destinationHost = useMemo(
@@ -235,6 +269,7 @@ export function useOAuthLogic() {
     isAuthorizing,
     error,
     destinationHost,
+    planStatus,
     approve,
     deny,
   };

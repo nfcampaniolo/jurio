@@ -41,7 +41,7 @@ describe("mcpFetch", () => {
 
   it.each([
     [401, "Sessione Jurio non valida o scaduta", true],
-    [403, "Accesso non consentito", false],
+    [403, "PIANO JURIO NON ATTIVO", false],
     [404, "Risorsa o documento non trovato", true],
     [429, "limite di richieste", false],
   ])("maps HTTP %i into a handled service error", async (status, text, isError) => {
@@ -51,6 +51,19 @@ describe("mcpFetch", () => {
 
     expect(result.errorText).toContain(text);
     expect(result.isError).toBe(isError);
+  });
+
+  it("keeps the backend explanation when the feature is not in the plan and points to the plans card", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      status: 403,
+      json: async () => ({ code: "PLAN_FEATURE_NOT_INCLUDED", details: "Il piano Essential non include «Analisi documentale»." }),
+    }));
+
+    const result = await mcpFetch("https://backend.example", "", {});
+
+    expect(result.isError).toBe(false);
+    expect(result.errorText).toContain("FUNZIONE NON INCLUSA NEL PIANO: Il piano Essential non include «Analisi documentale».");
+    expect(result.errorText).toContain("pianiJurio");
   });
 
   it("returns backend errors and falls back to response text for invalid JSON", async () => {

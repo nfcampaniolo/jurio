@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   registerRicercaPerMateria: vi.fn(),
   registerCatalogoPrompt: vi.fn(),
   registerEstraiTestoDocumento: vi.fn(),
+  registerPianiJurio: vi.fn(),
 }));
 
 vi.mock("@functions/mpc/tools/ricercaSemantica", () => ({ registerRicercaSemantica: mocks.registerRicercaSemantica }));
@@ -17,6 +18,7 @@ vi.mock("@functions/mpc/tools/ricercaIdentificativo", () => ({ registerRicercaId
 vi.mock("@functions/mpc/tools/ricercaPerMateria", () => ({ registerRicercaPerMateria: mocks.registerRicercaPerMateria }));
 vi.mock("@functions/mpc/tools/ricercaPrompt", () => ({ registerCatalogoPrompt: mocks.registerCatalogoPrompt }));
 vi.mock("@functions/mpc/tools/estraiTestoDocumento", () => ({ registerEstraiTestoDocumento: mocks.registerEstraiTestoDocumento }));
+vi.mock("@functions/mpc/tools/pianiJurio", () => ({ registerPianiJurio: mocks.registerPianiJurio }));
 
 describe("createMcpServer", () => {
   beforeEach(() => {
@@ -38,6 +40,7 @@ describe("createMcpServer", () => {
     expect(mocks.registerRicercaPerMateria).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerCatalogoPrompt).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerEstraiTestoDocumento).toHaveBeenCalledWith(expect.any(Object), authHeader);
+    expect(mocks.registerPianiJurio).toHaveBeenCalledWith(expect.any(Object), authHeader);
   });
 });
 
