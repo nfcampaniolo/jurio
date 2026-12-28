@@ -183,21 +183,21 @@ export const DeepAnalysisLanding: React.FC = () => {
             <div className="mx-auto max-w-4xl">
               <div className="grid gap-4 sm:grid-cols-2 text-left">
                 
-                {/* Piano Essential */}
+                {/* Prova gratuita (Essential e Legal Integration non includono lo strumento) */}
                 <div className="flex flex-col rounded-lg border border-(--color-border) bg-(--color-surface) p-6 shadow-sm">
                   <div className="mb-4 flex items-center justify-between">
                     <span className="text-xs font-bold uppercase tracking-widest text-(--color-text)">
-                      Essential
+                      Prova gratuita
                     </span>
                     <span className="text-[11px] uppercase tracking-wider text-(--color-muted)">
-                      Ricerca pura
+                      Per valutarlo
                     </span>
                   </div>
                   <h4
                     className="mb-2 text-lg font-medium text-(--color-text)"
                     style={{ fontFamily: 'var(--font-serif)' }}
                   >
-                    Indagine giurisprudenziale avanzata
+                    Indagine giurisprudenziale completa
                   </h4>
                   <p className="text-sm font-light leading-relaxed text-(--color-muted)">
                     Quesiti complessi, consultazione delle pronunce e mappatura analitica
@@ -212,18 +212,18 @@ export const DeepAnalysisLanding: React.FC = () => {
                       Business
                     </span>
                     <span className="text-[11px] uppercase tracking-wider text-(--color-primary)">
-                      Esame documentale
+                      Uso quotidiano
                     </span>
                   </div>
                   <h4
                     className="mb-2 text-lg font-medium text-(--color-text)"
                     style={{ fontFamily: 'var(--font-serif)' }}
                   >
-                    Elaborazione atti e fascicoli
+                    Per il lavoro quotidiano dello studio
                   </h4>
                   <p className="text-sm font-light leading-relaxed text-(--color-muted)">
-                    Tutto l'Essential, con analisi integrata di memorie, contratti, perizie
-                    e fascicoli di studio.
+                    Le stesse funzioni della prova, con un limite giornaliero doppio. Puoi partire
+                    anche da memorie, contratti, perizie e fascicoli di studio.
                   </p>
                 </div>
                 

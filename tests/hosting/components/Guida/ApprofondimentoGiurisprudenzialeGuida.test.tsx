@@ -7,7 +7,7 @@ describe("ApprofondimentoGiurisprudenziale Guida Component Suite", () => {
     render(<ApprofondimentoGiurisprudenziale />);
 
     expect(screen.getByText("1. Casi d'uso")).toBeInTheDocument();
-    expect(screen.getByText("Piano Business / Essential / Piano prova")).toBeInTheDocument();
+    expect(screen.getByText("Piano Business / Prova Gratuita")).toBeInTheDocument();
     
     expect(
       screen.getByRole("heading", { level: 1, name: "Approfondimento Giurisprudenziale" })

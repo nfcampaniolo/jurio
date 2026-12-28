@@ -100,14 +100,15 @@ describe("DeepAnalysisLanding Component Suite", () => {
     expect(screen.getByText("Sintesi Strategica")).toBeInTheDocument();
   });
 
-  test("renderizza i piani di accesso (Essential e Business)", () => {
+  test("renderizza solo i piani che includono lo strumento (prova e Business, non Essential)", () => {
     renderLanding();
 
-    expect(screen.getByText("Essential")).toBeInTheDocument();
-    expect(screen.getByText("Indagine giurisprudenziale avanzata")).toBeInTheDocument();
+    expect(screen.getByText("Prova gratuita")).toBeInTheDocument();
+    expect(screen.queryByText(/essential/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Indagine giurisprudenziale completa")).toBeInTheDocument();
 
     expect(screen.getByText("Business")).toBeInTheDocument();
-    expect(screen.getByText("Elaborazione atti e fascicoli")).toBeInTheDocument();
+    expect(screen.getByText("Per il lavoro quotidiano dello studio")).toBeInTheDocument();
   });
 
   test("reindirizza alla pagina dei prezzi al clic sulla CTA dei piani", () => {
