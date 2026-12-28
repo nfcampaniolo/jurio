@@ -8,7 +8,7 @@ export default function ApprofondimentoGiurisprudenziale() {
             1. Casi d'uso
           </span>
           <span className="text-[10px] font-bold uppercase tracking-wider text-(--color-text) bg-(--color-surface) border border-(--color-border) px-2.5 py-0.5 rounded-sm shadow-xs">
-            Piano Business / Essential / Piano prova
+            Piano Business / Prova Gratuita
           </span>
         </div>
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-medium text-(--color-text) tracking-tight mt-1 mb-2.5">
