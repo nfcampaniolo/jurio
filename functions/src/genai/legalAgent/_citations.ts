@@ -71,6 +71,19 @@ export function collectTurnCitationSources(outputs: unknown[]): TurnCitationSour
   return { decisions, literalTexts };
 }
 
+/**
+ * Precedenti richiamati nel testo integrale di un provvedimento letto nel turno: la loro fonte è quel testo.
+ * Non vale per i documenti dell'utente né per il web, che possono citare pronunce inesistenti.
+ */
+export function decisionsCitedInFullTexts(outputs: unknown[]): Set<string> {
+  const keys = new Set<string>();
+  for (const item of outputs.flatMap(itemsOf)) {
+    if (item.error || item.lettura !== "integrale" || item.sourceType !== "case_law" || typeof item.fullText !== "string") continue;
+    for (const ref of findDecisionReferences(item.fullText)) ref.keys.forEach((key) => keys.add(key));
+  }
+  return keys;
+}
+
 /** Regole di citazione per la sintesi, con l'elenco dei provvedimenti e del loro stato di lettura. */
 export function buildCitationRules(sources: TurnCitationSources): string {
   const entries = Array.from(sources.decisions.values());

@@ -4,6 +4,7 @@ import { formatSentenceDate } from "../tools/_utils";
 import { decisionKeyFromCaseNumber } from "./_citations";
 import { detectWebSearchRequest, SHORT_FOLLOW_UP_CHARS } from "./_webRequest";
 import { ToolContext, ExecutionProfile } from "./_schema";
+import { buildFreeSystemPrompt } from "./_freePrompt";
 import { userFileSearch, internalDatabaseSearch, webSearch } from "../tools/index";
 import {
   SYSTEM_ORCHESTRATION_RULES,
@@ -147,6 +148,8 @@ export function prepareContextAndMessages(input: {
   metadatiFascicolo?: Record<string, unknown>;
   /** Istante della richiesta: la stessa data del prompt serve ai controlli sulle date nel flow. */
   now?: Date;
+  /** Consulente libero: prompt con conoscenza generale ammessa e strumenti a scelta del modello. */
+  freeMode?: boolean;
 }): any[] {
   const trimmedHistory = (input.history ?? []).slice(-CFG.limits.historyWindow);
   const uiFiltersString = input.filters && input.filters.length > 0
@@ -163,7 +166,13 @@ export function prepareContextAndMessages(input: {
         })
     )) : [];
 
-  const systemPrompt = buildLegalAgentSystemPrompt({
+  const systemPrompt = input.freeMode ? buildFreeSystemPrompt({
+    uiFiltersString,
+    docs: input.docs ?? [],
+    fascicoloId: input.fascicoloId,
+    metadatiFascicolo: input.metadatiFascicolo,
+    now: input.now,
+  }) : buildLegalAgentSystemPrompt({
     uiFiltersString,
     docs: input.docs ?? [],
     alreadySeenIds,
@@ -313,7 +322,7 @@ export function extractAndFormatSources(
   rawOutputs: any[] = [],
   defaultDeterministicType = "documento_allegato",
   toolResponses: any[] = [],
-  options: { citedDecisions?: Set<string> } = {}
+  options: { citedDecisions?: Set<string>; minSources?: number } = {}
 ) {
   const fontiUniche = new Map<string, unknown>();
 
@@ -464,7 +473,7 @@ export function extractAndFormatSources(
   const citedCount = formatted.filter((f: any) => f.citata).length;
   const baseLimit = Number.isFinite(CFG.limits?.maxDbLimit) ? CFG.limits.maxDbLimit : formatted.length;
   const maxLimit = Number.isFinite(CFG.limits?.maxSources) ? CFG.limits.maxSources : Math.max(baseLimit, citedCount);
-  const limit = Math.min(Math.max(baseLimit, citedCount), maxLimit);
+  const limit = Math.min(Math.max(baseLimit, citedCount, options.minSources ?? 0), maxLimit);
   return formatted.slice(0, limit).map(({ citata: _citata, ...fonte }: any) => fonte);
 }
 

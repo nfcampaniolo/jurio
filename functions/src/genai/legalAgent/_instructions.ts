@@ -138,7 +138,11 @@ const hasQuestion = (answer: string): boolean =>
  */
 export function assessInstructions(
   kinds: InstructionKind[],
-  options: { evidence: TurnEvidence; answer: string; planId?: string; doctrineSearchFailed?: boolean }
+  options: {
+    evidence: TurnEvidence; answer: string; planId?: string; doctrineSearchFailed?: boolean;
+    /** Falso se la banca dati di dottrina non è stata interrogata: non si può dire di non aver trovato nulla. */
+    doctrineSearched?: boolean;
+  }
 ): InstructionAssessment {
   const { evidence, answer, planId } = options;
   const limits: string[] = [];
@@ -158,7 +162,9 @@ export function assessInstructions(
       case "dottrina":
         outcome.dottrina = evidence.doctrine ? "eseguita" : "non_trovata";
         if (!evidence.doctrine) {
-          limits.push(options.doctrineSearchFailed
+          limits.push(options.doctrineSearched === false
+            ? "non ho consultato la banca dati di dottrina: la risposta non contiene dottrina"
+            : options.doctrineSearchFailed
             ? "la ricerca nella banca dati di dottrina non è riuscita: la risposta non contiene dottrina"
             : "nella banca dati di dottrina non ho trovato contributi pertinenti: la risposta non contiene dottrina");
         }
