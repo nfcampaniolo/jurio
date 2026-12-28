@@ -9,7 +9,8 @@ vi.mock("@functions/genai/tools/index", () => ({
   userFileSearch: vi.fn(), internalDatabaseSearch: vi.fn(), webSearch: vi.fn(),
 }));
 
-import { isFreeModeEnabled, MAX_TOOL_ROUNDS, runFreeLoop, TOOL_CALL_LIMITS, TOOL_TIME_BUDGET_MS } from "@functions/genai/legalAgent/_freeLoop";
+import { isFreeModeEnabled } from "@functions/genai/legalAgent/_freeContext";
+import { MAX_TOOL_ROUNDS, runFreeLoop, TOOL_CALL_LIMITS, TOOL_TIME_BUDGET_MS } from "@functions/genai/legalAgent/_freeLoop";
 import type { ExecutionProfile, ToolContext } from "@functions/genai/legalAgent/_schema";
 import { pseudonymizeGenkit, withPseudonymization } from "@functions/privacy/pseudonymization";
 

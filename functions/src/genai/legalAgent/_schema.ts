@@ -3,6 +3,10 @@ import type { RequestFilters } from "../tools/_retrieval";
 export interface FlowChunkPayload {
   status?: string;
   text?: string;
+  /** Consulente libero: testo da mostrare subito, mentre viene scritto. */
+  delta?: string;
+  /** Il testo mostrato finora era una premessa a una ricerca: va tolto. */
+  reset?: boolean;
 }
 
 export interface ToolContext {

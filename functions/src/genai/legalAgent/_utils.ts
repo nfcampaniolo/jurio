@@ -53,6 +53,8 @@ export async function persistLegalAgentConversation(args: {
   telemetria?: Record<string, unknown>;
   /** Id del messaggio dell'assistente, già comunicato al browser per il feedback. */
   modelMessageId?: string;
+  /** "Rigenera": domanda e risposta precedenti, tolte solo quando la nuova coppia è salvata. */
+  replacedRefs?: admin.firestore.DocumentReference[];
 }): Promise<void> {
   const batch = db.batch();
   const FieldValue = admin.firestore.FieldValue;
@@ -86,6 +88,8 @@ export async function persistLegalAgentConversation(args: {
     ...(args.telemetria ? { telemetry: sanitize(args.telemetria) } : {}),
     timestamp: admin.firestore.Timestamp.fromMillis(nowMs),
   });
+
+  args.replacedRefs?.forEach((ref) => batch.delete(ref));
 
   const parentUpdate: Record<string, any> = {
     user: args.uid,

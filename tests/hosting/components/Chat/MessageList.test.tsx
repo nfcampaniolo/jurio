@@ -334,4 +334,18 @@ describe("MessageList", () => {
     expect(screen.getByText("Nessuna fonte verificabile disponibile per questa risposta."))
       .toBeInTheDocument();
   });
+
+  test("durante la scrittura avvisa che le citazioni non sono ancora controllate e nasconde copia, voto e Rigenera", () => {
+    const live: Message[] = [{ id: "m", role: "model", content: "Testo", timestamp: new Date(), streamed: true }];
+    const props = { ...defaultProps, messages: live, regenerableId: "m", onRegenerate: vi.fn() };
+    const { rerender } = render(<MessageList {...props} isStreaming />);
+    expect(screen.getByRole("status")).toHaveTextContent("le citazioni vengono controllate alla fine");
+    expect(screen.getByTestId("typewriter")).toHaveAttribute("data-animate", "false");
+    expect(screen.queryByLabelText("Copia messaggio")).toBeNull();
+    expect(screen.queryByText("Rigenera")).toBeNull();
+    rerender(<MessageList {...props} isStreaming={false} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.click(screen.getByText("Rigenera"));
+    expect(props.onRegenerate).toHaveBeenCalledWith(live[0]);
+  });
 });
