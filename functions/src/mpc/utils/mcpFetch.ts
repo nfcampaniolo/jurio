@@ -1,4 +1,5 @@
 import { TESTO_PIANO_RICHIESTO, testoFunzioneNonInclusa } from "../pianoRichiesto";
+import { markMcpCallRejected } from "../callOutcome";
 
 export interface McpFetchOptions {
   /** Tempo massimo complessivo (ms), condiviso fra tutti i tentativi. */
@@ -98,6 +99,7 @@ export async function mcpFetch<T>(
           // corpo non JSON: messaggio generico
         }
         // Non è un errore del connettore: il modello apre la scheda dei piani invece di riferire un errore.
+        markMcpCallRejected();
         return {
           errorText: reason ? testoFunzioneNonInclusa(reason) : TESTO_PIANO_RICHIESTO,
           isError: false,
@@ -112,6 +114,7 @@ export async function mcpFetch<T>(
       }
       if (response.status === 429) {
         logFailure(url, startedAt, attempt, "rate_limited", 429);
+        markMcpCallRejected();
         return {
           errorText: "Hai raggiunto il limite di richieste disponibili per il tuo piano. Riprova più tardi.",
           isError: false,

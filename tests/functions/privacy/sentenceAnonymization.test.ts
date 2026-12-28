@@ -16,8 +16,8 @@ describe("anonymizeSentenceFields", () => {
 
   it("propagates a surname found in one field to the other fields", () => {
     const changes = anonymizeSentenceFields({
-      fattispecie_rilevante: "Ricorso proposto da Mario Pontrelli.",
-      ratio_decidendi: "Secondo il Pontrelli la pena era eccessiva.",
+      fattispecie_rilevante: "Ricorso proposto da Ugo Brambillotti.",
+      ratio_decidendi: "Secondo il Brambillotti la pena era eccessiva.",
     });
 
     expect(changes).toEqual({
@@ -28,8 +28,8 @@ describe("anonymizeSentenceFields", () => {
 
   it("uses the summary to find surnames but never changes it, since the web app does not show it", () => {
     const changes = anonymizeSentenceFields({
-      summary: "La Cassazione rigetta il ricorso proposto da Mario Pontrelli.",
-      fattispecie_rilevante: "Il Pontrelli era stato condannato per truffa.",
+      summary: "La Cassazione rigetta il ricorso proposto da Ugo Brambillotti.",
+      fattispecie_rilevante: "Il Brambillotti era stato condannato per truffa.",
     });
 
     expect(changes).toEqual({ fattispecie_rilevante: "Il [omissis] era stato condannato per truffa." });

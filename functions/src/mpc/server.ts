@@ -8,6 +8,8 @@ import { registerCatalogoPrompt } from "./tools/ricercaPrompt";
 import { registerEstraiTestoDocumento } from "./tools/estraiTestoDocumento";
 import { registerPianiJurio } from "./tools/pianiJurio";
 import { recordMcpToolCall, type McpUsageContext } from "./usage";
+import { runMcpCall, type McpCallState } from "./callOutcome";
+import type { ServiceOutcome } from "../_serviceUsage";
 
 type AnyToolCallback = (...args: unknown[]) => unknown;
 
@@ -21,13 +23,16 @@ function instrumentToolCalls(server: McpServer, usage: McpUsageContext): void {
   server.registerTool = ((name: string, config: unknown, cb: AnyToolCallback) =>
     registerTool(name, config, async (...args: unknown[]) => {
       const startedAt = Date.now();
-      let ok = false;
+      const call: McpCallState = { rejected: false };
+      let outcome: ServiceOutcome = "error";
       try {
-        const result = await cb(...args);
-        ok = !(result && typeof result === "object" && (result as { isError?: unknown }).isError === true);
+        const result = await runMcpCall(call, () => cb(...args));
+        const isError = !!result && typeof result === "object" && (result as { isError?: unknown }).isError === true;
+        // Un rifiuto (piano, limite) segnalato dal tool vale più dell'esito: arriva al client senza isError.
+        outcome = isError ? "error" : call.rejected ? "rejected" : "ok";
         return result;
       } finally {
-        await recordMcpToolCall({ ...usage, tool: name, ok, durationMs: Date.now() - startedAt });
+        await recordMcpToolCall({ ...usage, tool: name, outcome, durationMs: Date.now() - startedAt });
       }
     })) as unknown as typeof server.registerTool;
 }

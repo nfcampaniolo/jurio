@@ -35,7 +35,7 @@ export const ANONYMIZED_SENTENCE_FIELDS = [
 
 /**
  * Campi letti solo per trovare i cognomi delle parti, senza modificarli: il summary cita spesso le parti
- * per esteso ("ricorso di Mario Pontrelli") mentre la fattispecie le richiama solo per cognome.
+ * per esteso ("ricorso di Ugo Brambillotti") mentre la fattispecie le richiama solo per cognome.
  */
 const SURNAME_SOURCE_FIELDS = ["summary"] as const;
 
@@ -53,9 +53,9 @@ function collectSegments(data: Record<string, unknown>, fields: readonly string[
 
 /**
  * Anonimizza ogni campo di testo da solo (come il server MCP) e copre in tutti i campi i cognomi delle
- * parti trovati con le regole forti in uno qualsiasi, summary compreso: "Ricorso di Mario Pontrelli" nel summary →
- * "il Pontrelli" nella fattispecie. `fullTextSurnames` sono i cognomi trovati nel testo integrale (intestazione
- * "proposto da PONTRELLI MARIO", vedi `getMaskedSentenceText` o `partySurnamesOf` sul testo dato al modello):
+ * parti trovati con le regole forti in uno qualsiasi, summary compreso: "Ricorso di Ugo Brambillotti" nel summary →
+ * "il Brambillotti" nella fattispecie. `fullTextSurnames` sono i cognomi trovati nel testo integrale (intestazione
+ * "proposto da BRAMBILLOTTI UGO", vedi `getMaskedSentenceText` o `partySurnamesOf` sul testo dato al modello):
  * la fonte più affidabile, perché la massimazione spesso richiama le parti solo per cognome. La regola debole "articolo + parola maiuscola" resta dentro il
  * singolo campo: sommata su tutto il documento scambierebbe per cognomi "il Registro", "lo Statuto".
  * Restituisce solo i campi che cambiano, con il nuovo valore; un oggetto vuoto se non c'è nulla da

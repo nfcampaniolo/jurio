@@ -102,6 +102,7 @@ describe("UserUsage Component Suite", () => {
       analisi: { count: 10, timeSavedMinutes: 300 },
       deepAnalysis: { count: 5, timeSavedMinutes: 300 },
       sintesi: { count: 8, timeSavedMinutes: 120 },
+      mcp: { count: 0, timeSavedMinutes: 0 },
       interazioniCount: 42,
     },
     {
@@ -112,6 +113,7 @@ describe("UserUsage Component Suite", () => {
       analisi: { count: 5, timeSavedMinutes: 150 },
       deepAnalysis: { count: 2, timeSavedMinutes: 120 },
       sintesi: { count: 4, timeSavedMinutes: 60 },
+      mcp: { count: 0, timeSavedMinutes: 0 },
       interazioniCount: 15,
     },
   ];
@@ -212,6 +214,24 @@ describe("UserUsage Component Suite", () => {
     // Footer agente & metodologia
     expect(screen.getByText("42 interazioni")).toBeInTheDocument();
     expect(screen.getByText(/Base calcolo: Deep/i)).toBeInTheDocument();
+  });
+
+  test("mostra le ricerche dall'assistente AI solo nei mesi in cui ce ne sono", () => {
+    mockUseUsageData.mockReturnValue({
+      usageList: [{ ...mockUsageList[0], mcp: { count: 3, timeSavedMinutes: 21 } }, mockUsageList[1]],
+      limits: defaultLimits,
+      loading: false,
+      error: null,
+    });
+
+    renderComponent();
+
+    expect(screen.getByText("3 ricerche")).toBeInTheDocument();
+    expect(screen.getByText(/Dal tuo assistente AI/)).toBeInTheDocument();
+    expect(screen.getByText("+21m")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Seleziona Mese"), { target: { value: "2026-08" } });
+    expect(screen.queryByText(/Dal tuo assistente AI/)).not.toBeInTheDocument();
   });
 
   test("permette di selezionare un mese storico e disattiva la visualizzazione dei limiti", () => {

@@ -132,8 +132,15 @@ describe("scheduled aggregation and downgrade tasks", () => {
         reportDoc("not-usage", "2026_research", 99, "other/collection"),
         reportDoc("no-parent", "2026_misc", 1, "usage/no-parent/days/doc", undefined),
         reportDoc("unregistered", "2026_prompting", 4),
-        channelDoc("mcp_usage/user-1/days/2026-09-03", "user-1", { calls: 12 }),
+        // Giorno registrato prima di toolsOk: 8 ricerche − 1 errore = 7; pianiJurio e lettura testo non contano
+        channelDoc("mcp_usage/user-1/days/2026-09-03", "user-1", {
+          calls: 12, errors: 1, tools: { ricercasemantica: 8, pianijurio: 2, estrattoanonimizzato: 2 },
+        }),
         channelDoc("mcp_usage/user-1/days/2026-09-04", "user-1", { calls: "x" }),
+        // Giorno con toolsOk: 2 ricerche riuscite, 1 rifiutata; catalogoPrompt consuma "research" ma non vale tempo
+        channelDoc("mcp_usage/user-1/days/2026-09-06", "user-1", {
+          calls: 4, rejected: 1, tools: { ricercanormativa: 3, catalogoprompt: 1 }, toolsOk: { ricercanormativa: 2, catalogoprompt: 1 },
+        }),
         channelDoc("word_usage/user-1/days/2026-09-03", "user-1", { actions: { redraft: 2, documents: 5, ask: -1 } }),
         channelDoc("word_usage/user-1/days/2026-09-05", "user-1", { actions: "broken" }),
         channelDoc("mcp_usage/orphan/days/2026-09-03", undefined, { calls: 3 }),
@@ -217,7 +224,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
     expect(mocks.usageWhere).toHaveBeenNthCalledWith(1, "updatedAt", ">=", { date: new Date(2026, 8, 1) });
     expect(mocks.usageWhere).toHaveBeenNthCalledWith(2, "updatedAt", "<", { date: new Date(2026, 9, 1) });
     expect(mocks.batchSet).toHaveBeenCalledWith(mocks.usageRef, {
-      legal_agent: 5, unknown_service: 0, _updatedAt: "server-time",
+      legal_agent: 5, unknown_service: 0, mcp_searches: 9, mcp_research_calls: 12, _updatedAt: "server-time",
     }, { merge: true });
     expect(mocks.storageFile).toHaveBeenNthCalledWith(1, "reports/usage/monthly/2026_09.json");
     expect(mocks.storageFile).toHaveBeenNthCalledWith(2, "reports/usage/monthly/latest.json");
@@ -232,7 +239,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
       servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }],
       senza_admin: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] },
       canali_senza_admin: {
-        mcp: { chiamate: 12, utenti_attivi: 1 },
+        mcp: { chiamate: 16, ricerche_riuscite: 9, utenti_attivi: 1 },
         word: { azioni_ai: 2, utenti_attivi: 1 },
       },
       per_piano: { business: { utilizzi_totali: 5, servizi: [{ servizio: "legal_agent", utilizzi_totali: 5, utenti_attivi: 1 }] } },
@@ -240,7 +247,7 @@ describe("scheduled aggregation and downgrade tasks", () => {
     expect(mocks.calculateReportData).toHaveBeenCalledWith(
       { legal_agent: 5, unknown_service: 0 },
       expect.stringContaining("2026"),
-      { mcpCalls: 12, wordActions: { redraft: 2 } },
+      { mcp: { searches: 9, researchCalls: 12, calls: 16 }, wordActions: { redraft: 2 } },
     );
     expect(mocks.authGetUser).toHaveBeenCalledWith("user-1");
     expect(mocks.enqueueMonthlyUsageEmail).toHaveBeenCalledWith({

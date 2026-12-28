@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mcpFetch } from "@functions/mpc/utils/mcpFetch";
+import { runMcpCall } from "@functions/mpc/callOutcome";
 
 describe("mcpFetch", () => {
   beforeEach(() => {
@@ -51,6 +52,20 @@ describe("mcpFetch", () => {
 
     expect(result.errorText).toContain(text);
     expect(result.isError).toBe(isError);
+  });
+
+  it.each([
+    [403, true],
+    [429, true],
+    [401, false],
+    [500, false],
+  ])("after HTTP %i marks the MCP call as rejected: %s", async (status, rejected) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status, ok: false, json: async () => ({}), text: async () => "" }));
+    const state = { rejected: false };
+
+    await runMcpCall(state, () => mcpFetch("https://backend.example", "", {}, { attempts: 1 }));
+
+    expect(state.rejected).toBe(rejected);
   });
 
   it("keeps the backend explanation when the feature is not in the plan and points to the plans card", async () => {

@@ -5,6 +5,7 @@ import { getAdminAuth, getDb } from "../_deps";
 import { logSafeWarning } from "../_logging";
 import { htmlToText } from "./_layout";
 import { RETENTION } from "../privacy/retention";
+import { EMPTY_MCP_USAGE, type McpUsageSummary } from "../mpc/usageReport";
 
 const db = getDb();
 
@@ -114,8 +115,8 @@ export const WORD_AI_MINUTES: Record<string, number> = {
 
 /** Uso dei canali esterni nel mese: server MCP e add-in Word (contatori mcp_usage e word_usage). */
 export interface UsageChannels {
-  /** Chiamate agli strumenti MCP. */
-  mcpCalls?: number;
+  /** Uso del server MCP nel mese (mpc/usageReport.ts). */
+  mcp?: McpUsageSummary;
   /** Azioni AI dell'add-in Word, per azione (research, review, redraft, ask, case_law). */
   wordActions?: Record<string, number>;
 }
@@ -126,6 +127,8 @@ const positive = (value: unknown) => (typeof value === "number" && value > 0 ? v
  * Dati del resoconto mensile. I contatori `usage` (limiti giornalieri) contano anche le chiamate MCP
  * (feature "research") e le azioni Word di ricerca e revisione ("research_agent", "review_agent"):
  * qui vengono tolte da quei contatori e mostrate nei rispettivi canali, così nulla è contato due volte.
+ * Per l'MCP valgono come tempo risparmiato solo le ricerche andate a buon fine (MCP_SEARCH_TOOLS):
+ * non errori, rifiuti per piano o limite, scheda dei piani, catalogo dei prompt e letture del testo.
  */
 export function calculateReportData(
   rawUsage: Record<string, number>,
@@ -135,7 +138,8 @@ export function calculateReportData(
   const haFattoPrompting = positive(rawUsage['prompting']) > 0;
   const interazioniCount = positive(rawUsage['legal_agent']);
 
-  const mcpCount = positive(channels.mcpCalls);
+  const mcp = channels.mcp ?? EMPTY_MCP_USAGE;
+  const mcpCount = positive(mcp.searches);
   const wordActions = channels.wordActions ?? {};
   const wordOf = (action: string) => positive(wordActions[action]);
 
@@ -149,7 +153,7 @@ export function calculateReportData(
   const analisiTime = analisiCount * TIME_SAVED_MINUTES.analysis;
 
   const ricercaCount = Math.max(0, positive(rawUsage['research_agent']) - wordOf("research")) +
-                       Math.max(0, positive(rawUsage['research']) - mcpCount);
+                       Math.max(0, positive(rawUsage['research']) - positive(mcp.researchCalls));
   const ricercaTime = ricercaCount * TIME_SAVED_MINUTES.research;
 
   const sintesiCount = positive(rawUsage['drafting_agent']);

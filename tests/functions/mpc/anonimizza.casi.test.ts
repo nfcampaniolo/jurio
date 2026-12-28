@@ -185,22 +185,22 @@ describe("anonimizzaTesto — regioni, uffici, enti, sigle e società", () => {
       "ha pronunciato la seguente",
       "SENTENZA",
       "sul ricorso proposto da:",
-      "PONTRELLI ARCANGELO, nato a Bari il 03/04/1971;",
+      "BRAMBILLOTTI UGO, nato a Bari il 01/01/1970;",
       "avverso la sentenza della Corte d'Appello di Bari.",
       "RITENUTO IN FATTO",
-      "Il Pontrelli lamenta la durata del processo, richiamando Sez. U, n. 1234/2019, Mannino, Rv. 275000.",
+      "Il Brambillotti lamenta la durata del processo, richiamando Sez. U, n. 1234/2019, Mannino, Rv. 275000.",
     ].join("\n");
     const { blocks, partySurnames } = buildMaskedSentenceText(pdf);
     const fields = {
-      massima: "Il Pontrelli non ha diritto all'indennizzo, come già affermato dalla Presidente Bianchi.",
-      fattispecie_rilevante: "Il PONTRELLI agiva ex legge Pinto davanti alla Corte d'Appello di Bari.",
+      massima: "Il Brambillotti non ha diritto all'indennizzo, come già affermato dalla Presidente Bianchi.",
+      fattispecie_rilevante: "Il BRAMBILLOTTI agiva ex legge Pinto davanti alla Corte d'Appello di Bari.",
     };
 
     const changes = anonymizeSentenceFields(fields, partySurnames);
 
     // Magistrati e parti dei precedenti non sono parti del giudizio: non si propagano.
-    expect(partySurnames.map((w) => w.toLowerCase())).toEqual(["pontrelli"]);
-    expect(blocks.map((b) => b.text).join("\n")).not.toMatch(/PONTRELLI|ARCANGELO|Pontrelli|Mannino/);
+    expect(partySurnames.map((w) => w.toLowerCase())).toEqual(["brambillotti"]);
+    expect(blocks.map((b) => b.text).join("\n")).not.toMatch(/BRAMBILLOTTI|\bUGO\b|Brambillotti|Mannino/);
     expect(changes.massima).toBe("Il [omissis] non ha diritto all'indennizzo, come già affermato dalla Presidente Bianchi.");
     expect(changes.fattispecie_rilevante).toBe("Il [omissis] agiva ex legge Pinto davanti alla Corte d'Appello di Bari.");
   });

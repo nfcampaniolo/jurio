@@ -68,18 +68,34 @@ describe("createMcpServer usage tracking", () => {
     const ok = await registerAndGetWrapped(async () => ({ content: [] }));
     await expect(ok({ query: "q" }, {})).resolves.toEqual({ content: [] });
     expect(recordMcpToolCall).toHaveBeenLastCalledWith(expect.objectContaining({
-      uid: "user-1", client: "claude", tool: "ricercaSemantica", ok: true, durationMs: expect.any(Number),
+      uid: "user-1", client: "claude", tool: "ricercaSemantica", outcome: "ok", durationMs: expect.any(Number),
     }));
 
     const failed = await registerAndGetWrapped(async () => ({ content: [], isError: true }));
     await failed({}, {});
-    expect(recordMcpToolCall).toHaveBeenLastCalledWith(expect.objectContaining({ ok: false }));
+    expect(recordMcpToolCall).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "error" }));
+  });
+
+  it("records plan and limit rejections signalled by the tool as rejected, not ok", async () => {
+    const rejecting = await registerAndGetWrapped(async () => {
+      await Promise.resolve();
+      markMcpCallRejected();
+      return { content: [], isError: false };
+    });
+    const { markMcpCallRejected } = await import("@functions/mpc/callOutcome");
+    await rejecting({}, {});
+    expect(recordMcpToolCall).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "rejected" }));
+
+    // Il rifiuto vale solo per la chiamata in cui è segnalato
+    const ok = await registerAndGetWrapped(async () => ({ content: [] }));
+    await ok({}, {});
+    expect(recordMcpToolCall).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: "ok" }));
   });
 
   it("records thrown errors and rethrows them", async () => {
     const throwing = await registerAndGetWrapped(async () => { throw new Error("boom"); });
     await expect(throwing({}, {})).rejects.toThrow("boom");
-    expect(recordMcpToolCall).toHaveBeenCalledWith(expect.objectContaining({ ok: false }));
+    expect(recordMcpToolCall).toHaveBeenCalledWith(expect.objectContaining({ outcome: "error" }));
   });
 
   it("does not instrument tools without a usage context", async () => {
