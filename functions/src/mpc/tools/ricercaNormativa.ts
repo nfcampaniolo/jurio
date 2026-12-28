@@ -32,6 +32,7 @@ export function registerRicercaNormativa(server: McpServer, authHeader: string):
       title: "Ricerca Sentenze per Riferimento Normativo",
       description:
         "Trova massime e sentenze associate a uno specifico articolo di legge o codice.\n" +
+        "Per il TESTO della norma usa 'testoNorma'; questo strumento trova le SENTENZE che la applicano.\n" +
         "USO OBBLIGATORIO: Passa un singolo articolo formattato secondo lo standard italiano (es. 'art. 2051 c.c.').",
       inputSchema: {
         riferimento: z

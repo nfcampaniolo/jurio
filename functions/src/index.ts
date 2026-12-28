@@ -54,21 +54,6 @@ export const vectorSearchJurio = onRequest(
   }
 );
 
-export const vectorSearchDoctrine = onRequest(
-  {
-    maxInstances: AI_MAX_INSTANCES,
-    secrets: ["OPENAI_API_KEY"], 
-    timeoutSeconds: 75,
-    memory: "1GiB",
-    cpu: 1,
-    concurrency: 80
-  },
-  async (req, res) => {
-    const { executeVectorSearchDoctrine } = await import("./research/doctrine.logic.js");
-    return executeVectorSearchDoctrine(req, res);
-  }
-);
-
 // ============================================================================
 // GENAI 
 // ============================================================================

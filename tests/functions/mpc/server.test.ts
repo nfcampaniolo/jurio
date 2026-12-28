@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   registerRicercaSemantica: vi.fn(),
-  registerRicercaDottrina: vi.fn(),
+  registerTestoNorma: vi.fn(),
   registerRicercaNormativa: vi.fn(),
   registerRicercaIdentificativo: vi.fn(),
   registerRicercaPerMateria: vi.fn(),
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@functions/mpc/tools/ricercaSemantica", () => ({ registerRicercaSemantica: mocks.registerRicercaSemantica }));
-vi.mock("@functions/mpc/tools/ricercaDottrina", () => ({ registerRicercaDottrina: mocks.registerRicercaDottrina }));
+vi.mock("@functions/mpc/tools/testoNorma", () => ({ registerTestoNorma: mocks.registerTestoNorma }));
 vi.mock("@functions/mpc/tools/ricercaNormativa", () => ({ registerRicercaNormativa: mocks.registerRicercaNormativa }));
 vi.mock("@functions/mpc/tools/ricercaIdentificativo", () => ({ registerRicercaIdentificativo: mocks.registerRicercaIdentificativo }));
 vi.mock("@functions/mpc/tools/ricercaPerMateria", () => ({ registerRicercaPerMateria: mocks.registerRicercaPerMateria }));
@@ -34,7 +34,7 @@ describe("createMcpServer", () => {
 
     expect(typeof result.connect).toBe("function");
     expect(mocks.registerRicercaSemantica).toHaveBeenCalledWith(expect.any(Object), authHeader);
-    expect(mocks.registerRicercaDottrina).toHaveBeenCalledWith(expect.any(Object), authHeader);
+    expect(mocks.registerTestoNorma).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaNormativa).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaIdentificativo).toHaveBeenCalledWith(expect.any(Object), authHeader);
     expect(mocks.registerRicercaPerMateria).toHaveBeenCalledWith(expect.any(Object), authHeader);

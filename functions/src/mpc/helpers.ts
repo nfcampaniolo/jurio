@@ -24,22 +24,6 @@ export interface JurioDocument {
   [key: string]: unknown;
 }
 
-export interface DoctrineDocument {
-  tipo_documento?: string;
-  origine?: string;
-  numero_anno?: string;
-  tematica?: string;
-  questione_di_diritto?: string;
-  orientamento?: string;
-  tipo_orientamento?: string;
-  sintesi?: string;
-  norme_citate?: string[];
-  url_pdf?: string;
-  /** "alta" se contiene la maggior parte delle parole chiave del quesito, "parziale" se è solo semanticamente vicino. */
-  pertinenza?: "alta" | "parziale";
-  [key: string]: unknown;
-}
-
 export interface AuthVerificationResult {
   ok: boolean;
   isError: boolean;
@@ -207,23 +191,6 @@ export function formatDocument(doc: JurioDocument): string {
   }
   if (doc.id) {
     lines.push(`URL: https://jurio.it/giurisprudenza/${doc.id.trim()}`);
-  }
-  return lines.join("\n");
-}
-
-export function formatDoctrineDocument(doc: DoctrineDocument): string {
-  const lines: string[] = [];
-  lines.push(`FONTE: ${doc.tipo_documento ?? "Documento di Dottrina"} - ${doc.origine ?? "Sconosciuta"}`);
-  if (doc.numero_anno) lines.push(`RIF: ${doc.numero_anno}`);
-  if (doc.tematica?.trim()) lines.push(`TEMATICA: ${doc.tematica.trim()}`);
-  if (doc.questione_di_diritto?.trim()) lines.push(`QUESTIONE: ${doc.questione_di_diritto.trim()}`);
-  if (doc.orientamento?.trim()) lines.push(`ORIENTAMENTO (${doc.tipo_orientamento ?? "N/A"}): ${doc.orientamento.trim()}`);
-  if (doc.sintesi?.trim()) lines.push(`SINTESI: ${doc.sintesi.trim()}`);
-  if (doc.norme_citate && Array.isArray(doc.norme_citate) && doc.norme_citate.length > 0) {
-    lines.push(`NORME CITATE: ${doc.norme_citate.join(", ")}`);
-  }
-  if (doc.url_pdf) {
-    lines.push(`URL DOCUMENTO ORIGINALE: ${doc.url_pdf.trim()}`);
   }
   return lines.join("\n");
 }

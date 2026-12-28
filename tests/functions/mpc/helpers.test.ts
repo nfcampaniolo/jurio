@@ -15,7 +15,6 @@ let findByNumeroSentenzaAdmin: HelperExports["findByNumeroSentenzaAdmin"];
 let findBySottocategoriaAdmin: HelperExports["findBySottocategoriaAdmin"];
 let formatDocument: HelperExports["formatDocument"];
 let formatDataProvvedimento: HelperExports["formatDataProvvedimento"];
-let formatDoctrineDocument: HelperExports["formatDoctrineDocument"];
 let verifyPlanAndLimits: HelperExports["verifyPlanAndLimits"];
 
 function snapshot(data?: Record<string, unknown>, exists = true) {
@@ -75,7 +74,6 @@ describe("MPC helpers", () => {
       findBySottocategoriaAdmin,
       formatDocument,
       formatDataProvvedimento,
-      formatDoctrineDocument,
       verifyPlanAndLimits,
     } = await import("@functions/mpc/helpers"));
     mocks.consumePerMinuteFeature.mockResolvedValue(undefined);
@@ -263,21 +261,11 @@ describe("MPC helpers", () => {
       expect(formatDataProvvedimento({ _seconds: "x" })).toBe("");
     });
 
-    it("omits blank optional text and formats doctrine defaults and cited statutes", () => {
+    it("omits blank optional text and falls back to defaults in the heading", () => {
       expect(formatDocument({ massima: "  ", fattispecie_rilevante: "\t" })).not.toContain("MASSIMA:");
       expect(formatDocument({ tipo_documento: "ordinanza", organo_giudicante: "CORTE DI CASSAZIONE", numero_sentenza: " " }))
         .toContain("DOCUMENTO: ordinanza CORTE DI CASSAZIONE, N. n.d.");
       expect(formatDocument({})).toContain("DOCUMENTO: Provvedimento, N. n.d.");
-      const result = formatDoctrineDocument({
-        norme_citate: ["art. 1 c.c.", "art. 2 Cost."],
-        url_pdf: "  https://jurio.it/doc.pdf  ",
-        orientamento: "  prevalente ",
-      });
-
-      expect(result).toContain("FONTE: Documento di Dottrina - Sconosciuta");
-      expect(result).toContain("ORIENTAMENTO (N/A): prevalente");
-      expect(result).toContain("NORME CITATE: art. 1 c.c., art. 2 Cost.");
-      expect(result).toContain("URL DOCUMENTO ORIGINALE: https://jurio.it/doc.pdf");
     });
   });
 
