@@ -102,7 +102,7 @@ export const useLegalChat = (initialData?: {
     user, setIsProcessingFiles, setAttachedDocs, setArchiveDocs, setDenyOpen, setDenyReason
   });
 
-  const { handleSendMessage, handleContinue } = useChatMessaging({
+  const { handleSendMessage, handleContinue, handleRegenerate, handleStop, regenerableId } = useChatMessaging({
     user, inputValue, attachedDocs, activeQuote, activeFiltersCount, filterState,
     sessionType, chatId, threadId, fascicoloId, sessionTitle, activeThreadId,
     isStreaming, setMessages, setInputValue, setAgentState, setAgentStatusText,
@@ -532,7 +532,7 @@ export const useLegalChat = (initialData?: {
     agentState, isStreaming, agentStatusText, showFilters, setShowFilters,
     showDocsModal, setShowDocsModal, attachedDocs, setAttachedDocs,
     filterState, setFilterState, activeFiltersCount, clearFilters,
-    messagesEndRef, handleSendMessage, handleContinue, toggleDocSelection, removeAttachment, loadPastFascicolo, loadPastChat,
+    messagesEndRef, handleSendMessage, handleContinue, handleRegenerate, handleStop, regenerableId, toggleDocSelection, removeAttachment, loadPastFascicolo, loadPastChat,
     seo: getSeoData(), startTempChat, startFascicoloSetup, finalizeFascicoloCreation, convertChatToFascicolo, closeSession,
     createNewThread, sessionTitle, setSessionTitle, threadTitle, setThreadTitle, 
     threads, activeThreadId, archiveDocs, pastFascicoli, pastChats, isLoadingData, isLoadingSession, isSessionReady, processFilesParallel, isProcessingFiles,

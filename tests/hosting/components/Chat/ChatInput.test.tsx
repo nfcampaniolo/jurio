@@ -407,4 +407,13 @@ describe("ChatInput", () => {
     expect(screen.queryByTitle(/Dettatura vocale/i)).not.toBeInTheDocument();
     expect(screen.queryByTestId("prompt-enhancer-mock")).not.toBeInTheDocument();
   });
+
+  test("durante la risposta il pulsante di invio diventa Interrompi", () => {
+    const onStop = vi.fn();
+    const { rerender } = render(<ChatInput {...defaultProps} onStop={onStop} isStreaming />);
+    fireEvent.click(screen.getByLabelText("Interrompi la risposta"));
+    expect(onStop).toHaveBeenCalledOnce();
+    rerender(<ChatInput {...defaultProps} onStop={onStop} isStreaming={false} />);
+    expect(screen.queryByLabelText("Interrompi la risposta")).toBeNull();
+  });
 });

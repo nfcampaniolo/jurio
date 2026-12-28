@@ -168,4 +168,47 @@ describe("legal-agent flow: free mode", () => {
     await expect(run("Domanda")).rejects.toThrow("Non è stato possibile generare la risposta");
     expect(m.generate).toHaveBeenCalledTimes(2);
   });
+
+  describe("live text and stop", () => {
+    const runLive = (sendChunk: (chunk: unknown) => void, abortSignal?: AbortSignal) =>
+      (legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<FlowResult & { incompleta: boolean }>)(
+        { prompt: "Domanda", userId: "u1" }, { sendChunk, abortSignal });
+    type Request = { onChunk: (chunk: unknown) => void };
+
+    it("sends the text while it is written and withdraws the preamble of a search", async () => {
+      m.database.mockResolvedValue([{ message: "Nessun risultato" }]);
+      m.generate
+        .mockImplementationOnce(async (request: Request) => { request.onChunk({ text: "Cerco subito." }); return asks("internalDatabaseSearch", { query: "x" }); })
+        .mockImplementationOnce(async (request: Request) => { request.onChunk({ text: "Ris" }); request.onChunk({ text: "posta" }); return { text: "Risposta", finishReason: "stop" }; });
+      const sent: Array<Record<string, unknown>> = [];
+      await runLive((chunk) => sent.push(chunk as Record<string, unknown>));
+      expect(sent.filter((c) => c.delta || c.reset)).toEqual([{ delta: "Cerco subito." }, { reset: true }, { delta: "Ris" }, { delta: "posta" }]);
+    });
+
+    it("turns a stopped text into an incomplete answer with checked citations", async () => {
+      const controller = new AbortController();
+      m.database.mockResolvedValue([{ id: "s1", caseNumber: "100/2020", court: "Cassazione", _score: 0.7, _type: "giurisprudenza_semantica", sourceType: "case_law" }]);
+      m.generate
+        .mockResolvedValueOnce(asks("internalDatabaseSearch", { query: "x" }))
+        .mockImplementationOnce(async (request: Request) => {
+          request.onChunk({ text: "Cass. n. 100/2020 conferma. Cass. n. 99999/2023 anche" });
+          controller.abort();
+          throw new Error("aborted");
+        });
+      const result = await runLive(vi.fn(), controller.signal);
+      expect(result.incompleta).toBe(true);
+      expect(result.risposta).toBe("Cass. n. 100/2020 conferma. Cass. n. 99999/2023 [non verificata nelle fonti] anche");
+      expect(result.fonti).toHaveLength(1);
+    });
+
+    it("rejects without an error message when nothing was written yet, and starts no more calls", async () => {
+      const controller = new AbortController();
+      m.database.mockImplementation(async () => { controller.abort(); return []; });
+      m.generate.mockResolvedValueOnce(asks("internalDatabaseSearch", { query: "x" }));
+      const sendChunk = vi.fn();
+      await expect(runLive(sendChunk, controller.signal)).rejects.toThrow("interrotta dall'utente");
+      expect(m.generate).toHaveBeenCalledOnce();
+      expect(sendChunk).not.toHaveBeenCalledWith(expect.objectContaining({ error: expect.anything() }));
+    });
+  });
 });

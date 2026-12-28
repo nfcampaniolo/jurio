@@ -519,4 +519,82 @@ describe("useChatMessaging Hook Suite", () => {
       expect(defaultProps.setAgentStatusText).toHaveBeenCalledWith("");
     });
   });
+
+  describe("Testo in tempo reale, interruzione e rigenerazione", () => {
+    const sse = (payload: unknown) => `data: ${JSON.stringify(payload)}\n\n`;
+    const answered = (result: object) => ({ ok: true, status: 200, body: createSseStream([sse({ result }), "data: [DONE]\n\n"]) }) as Response;
+    const bodyOf = (call: number) => JSON.parse(String(vi.mocked(globalThis.fetch).mock.calls[call][1]?.body));
+
+    /** Risposta che resta aperta finché il browser non interrompe. */
+    const openStream = (first: string[]) => (_url: unknown, init?: RequestInit) => Promise.resolve({
+      ok: true, status: 200,
+      body: new ReadableStream({
+        start(controller) {
+          first.forEach((chunk) => controller.enqueue(new TextEncoder().encode(chunk)));
+          init?.signal?.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+        },
+      }),
+    } as Response);
+
+    test("il testo finale sostituisce quello mostrato durante la scrittura, senza premesse ritirate", async () => {
+      vi.mocked(globalThis.fetch).mockResolvedValue({ ok: true, status: 200, body: createSseStream([
+        sse({ message: { delta: "Cerco..." } }), sse({ message: { reset: true } }), sse({ message: { delta: "Cass. 1/2020" } }),
+        sse({ result: { risposta: "Cass. 1/2020 [non verificata nelle fonti]", fonti: [], messaggioId: "m1" } }), "data: [DONE]\n\n",
+      ]) } as Response);
+      const { result } = renderHook(() => useChatMessaging(defaultProps));
+      await act(async () => { await result.current.handleSendMessage(); });
+      expect(messagesState.at(-1)).toMatchObject({ content: "Cass. 1/2020 [non verificata nelle fonti]", streamed: true, firestoreId: "m1" });
+      expect(result.current.regenerableId).toBe(messagesState.at(-1)?.id);
+    });
+
+    test("Interrompi: mostra la parte salvata dal server con le citazioni controllate", async () => {
+      vi.mocked(globalThis.fetch).mockImplementation(openStream([sse({ messaggioId: "m9" }), sse({ message: { delta: "Parte scritta" } })]) as typeof fetch);
+      mockGetDoc.mockRejectedValueOnce(new Error("permission-denied"))
+        .mockResolvedValueOnce({ exists: () => true, data: () => ({ content: "Parte scritta [controllata]", sources: [], incomplete: true }) });
+      const { result } = renderHook(() => useChatMessaging(defaultProps));
+      await act(async () => {
+        const sending = result.current.handleSendMessage();
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(messagesState.at(-1)?.content).toBe("Parte scritta");
+        result.current.handleStop();
+        await sending;
+      });
+      expect(messagesState.at(-1)).toMatchObject({ content: "Parte scritta [controllata]", incomplete: true, firestoreId: "m9" });
+      expect(defaultProps.setAgentState).toHaveBeenLastCalledWith("idle");
+      expect(mockToastError).not.toHaveBeenCalled();
+    });
+
+    test("Interrompi prima del testo: nessun errore e nessuna lettura", async () => {
+      vi.mocked(globalThis.fetch).mockImplementation(openStream([sse({ messaggioId: "m9" })]) as typeof fetch);
+      const { result } = renderHook(() => useChatMessaging(defaultProps));
+      await act(async () => {
+        const sending = result.current.handleSendMessage();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        result.current.handleStop();
+        await sending;
+      });
+      expect(messagesState.at(-1)?.content).toBe("_Risposta interrotta._");
+      expect(mockGetDoc).not.toHaveBeenCalled();
+      expect(mockToastError).not.toHaveBeenCalled();
+    });
+
+    test("Rigenera ripete la stessa richiesta e sostituisce la risposta; se fallisce rimette la precedente", async () => {
+      vi.mocked(globalThis.fetch)
+        .mockResolvedValueOnce(answered({ risposta: "Prima", fonti: [], messaggioId: "m1" }))
+        .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+        .mockResolvedValueOnce(answered({ risposta: "Seconda", fonti: [], messaggioId: "m2" }));
+      const { result, rerender } = renderHook((props: MessagingProps) => useChatMessaging(props), {
+        initialProps: { ...defaultProps, attachedDocs: [{ id: "d1", name: "a.pdf" } as AttachedDocument] },
+      });
+      await act(async () => { await result.current.handleSendMessage(); });
+      // Allegati cambiati dopo la domanda: la ripetizione usa quelli di allora.
+      rerender({ ...defaultProps, attachedDocs: [] });
+      await act(async () => { await result.current.handleRegenerate(messagesState[1]); });
+      expect(messagesState.map((m) => m.content)).toEqual([defaultProps.inputValue, "Prima"]);
+      await act(async () => { await result.current.handleRegenerate(messagesState[1]); });
+      expect(messagesState.map((m) => m.content)).toEqual([defaultProps.inputValue, "Seconda"]);
+      expect(bodyOf(2)).toMatchObject({ prompt: bodyOf(0).prompt, docs: ["d1"], replaceMessageId: "m1" });
+      expect(bodyOf(0).replaceMessageId).toBeUndefined();
+    });
+  });
 });

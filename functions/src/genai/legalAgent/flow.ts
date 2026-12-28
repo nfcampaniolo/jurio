@@ -70,6 +70,14 @@ export class EmptyGenerationError extends Error {
   }
 }
 
+/** L'utente ha interrotto prima che comparisse del testo: non c'è nulla da salvare. */
+export class StoppedByUserError extends Error {
+  constructor() {
+    super("Risposta interrotta dall'utente.");
+    this.name = "StoppedByUserError";
+  }
+}
+
 /** Istruzione di continuazione: usata sia in automatico (limite di token) sia dal pulsante "Continua". */
 export const CONTINUATION_INSTRUCTION =
   "[SISTEMA - CONTINUAZIONE]: La tua risposta precedente si è interrotta prima della fine. Prosegui esattamente dall'ultimo carattere scritto, anche se è a metà parola o a metà frase, senza ripetere nulla di quanto già scritto, senza premesse né commenti, mantenendo stile e struttura. Non introdurre fonti, sentenze o dati che non compaiano nel contesto della conversazione.";
@@ -249,10 +257,12 @@ export const legalAgentFlow = ai.defineFlow(
     streamSchema: z.object({
       status: z.string().optional(),
       text: z.string().optional(),
+      delta: z.string().optional(),
+      reset: z.boolean().optional(),
       error: z.any().optional(),
     }),
   },
-  async (input, { sendChunk }) => {
+  async (input, { sendChunk, abortSignal }) => {
     
     // Wrapper sicuro per prevenire crash su disconnessione client
     const safeSend = (payload: FlowChunkPayload | { error: { message: string } }) => {
@@ -456,6 +466,19 @@ export const legalAgentFlow = ai.defineFlow(
     let maxInternalScore: number | null = null;
     let unverifiedCitations = 0;
     let cachedTokens = 0;
+    // Consulente libero: testo già mostrato all'utente. Se interrompe, diventa la risposta (controllata e salvata).
+    let liveText = "";
+    let stoppedByUser = false;
+    const sendDelta = (delta: string) => {
+      liveText += delta;
+      safeSend({ delta });
+    };
+    const liveOptions = freeMode ? {
+      ...(abortSignal ? { abortSignal } : {}),
+      onChunk: (chunk: any) => {
+        if (typeof chunk?.text === "string" && chunk.text.length > 0) sendDelta(chunk.text);
+      },
+    } : {};
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
     const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number, extra: Record<string, unknown> = {}) => {
@@ -466,6 +489,7 @@ export const legalAgentFlow = ai.defineFlow(
         safeSend({ status: "Completamento del testo..." });
         const continuationStart = Date.now();
         const next = await telemetry.generation("continuazione_automatica", model, () => generateWithQuotaRetry(() => ai.generate({
+          ...liveOptions,
           ...extra,
           model,
           messages: [
@@ -492,6 +516,7 @@ export const legalAgentFlow = ai.defineFlow(
         currentStage = "continuation";
         safeSend({ status: "Prosecuzione della risposta..." });
         finalResponse = await telemetry.generation("continuazione", profile.synthesisModel, () => generateWithQuotaRetry(() => ai.generate({
+          ...liveOptions,
           model: profile.synthesisModel,
           messages,
           config: {
@@ -563,7 +588,16 @@ export const legalAgentFlow = ai.defineFlow(
         currentStage = "freeLoop";
         safeSend({ status: "Analisi del quesito..." });
         const loopStart = Date.now();
+        const collected: ToolResponseContext[] = [];
+        activeToolResponses = collected;
         const loop = await runFreeLoop({
+          toolResponses: collected,
+          onText: sendDelta,
+          onReset: () => {
+            liveText = "";
+            safeSend({ reset: true });
+          },
+          signal: abortSignal,
           messages,
           tools: availableTools,
           toolContext,
@@ -577,7 +611,6 @@ export const legalAgentFlow = ai.defineFlow(
           onToolDone: (name, output, durationMs) => telemetry.recordTool(name, "modello", output, durationMs),
         });
         finalResponse = loop.response;
-        activeToolResponses = loop.toolResponses;
         markStage("freeLoopMs", loopStart);
         if (!responseText(finalResponse)) {
           logEmptyGeneration({
@@ -587,8 +620,6 @@ export const legalAgentFlow = ai.defineFlow(
           throw new EmptyGenerationError();
         }
         completion = await continueIfCut(loop.messages, finalResponse, profile.model, profile.maxOutputTokens, { tools: availableTools, toolChoice: "none" });
-        safeSend({ text: completion.text });
-
         maxInternalScore = internalSearchConfidence(activeToolResponses).maxScore;
         const webOutputs = activeToolResponses.filter((tr) => tr.toolResponse?.name === "webSearch").map((tr) => tr.toolResponse?.output);
         if (webRequested && webOutputs.length > 0) {
@@ -801,24 +832,30 @@ export const legalAgentFlow = ai.defineFlow(
       }
 
     } catch (error: unknown) {
-      logSafeError("LEGAL_AGENT_GENERATION_FAILED", error);
-      // Solo metadati del provider (nessun contenuto utente): servono a diagnosticare errori Vertex/Genkit.
-      const providerError = error as { status?: unknown; code?: unknown; name?: unknown } | null;
-      console.error("[legalAgentFlow] Generation failure detail", JSON.stringify({
-        stage: currentStage,
-        status: typeof providerError?.status === "string" ? providerError.status : undefined,
-        code: typeof providerError?.code === "number" || typeof providerError?.code === "string" ? providerError.code : undefined,
-        name: typeof providerError?.name === "string" ? providerError.name.slice(0, 60) : undefined,
-        durationMs: Date.now() - flowStart,
-        sourcesCount: countSources(activeToolResponses, rawOutputs),
-      }));
-      const msg = error instanceof EmptyGenerationError
-        ? EMPTY_GENERATION_MESSAGE
-        : isQuotaError(error)
-          ? "Il servizio AI è temporaneamente sovraccarico. Riprova tra qualche istante."
-          : "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione.";
-      safeSend({ error: { message: msg } }); 
-      throw new Error(msg);
+      if (freeMode && abortSignal?.aborted) {
+        if (!liveText.trim()) throw new StoppedByUserError();
+        stoppedByUser = true;
+        completion = { text: liveText, reason: "interrupted" };
+      } else {
+        logSafeError("LEGAL_AGENT_GENERATION_FAILED", error);
+        // Solo metadati del provider (nessun contenuto utente): servono a diagnosticare errori Vertex/Genkit.
+        const providerError = error as { status?: unknown; code?: unknown; name?: unknown } | null;
+        console.error("[legalAgentFlow] Generation failure detail", JSON.stringify({
+          stage: currentStage,
+          status: typeof providerError?.status === "string" ? providerError.status : undefined,
+          code: typeof providerError?.code === "number" || typeof providerError?.code === "string" ? providerError.code : undefined,
+          name: typeof providerError?.name === "string" ? providerError.name.slice(0, 60) : undefined,
+          durationMs: Date.now() - flowStart,
+          sourcesCount: countSources(activeToolResponses, rawOutputs),
+        }));
+        const msg = error instanceof EmptyGenerationError
+          ? EMPTY_GENERATION_MESSAGE
+          : isQuotaError(error)
+            ? "Il servizio AI è temporaneamente sovraccarico. Riprova tra qualche istante."
+            : "Il motore neurale ha incontrato un errore imprevisto durante l'elaborazione.";
+        safeSend({ error: { message: msg } }); 
+        throw new Error(msg);
+      }
     }
 
     // Pertinenza bassa: dichiarata in apertura se nemmeno il web ha dato fonti pertinenti.
@@ -876,7 +913,7 @@ export const legalAgentFlow = ai.defineFlow(
     const answerIncomplete = completion.reason !== undefined && INCOMPLETE_FINISH_REASONS.has(completion.reason);
 
     // Secondo controllo delle istruzioni esplicite: ciò che non è stato eseguito si dichiara nella prima riga.
-    if (!reviewDocument && !isContinuation) {
+    if (!reviewDocument && !isContinuation && !stoppedByUser) {
       const turnToolOutputs = [
         ...activeToolResponses.map((tr) => tr.toolResponse?.output),
         ...(Array.isArray(sourceMessages) ? sourceMessages : [])

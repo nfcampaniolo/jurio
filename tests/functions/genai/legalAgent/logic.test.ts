@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   db: { collection: vi.fn() },
@@ -73,7 +73,7 @@ describe("legal-agent endpoint", () => {
       orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }),
       doc: vi.fn(() => ({ id: "msg-1" })),
     };
-    const chatRef = { collection: vi.fn(() => historyMessages) };
+    const chatRef = { get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
       : { doc: () => chatRef });
@@ -113,7 +113,7 @@ describe("legal-agent endpoint", () => {
     };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
-      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+      : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) }) });
     let close: () => void = () => undefined;
     vi.mocked(legalAgentFlow.stream).mockReturnValue({
       stream: (async function* () { close(); yield { status: "working" }; })(),
@@ -140,7 +140,7 @@ describe("legal-agent endpoint", () => {
     };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
-      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+      : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) }) });
     vi.mocked(legalAgentFlow.stream).mockReturnValue({
       stream: (async function* () { yield { status: "working" }; })(),
       output: Promise.resolve({ risposta: "answer", fonti: [] }),
@@ -156,8 +156,8 @@ describe("legal-agent endpoint", () => {
   });
 
   it("sends an explicit error and refunds the usage when the flow produces no answer", async () => {
-    const historyMessages = { orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }) };
-    const chatRef = { collection: vi.fn(() => historyMessages) };
+    const historyMessages = { doc: vi.fn(() => ({ id: "msg-1" })), orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }) };
+    const chatRef = { get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
       : { doc: () => chatRef });
@@ -189,7 +189,7 @@ describe("legal-agent endpoint", () => {
     };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
-      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+      : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) }) });
     vi.mocked(legalAgentFlow.stream).mockReturnValue({
       stream: (async function* () { yield { status: "working" }; })(),
       output: Promise.resolve({ risposta: "answer", fonti: [] }),
@@ -215,7 +215,7 @@ describe("legal-agent endpoint", () => {
     };
     mocks.db.collection.mockImplementation((name: string) => name === "register"
       ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
-      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+      : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: false }), collection: vi.fn(() => historyMessages) }) });
     vi.mocked(legalAgentFlow.stream).mockReturnValue({
       stream: (async function* () { yield { status: "working" }; })(),
       output: Promise.resolve({ risposta: "answer", fonti: [] }),
@@ -224,5 +224,87 @@ describe("legal-agent endpoint", () => {
     await executeLegalAgent({ body: { prompt: "Domanda", context: { chat_uuid: "chat-1" } }, on: vi.fn() } as never, res as never);
     vi.unstubAllEnvs();
     expect(historyMessages.limit).toHaveBeenCalledWith(30);
+  });
+
+  describe("conversation owner, regenerate and stop", () => {
+    const message = (id: string, role: string, content: string) => ({ id, ref: { id }, data: () => ({ role, content }) });
+    const saved = [message("m2", "model", "Vecchia risposta"), message("q2", "user", "Domanda salvata"), message("m1", "model", "Prima risposta"), message("q1", "user", "Prima domanda")];
+    const setup = (options: { owner?: string; docs?: unknown[] } = {}) => {
+      const docs = options.docs ?? saved;
+      const messages = {
+        orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: docs.length === 0, docs }),
+        doc: vi.fn(() => ({ id: "new" })),
+      };
+      mocks.db.collection.mockImplementation((name: string) => name === "register"
+        ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
+        : { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ user: options.owner ?? "u1" }) }), collection: vi.fn(() => messages) }) });
+      const listeners: Record<string, () => void> = {};
+      const res = {
+        on: vi.fn((event: string, handler: () => void) => { listeners[event] = handler; }),
+        status: vi.fn().mockReturnThis(), json: vi.fn(), writableEnded: false, end: vi.fn(), headersSent: true,
+      };
+      const send = (body: object) => executeLegalAgent({ body: { prompt: "Testo del browser", context: { chat_uuid: "chat-1" }, ...body }, on: vi.fn() } as never, res as never);
+      return { res, listeners, send };
+    };
+    const answer = (output: Promise<unknown>) => vi.mocked(legalAgentFlow.stream).mockReturnValue({ stream: (async function* () { yield { delta: "a" }; })(), output } as never);
+    afterEach(() => vi.unstubAllEnvs());
+
+    it("refuses a conversation of another user before reading limits or calling the model", async () => {
+      const t = setup({ owner: "altro" });
+      await expect(t.send({})).rejects.toThrow("Accesso alla conversazione negato");
+      expect(mocks.validate).not.toHaveBeenCalled();
+      expect(legalAgentFlow.stream).not.toHaveBeenCalled();
+    });
+
+    it("regenerates the last answer from the saved question and replaces both messages", async () => {
+      const t = setup();
+      answer(Promise.resolve({ risposta: "Nuova", fonti: [] }));
+      await t.send({ replaceMessageId: "m2" });
+      expect(vi.mocked(legalAgentFlow.stream).mock.calls[0][0]).toMatchObject({
+        prompt: "Domanda salvata", isFirstMessage: false,
+        history: [{ role: "user", content: "Prima domanda" }, { role: "model", content: "Prima risposta" }],
+      });
+      expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({ prompt: "Domanda salvata", replacedRefs: [{ id: "m2" }, { id: "q2" }] }));
+    });
+
+    it("refuses to regenerate an answer that is not the last one, without consuming usage", async () => {
+      const t = setup();
+      await t.send({ replaceMessageId: "m1" });
+      expect(t.res.status).toHaveBeenCalledWith(409);
+      expect(mocks.validate).not.toHaveBeenCalled();
+      expect(mocks.persist).not.toHaveBeenCalled();
+    });
+
+    it("free mode: a stopped answer is saved, not refunded and not sent", async () => {
+      vi.stubEnv("LEGAL_AGENT_FREE", "true");
+      vi.spyOn(console, "log").mockImplementation(() => {});
+      const t = setup({ docs: [] });
+      vi.mocked(legalAgentFlow.stream).mockImplementation((() => ({
+        stream: (async function* () { yield { delta: "Parte" }; t.listeners.close(); yield { delta: "x" }; })(),
+        output: Promise.resolve({ risposta: "Parte", fonti: [], incompleta: true }),
+      })) as never);
+      await t.send({});
+      const signal = (vi.mocked(legalAgentFlow.stream).mock.calls[0][1] as { abortSignal: AbortSignal }).abortSignal;
+      expect(signal.aborted).toBe(true);
+      expect(mocks.sendSse).toHaveBeenCalledWith(t.res, { messaggioId: "new" });
+      expect(mocks.persist).toHaveBeenCalledWith(expect.objectContaining({ modelMessageId: "new", result: expect.objectContaining({ incompleta: true }) }));
+      expect(mocks.refund).not.toHaveBeenCalled();
+      expect(mocks.sendRaw).not.toHaveBeenCalled();
+    });
+
+    it("free mode: stopping before any text refunds the usage and saves nothing", async () => {
+      vi.stubEnv("LEGAL_AGENT_FREE", "true");
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const t = setup({ docs: [] });
+      vi.mocked(legalAgentFlow.stream).mockImplementation((() => {
+        t.listeners.close();
+        const output = Promise.reject(new Error("Risposta interrotta dall'utente."));
+        output.catch(() => undefined);
+        return { stream: (async function* () { yield { status: "x" }; })(), output };
+      }) as never);
+      await t.send({});
+      expect(mocks.persist).not.toHaveBeenCalled();
+      expect(mocks.refund).toHaveBeenCalledOnce();
+    });
   });
 });

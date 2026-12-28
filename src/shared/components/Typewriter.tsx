@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 
 interface TypewriterProps {
   text: string;
@@ -78,7 +79,14 @@ const TypewriterBase: React.FC<TypewriterProps> = ({
       prose-blockquote:not-italic prose-blockquote:text-sm
     ">
       <ReactMarkdown
+        // Tabelle; una tilde sola non barra il testo.
+        remarkPlugins={[[remarkGfm, { singleTilde: false }]]}
         components={{
+          table: ({ children }) => (
+            <div className="my-4 overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-700">
+              <table className="my-0! w-full text-left text-sm [&_td]:px-3 [&_td]:py-2 [&_td]:align-top [&_th]:bg-neutral-50 [&_th]:px-3 [&_th]:py-2 dark:[&_th]:bg-neutral-800">{children}</table>
+            </div>
+          ),
           hr: ({ ...props }) => (
             <hr 
               className="my-8 md:my-10 border-none h-px bg-neutral-200/80 dark:bg-neutral-800/80" 
