@@ -4,7 +4,6 @@ const mocks = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => unknown;
   const handlerNames = [
     "executeVectorSearchJurio",
-    "executeVectorSearchDoctrine",
     "executeLegalAgent",
     "executeDeepAnalysis",
     "handleDeepAnalysisDispatch",
@@ -98,9 +97,6 @@ vi.mock("../../functions/node_modules/firebase-functions/lib/esm/v2/providers/sc
 vi.mock("../../functions/src/mpc/app", () => ({ app: mocks.app }));
 vi.mock("../../functions/src/research/sentences.logic", () => ({
   executeVectorSearchJurio: mocks.handlers.executeVectorSearchJurio,
-}));
-vi.mock("../../functions/src/research/doctrine.logic", () => ({
-  executeVectorSearchDoctrine: mocks.handlers.executeVectorSearchDoctrine,
 }));
 vi.mock("../../functions/src/genai/legalAgent/logic", () => ({
   executeLegalAgent: mocks.handlers.executeLegalAgent,
@@ -240,7 +236,6 @@ beforeAll(async () => {
 
 const requestDispatches: Array<[keyof typeof functions, keyof typeof mocks.handlers]> = [
   ["vectorSearchJurio", "executeVectorSearchJurio"],
-  ["vectorSearchDoctrine", "executeVectorSearchDoctrine"],
   ["legalAgent", "executeLegalAgent"],
   ["deepAnalysisAgent", "executeDeepAnalysis"],
   ["support", "executeSupport"],
@@ -306,7 +301,7 @@ describe("functions/src/index", () => {
     const exportedRegistrations = Object.entries(functions).filter(([name]) => name !== "default");
 
     // Act / Assert
-    expect(exportedRegistrations).toHaveLength(63);
+    expect(exportedRegistrations).toHaveLength(62);
     for (const [name, registration] of exportedRegistrations) {
       const registrationDetails = registration as unknown as { kind: string; handler: unknown };
       expect(registrationDetails, `${name} is registered`).toMatchObject({
@@ -317,7 +312,7 @@ describe("functions/src/index", () => {
   });
 
   it.each([
-    "jurioMcpServer", "vectorSearchJurio", "vectorSearchDoctrine", "legalAgent", "deepAnalysisAgent",
+    "jurioMcpServer", "vectorSearchJurio", "legalAgent", "deepAnalysisAgent",
     "startDeepAnalysisJob", "support", "reasoning", "promptAgent", "enhancePromptAgent", "wordAgent",
     "generateEmbedding", "speechToTextAgent", "extractDocumentText", "updateMetadataFromChat",
   ] as const)("%s ha un tetto di 10 istanze (costi delle funzioni AI)", (exportName) => {

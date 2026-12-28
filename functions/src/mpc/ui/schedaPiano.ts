@@ -133,10 +133,10 @@ export function schedaPianoHtml(): string {
     <span class="pill"><span class="dot" aria-hidden="true"></span><span id="pill">Nessun piano attivo</span></span>
   </header>
   <h1 id="titolo">Attiva Jurio nel tuo assistente</h1>
-  <p class="lead" id="testo">Il connettore è collegato al tuo account, ma per cercare tra sentenze, norme e dottrina serve un piano attivo. L'accesso dagli assistenti AI è incluso già dal piano Essential.</p>
+  <p class="lead" id="testo">Il connettore è collegato al tuo account, ma per cercare tra sentenze e norme serve un piano attivo. L'accesso dagli assistenti AI è incluso già dal piano Essential.</p>
   <ul class="features">
     <li><span class="check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 4.9 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Giurisprudenza</strong> di Cassazione, Corti d'Appello e Corte costituzionale, con ricerca semantica</span></li>
-    <li><span class="check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 4.9 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Normativa e dottrina</strong> consultabili nella stessa conversazione</span></li>
+    <li><span class="check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 4.9 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Testo vigente delle norme</strong> dalla fonte ufficiale Normattiva, anche a una data passata</span></li>
     <li><span class="check" aria-hidden="true"><svg width="11" height="11" viewBox="0 0 12 12" fill="none"><path d="M2.5 6.2 4.9 8.6 9.5 3.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><strong>Estratti anonimizzati</strong> delle sentenze, con il link a ogni fonte</span></li>
   </ul>
   <div class="actions">
