@@ -34,7 +34,10 @@ vi.mock("@functions/_utils", () => ({
   validateUserPlanAndLimits: mocks.validate,
 }));
 vi.mock("@functions/_logging", () => ({ logSafeError: mocks.logSafeError }));
-vi.mock("@functions/support/pdfText", () => ({ extractRawPdfTextFromStorage: mocks.extractRaw }));
+vi.mock("@functions/support/pdfText", () => ({
+  extractRawPdfTextFromStorage: mocks.extractRaw,
+  MAX_PDF_SIZE_BYTES: 30 * 1024 * 1024,
+}));
 vi.mock("firebase-admin/firestore", () => ({ FieldValue: { serverTimestamp: () => "ts" } }));
 
 const { executeGetSentenceText, SENTENCE_TEXT_CACHE } = await import("@functions/support/sentenceText.logic");
@@ -98,9 +101,11 @@ describe("executeGetSentenceText", () => {
   it("estrae, ripulisce, anonimizza e salva in cache il testo", async () => {
     const res = await call({ id: "abc-123" });
 
-    expect(mocks.extractRaw).toHaveBeenCalledWith("sentences/abc-123.pdf");
+    expect(mocks.extractRaw).toHaveBeenCalledWith("sentences/abc-123.pdf", 30 * 1024 * 1024);
     expect(res.status).toHaveBeenCalledWith(200);
     const payload = (res.json.mock.calls[0] as unknown[])[0] as { id: string; pages: number; blocks: { type: string; text: string }[] };
+    // I cognomi delle parti restano nella cache lato server: mai nella risposta al browser.
+    expect(Object.keys(payload).sort()).toEqual(["blocks", "id", "pages"]);
     expect(payload.id).toBe("abc-123");
     expect(payload.pages).toBe(2);
     const all = payload.blocks.map((b) => b.text).join("\n");
@@ -108,18 +113,28 @@ describe("executeGetSentenceText", () => {
     expect(payload.blocks).toContainEqual({ type: "heading", text: "RITENUTO IN FATTO" });
     expect(mocks.collection).toHaveBeenCalledWith(SENTENCE_TEXT_CACHE);
     expect(mocks.cacheSet).toHaveBeenCalledWith(
-      expect.objectContaining({ version: SENTENCE_TEXT_FORMAT_VERSION, pages: 2, blocks: payload.blocks })
+      expect.objectContaining({ version: SENTENCE_TEXT_FORMAT_VERSION, pages: 2, blocks: payload.blocks, partySurnames: ["Rossi"] })
     );
   });
 
   it("usa la cache quando la versione dell'algoritmo coincide", async () => {
     const blocks = [{ type: "paragraph", text: "dal cache" }];
-    mocks.cacheGet.mockResolvedValue({ data: () => ({ version: SENTENCE_TEXT_FORMAT_VERSION, pages: 3, blocks }) });
+    mocks.cacheGet.mockResolvedValue({
+      data: () => ({ version: SENTENCE_TEXT_FORMAT_VERSION, pages: 3, blocks, partySurnames: ["Rossi"] }),
+    });
 
     const res = await call({ id: "abc-123" });
 
     expect(mocks.extractRaw).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({ id: "abc-123", pages: 3, blocks });
+  });
+
+  it("ricalcola una voce di cache senza i cognomi delle parti", async () => {
+    mocks.cacheGet.mockResolvedValue({ data: () => ({ version: SENTENCE_TEXT_FORMAT_VERSION, pages: 3, blocks: [] }) });
+
+    await call({ id: "abc-123" });
+
+    expect(mocks.extractRaw).toHaveBeenCalled();
   });
 
   it("ignora la cache di una versione precedente", async () => {

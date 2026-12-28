@@ -142,4 +142,25 @@ describe("admin reasoning endpoint", () => {
     expect(message.massima).toContain("legge Pinto");
     expect(message.presidente).toBe("Luigi Verdi");
   });
+
+  it("covers in the maxim the surnames that only the full text names in full", async () => {
+    // Arrange: nessun campo generato contiene nome e cognome, solo il testo integrale ricevuto.
+    mocks.create.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({
+      massima: "Il Cutrupi non ha provato il danno.",
+      fattispecie_rilevante: "Il Cutrupi agiva per il risarcimento.",
+    }) } }] });
+    const question =
+      "Presidente: Luigi Verdi\nsul ricorso proposto da CUTRUPI SALVATORE, nato a Reggio Calabria il 01/02/1960;";
+    const req = { body: { question } } as never;
+    const res = response();
+    const { executeReasoningAdmin } = await import("@functions/admin/reason.logic");
+
+    // Act
+    await executeReasoningAdmin(req, res as never);
+
+    // Assert
+    const { message } = res.json.mock.calls[0][0];
+    expect(message.massima).toBe("Il [omissis] non ha provato il danno.");
+    expect(message.fattispecie_rilevante).toBe("Il [omissis] agiva per il risarcimento.");
+  });
 });

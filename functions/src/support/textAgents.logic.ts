@@ -5,24 +5,53 @@ import { corsHandlerDomain, withSecureApiEndpoint, validateUserPlanAndLimits, re
 import { PlanFeatureError } from "../_errors";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
-import { extractPdfTextFromStorage, extractRawPdfTextFromStorage, type ExtractedPdfText } from "./pdfText";
-import { formatSentenceText } from "./sentenceText";
+import { extractPdfTextFromStorage } from "./pdfText";
+import { getMaskedSentenceText, maskedSentencePlainText } from "./maskedSentenceText";
 
 const db = getDb();
 let speechClientInstance: SpeechClient | null = null;
 
 export interface ExtractDocumentRequestBody {
   storagePath?: string;
-  /** "readable": per i provvedimenti (sentences/*.pdf) rimuove timbri e numeri di pagina e ricompone i paragrafi. */
+  /**
+   * Accettato per compatibilità ("readable"): i provvedimenti (sentences/*.pdf) escono sempre senza timbri,
+   * a paragrafi e anonimizzati.
+   */
   format?: string;
 }
 
-const SENTENCE_PDF_PATH = /^sentences\/[a-zA-Z0-9_-]{1,128}\.pdf$/;
+/** PDF di un provvedimento della collezione `sentences`: il gruppo 1 è l'id. */
+const SENTENCE_PDF_PATH = /^sentences\/([a-zA-Z0-9_-]{1,128})\.pdf$/;
+/** PDF di un documento caricato da un utente: gruppo 1 il proprietario, gruppo 2 l'id del documento. */
+const USER_DOCUMENT_PDF_PATH = /^users\/([a-zA-Z0-9_-]{1,128})\/documents\/([a-zA-Z0-9_-]{1,128})\.pdf$/;
 
-/** Testo di un provvedimento senza timbri di pagina, a paragrafi separati da una riga vuota. Non anonimizza. */
-async function extractReadableSentenceText(storagePath: string): Promise<ExtractedPdfText> {
-  const { text, pages } = await extractRawPdfTextFromStorage(storagePath);
-  return { text: formatSentenceText(text).map((block) => block.text).join("\n\n"), pages };
+/**
+ * Stesso criterio di storage.rules per users/{userId}/documents: il proprietario o chi è in `visibleTo`
+ * del documento (condivisione nel team).
+ */
+async function canReadUserDocument(uid: string, ownerUid: string, documentId: string): Promise<boolean> {
+  if (ownerUid === uid) return true;
+  const snap = await db.collection("documents").doc(documentId).get();
+  const visibleTo = snap.data()?.visibleTo;
+  return Array.isArray(visibleTo) && visibleTo.includes(uid);
+}
+
+interface ExtractedText {
+  text: string;
+  pages: number;
+  /** Presente per i provvedimenti: il testo è già anonimizzato e il chiamante non deve rifarlo. */
+  anonymized?: true;
+}
+
+/**
+ * Testo integrale di un provvedimento, anonimizzato come nella pagina web e nella chat (stessa cache).
+ * Mai il testo grezzo: contiene i nomi delle parti.
+ */
+async function extractSentenceText(sentenceId: string): Promise<ExtractedText> {
+  const sentence = await db.collection("sentences").doc(sentenceId).get();
+  if (!sentence.exists) throw new Error("FILE_NOT_FOUND");
+  const masked = await getMaskedSentenceText(sentenceId);
+  return { text: maskedSentencePlainText(masked), pages: masked.pages, anonymized: true };
 }
 
 export async function executeSpeechToTextAgent(req: Request, res: Response): Promise<any> {
@@ -187,7 +216,11 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
     const body = (req.body ?? {}) as ExtractDocumentRequestBody;
     const storagePathRaw = typeof body.storagePath === "string" ? body.storagePath.trim() : "";
     
-    if (!storagePathRaw) {
+    // Solo i percorsi che i client usano: il testo di un provvedimento o di un documento dell'utente.
+    // Qualsiasi altro file del bucket (documenti di altri utenti, report) resta fuori.
+    const sentenceId = SENTENCE_PDF_PATH.exec(storagePathRaw)?.[1];
+    const userDocument = USER_DOCUMENT_PDF_PATH.exec(storagePathRaw);
+    if (!storagePathRaw || (!sentenceId && !userDocument)) {
       res.status(400).json({ error: "Bad Request: Percorso del file (storagePath) mancante o invalido." });
       return;
     }
@@ -249,13 +282,19 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
       return;
     }
 
+    // Prima dei limiti del piano: una richiesta respinta non consuma quota.
+    if (userDocument && !(await canReadUserDocument(uid, userDocument[1], userDocument[2]))) {
+      res.status(403).json({ error: "Forbidden" });
+      return;
+    }
+
     await validateUserPlanAndLimits(uid, "extract_document", userSnap);
 
-    // 5. Estrazione Documento da Storage (path traversal protection inclusa)
-    let extracted;
+    // 5. Estrazione Documento da Storage
+    let extracted: ExtractedText;
     try {
-      extracted = body.format === "readable" && SENTENCE_PDF_PATH.test(storagePathRaw)
-        ? await extractReadableSentenceText(storagePathRaw)
+      extracted = sentenceId
+        ? await extractSentenceText(sentenceId)
         : await extractPdfTextFromStorage(storagePathRaw);
     } catch (err: unknown) {
       const code = err instanceof Error ? err.message : "";
@@ -271,10 +310,11 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
     }
 
     // 6. Risposta al Client
-    res.status(200).json({ 
+    res.status(200).json({
       success: true,
       text: extracted.text,
-      pages: extracted.pages
+      pages: extracted.pages,
+      ...(extracted.anonymized ? { anonymized: true } : {}),
     });
 
   } catch (err: unknown) {

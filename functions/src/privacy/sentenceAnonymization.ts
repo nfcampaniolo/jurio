@@ -54,17 +54,22 @@ function collectSegments(data: Record<string, unknown>, fields: readonly string[
 /**
  * Anonimizza ogni campo di testo da solo (come il server MCP) e copre in tutti i campi i cognomi delle
  * parti trovati con le regole forti in uno qualsiasi, summary compreso: "Ricorso di Mario Pontrelli" nel summary →
- * "il Pontrelli" nella fattispecie. La regola debole "articolo + parola maiuscola" resta dentro il
+ * "il Pontrelli" nella fattispecie. `fullTextSurnames` sono i cognomi trovati nel testo integrale (intestazione
+ * "proposto da PONTRELLI MARIO", vedi `getMaskedSentenceText` o `partySurnamesOf` sul testo dato al modello):
+ * la fonte più affidabile, perché la massimazione spesso richiama le parti solo per cognome. La regola debole "articolo + parola maiuscola" resta dentro il
  * singolo campo: sommata su tutto il documento scambierebbe per cognomi "il Registro", "lo Statuto".
  * Restituisce solo i campi che cambiano, con il nuovo valore; un oggetto vuoto se non c'è nulla da
  * coprire. Non modifica `data`.
  */
-export function anonymizeSentenceFields(data: Record<string, unknown>): Record<string, unknown> {
+export function anonymizeSentenceFields(
+  data: Record<string, unknown>,
+  fullTextSurnames: Iterable<string> = []
+): Record<string, unknown> {
   const segments = collectSegments(data, ANONYMIZED_SENTENCE_FIELDS);
   if (segments.length === 0) return {};
 
   const sources = [...segments, ...collectSegments(data, SURNAME_SOURCE_FIELDS)];
-  const surnames = new Set(sources.flatMap((s) => partySurnamesOf(s.text)));
+  const surnames = new Set([...fullTextSurnames, ...sources.flatMap((s) => partySurnamesOf(s.text))]);
   const changes: Record<string, unknown> = {};
   for (const segment of segments) {
     const masked = anonimizzaTesto(segment.text, surnames);

@@ -20,7 +20,11 @@ vi.mock("@functions/genai/_config", () => ({
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
 vi.mock("@functions/_utils", () => ({ validateUserPlanAndLimits: mocks.validate }));
 vi.mock("@functions/_logging", () => ({ logSafeError: mocks.logError }));
-vi.mock("@functions/support/pdfText", () => ({ extractPdfTextFromStorage: mocks.extract }));
+vi.mock("@functions/support/maskedSentenceText", () => ({
+  getMaskedSentenceText: mocks.extract,
+  maskedSentencePlainText: (r: { blocks: { text: string }[] }) => r.blocks.map((b) => b.text).join("\n\n"),
+}));
+const masked = (text: string, pages: number) => ({ id: "abc", pages, blocks: [{ type: "paragraph", text }], partySurnames: ["Rossi"] });
 
 import { readFullText, resolveSentenceId } from "@functions/genai/tools/readFullText";
 
@@ -44,7 +48,7 @@ describe("readFullText tool", () => {
     mocks.query.where.mockReturnValue(mocks.query);
     mocks.query.limit.mockReturnValue(mocks.query);
     mocks.validate.mockResolvedValue(undefined);
-    mocks.extract.mockResolvedValue({ text: "testo breve", pages: 3 });
+    mocks.extract.mockResolvedValue(masked("testo breve", 3));
   });
 
   it("resolves ids from raw values and Jurio URLs", () => {
@@ -64,23 +68,27 @@ describe("readFullText tool", () => {
     mocks.docGet.mockResolvedValue(sentence("abc"));
     const result = await handler({ identifier: "https://jurio.it/giurisprudenza/abc" }, ctx);
     expect(mocks.validate).toHaveBeenCalledWith("u1", "extract_document");
-    expect(mocks.extract).toHaveBeenCalledWith("sentences/abc.pdf");
+    expect(mocks.extract).toHaveBeenCalledWith("abc");
     expect(result).toEqual(expect.objectContaining({
       id: "abc", caseNumber: "12/2024", court: "Cassazione", pages: 3, truncated: false,
       fullText: "testo breve", _type: "giurisprudenza_puntuale",
     }));
   });
 
-  it("anonymizes the parties in the full text sent to the model", async () => {
+  it("sends the shared anonymized text, paragraphs included, and never the saved surnames", async () => {
     mocks.docGet.mockResolvedValue(sentence("abc"));
-    mocks.extract.mockResolvedValue({ text: "Mario Rossi ricorre", pages: 1 });
+    mocks.extract.mockResolvedValue({
+      id: "abc", pages: 1, partySurnames: ["Rossi"],
+      blocks: [{ type: "heading", text: "FATTO" }, { type: "paragraph", text: "[omissis] va" }],
+    });
     const result = await handler({ identifier: "abc" }, ctx);
-    expect(result.fullText).toBe("[omissis] ricorre");
+    expect(result.fullText).toBe("FATTO\n\n[omissis] va");
+    expect(JSON.stringify(result)).not.toContain("Rossi");
   });
 
   it("falls back to case-number lookup and truncates long texts", async () => {
     mocks.queryGet.mockResolvedValueOnce({ empty: false, docs: [sentence("xyz")] });
-    mocks.extract.mockResolvedValue({ text: "a".repeat(50), pages: 1 });
+    mocks.extract.mockResolvedValue(masked("a".repeat(50), 1));
     const result = await handler({ identifier: "n. 12 / 2024" }, ctx);
     expect(mocks.query.where).toHaveBeenCalledWith("numero_sentenza", "==", "12/2024");
     expect(result.truncated).toBe(true);

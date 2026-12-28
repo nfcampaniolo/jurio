@@ -5,8 +5,7 @@ import { getDb } from "../../_deps";
 import { logSafeError } from "../../_logging";
 import { validateUserPlanAndLimits } from "../../_utils";
 import { PlanFeatureError } from "../../_errors";
-import { extractPdfTextFromStorage } from "../../support/pdfText";
-import { anonimizzaTesto } from "../../mpc/anonimizza";
+import { getMaskedSentenceText, maskedSentencePlainText } from "../../support/maskedSentenceText";
 
 const db = getDb();
 const DOC_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -90,10 +89,10 @@ export const readFullText = ai.defineTool(
 
       await validateUserPlanAndLimits(userId, "extract_document");
 
-      const extracted = await extractPdfTextFromStorage(`sentences/${snap.id}.pdf`);
-      const { pages } = extracted;
-      // Come nella pagina del provvedimento e nel server MCP: al modello arriva il testo anonimizzato.
-      const text = anonimizzaTesto(extracted.text);
+      // Lo stesso testo anonimizzato della pagina del provvedimento e del server MCP (salvato in cache).
+      const masked = await getMaskedSentenceText(snap.id);
+      const { pages } = masked;
+      const text = maskedSentencePlainText(masked);
       const data = snap.data() ?? {};
       const maxChars = CFG.maxChars.fullText;
       const truncated = text.length > maxChars;

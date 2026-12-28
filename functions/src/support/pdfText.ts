@@ -10,9 +10,12 @@ export interface ExtractedPdfText {
 
 /**
  * Scarica un PDF dallo Storage e ne restituisce il testo così come estratto, riga per riga.
- * Lancia "FILE_NOT_FOUND" se il file non esiste e "FILE_TOO_LARGE" oltre i 30MB.
+ * Lancia "FILE_NOT_FOUND" se il file non esiste e "FILE_TOO_LARGE" oltre `maxBytes` (di norma 30MB).
  */
-export async function extractRawPdfTextFromStorage(storagePath: string): Promise<ExtractedPdfText> {
+export async function extractRawPdfTextFromStorage(
+  storagePath: string,
+  maxBytes: number = MAX_PDF_SIZE_BYTES
+): Promise<ExtractedPdfText> {
   // Path Traversal Protection
   const safeStoragePath = storagePath.trim().replace(/\.\./g, "");
 
@@ -24,7 +27,7 @@ export async function extractRawPdfTextFromStorage(storagePath: string): Promise
   }
 
   const [metadata] = await file.getMetadata();
-  if (Number(metadata.size || 0) > MAX_PDF_SIZE_BYTES) {
+  if (Number(metadata.size || 0) > maxBytes) {
     throw new Error("FILE_TOO_LARGE");
   }
 

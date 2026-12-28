@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { anonimizzaTesto } from "@functions/mpc/anonimizza";
+import { anonymizeSentenceFields } from "@functions/privacy/sentenceAnonymization";
+import { buildMaskedSentenceText } from "@functions/support/maskedSentenceText";
 
 /**
  * Casi ricostruiti dalle sentenze in cui estraiTestoDocumento mostrava nomi di persone fisiche
@@ -173,5 +175,33 @@ describe("anonimizzaTesto — regioni, uffici, enti, sigle e società", () => {
     expect(out).not.toMatch(/Mario|Rossi,|Bianchi|BIANCHI|Luigi|Verdi/);
     expect(out).toContain("Comune di Roma");
     expect(out).toContain("Regione Lazio");
+  });
+
+  it("copre nei campi della massimazione le parti nominate per esteso solo nel testo integrale", () => {
+    const pdf = [
+      "REPUBBLICA ITALIANA",
+      "Dott. MARIO BIANCHI - Presidente -",
+      "Dott. GIULIA NERI - Relatore -",
+      "ha pronunciato la seguente",
+      "SENTENZA",
+      "sul ricorso proposto da:",
+      "PONTRELLI ARCANGELO, nato a Bari il 03/04/1971;",
+      "avverso la sentenza della Corte d'Appello di Bari.",
+      "RITENUTO IN FATTO",
+      "Il Pontrelli lamenta la durata del processo, richiamando Sez. U, n. 1234/2019, Mannino, Rv. 275000.",
+    ].join("\n");
+    const { blocks, partySurnames } = buildMaskedSentenceText(pdf);
+    const fields = {
+      massima: "Il Pontrelli non ha diritto all'indennizzo, come già affermato dalla Presidente Bianchi.",
+      fattispecie_rilevante: "Il PONTRELLI agiva ex legge Pinto davanti alla Corte d'Appello di Bari.",
+    };
+
+    const changes = anonymizeSentenceFields(fields, partySurnames);
+
+    // Magistrati e parti dei precedenti non sono parti del giudizio: non si propagano.
+    expect(partySurnames.map((w) => w.toLowerCase())).toEqual(["pontrelli"]);
+    expect(blocks.map((b) => b.text).join("\n")).not.toMatch(/PONTRELLI|ARCANGELO|Pontrelli|Mannino/);
+    expect(changes.massima).toBe("Il [omissis] non ha diritto all'indennizzo, come già affermato dalla Presidente Bianchi.");
+    expect(changes.fattispecie_rilevante).toBe("Il [omissis] agiva ex legge Pinto davanti alla Corte d'Appello di Bari.");
   });
 });

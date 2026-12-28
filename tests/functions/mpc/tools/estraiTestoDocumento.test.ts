@@ -125,6 +125,18 @@ describe("registerEstraiTestoDocumento", () => {
     expect(result.content[0].text).toContain("[omissis]");
     expect(result.content[0].text).toContain("mascherati automaticamente");
   });
+  it("does not mask again a text the endpoint already anonymized", async () => {
+    const { handler } = setup();
+    // Testo già mascherato dall'endpoint: un secondo passaggio non deve toccare ciò che il primo ha lasciato.
+    mocks.mcpFetch.mockResolvedValue({
+      data: { pages: 2, text: "ricorso proposto da [omissis]; il Collegio Mario Verdi", anonymized: true },
+    });
+
+    const result = await handler({ url: "https://jurio.it/giurisprudenza/abc123" });
+
+    expect(result.content[0].text).toContain("ricorso proposto da [omissis]; il Collegio Mario Verdi");
+    expect(result.content[0].text).toContain("mascherati automaticamente");
+  });
   it("declares 'parte' as an optional integer >= 1 and coerces numeric strings", () => {
     const { server } = setup();
     type FieldSchema = { parse: (v: unknown) => unknown; safeParse: (v: unknown) => { success: boolean } };
