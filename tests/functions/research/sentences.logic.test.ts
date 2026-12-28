@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => {
   const rag = vi.fn();
   const fallback = vi.fn();
   const logInfo = vi.fn();
-  return { cors, auth, embeddingCreate, nearest, select, get, db, validate, rag, fallback, logInfo };
+  const rerank = vi.fn();
+  const rerankEnabled = vi.fn();
+  return { cors, auth, embeddingCreate, nearest, select, get, db, validate, rag, fallback, logInfo, rerank, rerankEnabled };
 });
 
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
@@ -37,6 +39,10 @@ vi.mock("@functions/research/_utils", () => ({
 }));
 vi.mock("@functions/genai/_utils", () => ({ incrementRagCounter: mocks.rag }));
 vi.mock("@functions/genai/supportAgent/flow", () => ({ legalGeminiFallbackFlow: mocks.fallback }));
+vi.mock("@functions/research/_rerank", () => ({
+  isRerankEnabled: mocks.rerankEnabled,
+  rerankResults: mocks.rerank,
+}));
 vi.mock("firebase-admin/firestore", () => ({
   FieldValue: { vector: vi.fn((value: number[]) => ({ vector: value })) },
 }));
@@ -59,6 +65,7 @@ describe("sentence vector search endpoint", () => {
     });
     mocks.rag.mockResolvedValue(undefined);
     mocks.fallback.mockResolvedValue(null);
+    mocks.rerankEnabled.mockReturnValue(false);
   });
 
   const response = () => ({
@@ -111,6 +118,8 @@ describe("sentence vector search endpoint", () => {
       knnCalls: 1,
       totalMs: expect.any(Number),
       fallback: false,
+      rerank: "off",
+      rerankMs: expect.any(Number),
       results: 1,
     });
     expect(JSON.stringify(fields)).not.toMatch(/diritto|Lavoro|user-1/);
@@ -201,5 +210,69 @@ describe("sentence vector search endpoint", () => {
       "Contesto giuridico italiano: licenziamento di {NOME_1}",
     ]);
     expect(vaultInFallback).toBeDefined();
+  });
+
+  it("returns materia and tipo_massima, which the client checks again on every result", async () => {
+    mocks.get.mockResolvedValue({
+      docs: [{
+        id: "s1",
+        data: () => ({ massima: "Principio di diritto", distance: 0.4, materia: "Civile", tipo_massima: "conforme" }),
+      }],
+    });
+    const { executeVectorSearchJurio } = await import("@functions/research/sentences.logic");
+    const res = response();
+
+    await executeVectorSearchJurio({ method: "POST", body: { query: "diritto civile" } } as never, res as never);
+
+    expect(mocks.select.mock.calls[0]).toEqual(expect.arrayContaining(["materia", "tipo_massima"]));
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
+      topMatches: [expect.objectContaining({ id: "s1", materia: "Civile", tipo_massima: "conforme" })],
+    }));
+  });
+
+  describe("AI rerank", () => {
+    const run = async (body: object, isOAuthRequest = false) => {
+      mocks.auth.mockResolvedValue({ uid: "user-1", isOAuthRequest });
+      mocks.get.mockResolvedValue({
+        docs: ["a", "b"].map((id, i) => ({
+          id,
+          data: () => ({ massima: "Principio di diritto", distance: 0.3 + i / 10 }),
+        })),
+      });
+      mocks.rerank.mockImplementation(async (_query: string, items: Array<{ id: string }>) => ({
+        items: [...items].reverse(),
+        pertinentIds: new Set(["b"]),
+        status: "applied",
+      }));
+      const { executeVectorSearchJurio } = await import("@functions/research/sentences.logic");
+      const res = response();
+      await executeVectorSearchJurio({ method: "POST", body: { query: "diritto civile", ...body } } as never, res as never);
+      return res.json.mock.calls[0][0];
+    };
+
+    it("orders and splits the results by AI rating, keeping the original best distance", async () => {
+      mocks.rerankEnabled.mockReturnValue(true);
+
+      const json = await run({ rerank: true });
+
+      expect(json.ids).toEqual(["b", "a"]);
+      expect(json.topMatches.map((d: { id: string }) => d.id)).toEqual(["b"]);
+      expect(json.allMatches.map((d: { id: string }) => d.id)).toEqual(["a"]);
+      expect(json.metadata.bestDistance).toBeLessThan(0.3);
+      expect(mocks.logInfo).toHaveBeenCalledWith("SEARCH_TIMING", expect.objectContaining({ rerank: "applied" }));
+    });
+
+    it.each([
+      ["the server switch is off", { rerank: true }, false, false],
+      ["the caller did not ask for it", {}, false, true],
+      ["the caller is MCP", { rerank: true }, true, true],
+    ])("does not run when %s", async (_case, body, oauth, enabled) => {
+      mocks.rerankEnabled.mockReturnValue(enabled);
+
+      const json = await run(body, oauth);
+
+      expect(mocks.rerank).not.toHaveBeenCalled();
+      expect(json.ids).toEqual(["a", "b"]);
+    });
   });
 });

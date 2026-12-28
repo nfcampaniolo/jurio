@@ -34,6 +34,7 @@ interface VectorSearchRequest {
   query: string;
   limit: number;
   filters: SearchFilter[];
+  rerank?: true;
 }
 
 interface VectorSearchResponse {
@@ -60,7 +61,9 @@ const VECTOR_SEARCH_ENDPOINT =
 export async function vectorSearch(
   queryText: string,
   filters?: SearchFilter[],
-  numberPages?: number
+  numberPages?: number,
+  /** Chiede il riordino AI dei risultati; ha effetto solo se attivo sul server. */
+  options: { rerank?: boolean } = {}
 ): Promise<{
   ids: string[];
   allMatches: SentenceMatch[];
@@ -83,7 +86,8 @@ export async function vectorSearch(
   const response = await executeVectorSearch(
     queryText,
     filters,
-    numberPages
+    numberPages,
+    options.rerank === true
   );
 
   console.log(
@@ -115,7 +119,8 @@ export async function vectorSearch(
 async function executeVectorSearch(
   queryText: string,
   filters?: SearchFilter[],
-  numberPages?: number
+  numberPages?: number,
+  rerank = false
 ): Promise<VectorSearchResponse> {
   try {
     if (!VECTOR_SEARCH_ENDPOINT) {
@@ -149,6 +154,7 @@ async function executeVectorSearch(
       query: queryText,
       limit: numberPages || 20,
       filters: filters || [],
+      ...(rerank ? { rerank: true as const } : {}),
     };
 
     // -------------------------------------------------------------------------

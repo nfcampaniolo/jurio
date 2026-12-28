@@ -60,6 +60,8 @@ export interface DocumentoGiurisprudenza extends Documento {
   presidente?: string;
   relatore?: string;
   highlighted_preview?: string;
+  /** Motivo della pertinenza scritto dal riordino AI della ricerca. */
+  motivo_pertinenza?: string;
   highlighted_massima?: string;
   highlighted_fattispecie?: string;
   user?: string;

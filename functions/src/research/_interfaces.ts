@@ -10,6 +10,8 @@ export interface SearchRequestBody {
   query?: unknown;
   limit?: unknown;
   filters?: unknown;
+  /** Chiesto dalla pagina Ricerca: riordino AI dei risultati, se attivo sul server. */
+  rerank?: unknown;
 }
 
 export interface JurioSentenceDoc {
@@ -18,6 +20,8 @@ export interface JurioSentenceDoc {
   logo_fonte: string | null;
   organo_giudicante: string | null;
   sezione: string | null;
+  materia: string | null;
+  tipo_massima: string | null;
   numero_sentenza: string | null;
   dataSentenza: Timestamp | Date | string | null;
   data_sentenza: Timestamp | Date | string | null;
@@ -43,6 +47,8 @@ export interface ScoredJurioItem extends Omit<JurioSentenceDoc, 'massima' | 'sum
   massima: string | null;
   summary: string | null;
   fattispecie_rilevante: string | null;
+  /** Perché il provvedimento è pertinente, scritto dal riordino AI. */
+  motivo_pertinenza?: string;
   highlighted_massima?: string | null;
   highlighted_fattispecie?: string | null;
   highlighted_preview?: string | null;

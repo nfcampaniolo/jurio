@@ -7,6 +7,7 @@ import { corsHandlerDomain, validateUserPlanAndLimits,  } from "../_utils";
 import { incrementRagCounter } from "../genai/_utils";
 import { SearchRequestBody, FilterInput, ScoredJurioItem, JurioSentenceDoc} from "./_interfaces";
 import { getKeywordStems, calculateMatchScore, applyHighlightWithRegex, generateHighlightRegex } from "./_utils";
+import { isRerankEnabled, rerankResults, type RerankOutcome } from "./_rerank";
 import { getDb } from "../_deps";
 import { legalGeminiFallbackFlow } from '../genai/supportAgent/flow';
 import { logSafeError } from "../_logging";
@@ -55,7 +56,7 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
       const queryVector = embeddingPromiseResult.data[0].embedding;
 
       const baseQuery: FirebaseFirestore.Query<FirebaseFirestore.DocumentData> = db.collection(collectionName).select(
-        "tipo_documento", "fonte", "logo_fonte", "organo_giudicante", "sezione", 
+        "tipo_documento", "fonte", "logo_fonte", "organo_giudicante", "sezione", "materia", "tipo_massima",
         "numero_sentenza", "dataSentenza", "data_sentenza", "ecli", "urn",
         "tipo_ordinanza", "efficacia_temporale", "misura_disposta", "fumus_boni_iuris", "periculum_in_mora",
         "tipo_decreto", "contraddittorio", "autorita_monocratica", "contenuto_precettivo",
@@ -113,6 +114,9 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
               logo_fonte: data.logo_fonte || null,
               organo_giudicante: data.organo_giudicante || null,
               sezione: data.sezione || null,
+              // Il client ricontrolla i filtri su questi campi: senza, scarterebbe tutti i risultati.
+              materia: data.materia || null,
+              tipo_massima: data.tipo_massima || null,
               numero_sentenza: data.numero_sentenza || null,
               dataSentenza: data.dataSentenza || data.data_sentenza || null,
               data_sentenza: data.data_sentenza || data.dataSentenza || null,
@@ -185,6 +189,17 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
         }
       }
 
+      const bestDistance = scoredItems.length > 0 ? scoredItems[0]._rankingDistance : null;
+
+      // Riordino AI solo per la pagina Ricerca: via MCP i risultati li valuta già il modello dell'utente.
+      let rerank: RerankOutcome = { items: scoredItems, pertinentIds: null, status: "off" };
+      const rerankStartedAt = Date.now();
+      if (body.rerank === true && !isOAuthRequest && isRerankEnabled()) {
+        rerank = await rerankResults(queryText, scoredItems);
+        scoredItems = rerank.items;
+      }
+      const rerankMs = Date.now() - rerankStartedAt;
+
       const highlightRegex = generateHighlightRegex(originalKws, stemsList);
       const limitedItems = scoredItems.slice(0, limit);
 
@@ -195,8 +210,10 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
         highlighted_preview: item.summary ? applyHighlightWithRegex(item.summary, highlightRegex) : null,
       }));
 
-      const topMatches = finalItems.filter((item) => item._matchCount >= minRequiredKeywords);
-      const regularMatches = finalItems.filter((item) => item._matchCount < minRequiredKeywords);
+      const isTopMatch = (item: ScoredJurioItem) =>
+        rerank.pertinentIds ? rerank.pertinentIds.has(item.id) : item._matchCount >= minRequiredKeywords;
+      const topMatches = finalItems.filter(isTopMatch);
+      const regularMatches = finalItems.filter((item) => !isTopMatch(item));
       const extractedIds = finalItems.map((d) => d.id);
       
       if (extractedIds.length > 0) {
@@ -212,6 +229,8 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
         knnCalls,
         totalMs: Date.now() - startedAt,
         fallback: geminiResponsePayload !== null,
+        rerank: rerank.status,
+        rerankMs,
         results: extractedIds.length,
       });
 
@@ -225,7 +244,7 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
           total: scoredItems.length,
           keywords: originalKws,
           threshold: minRequiredKeywords,
-          bestDistance: scoredItems.length > 0 ? scoredItems[0]._rankingDistance : null,
+          bestDistance,
         },
       });
 
@@ -247,6 +266,8 @@ function logSearchTiming(fields: {
   knnCalls: number;
   totalMs: number;
   fallback: boolean;
+  rerank: RerankOutcome["status"];
+  rerankMs: number;
   results: number;
 }): void {
   const filterFields = fields.filterFields.slice(0, 10).map((field) => field.slice(0, 40));

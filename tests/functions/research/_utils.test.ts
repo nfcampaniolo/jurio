@@ -84,6 +84,19 @@ describe("research search utilities", () => {
     expect(result.recencyBonus).toBe(0.03);
   });
 
+  it.each([
+    ["SEZIONI UNITE CIVILI", 0.06],
+    ["SEZIONI UNITE PENALI", 0.06],
+    ["TERZA SEZIONE CIVILE", 0.02],
+  ])("gives %s the authority bonus %d from the sezione field", (sezione, bonus) => {
+    const result = calculateMatchScore("ricorso civile", [{ original: "ricorso", stem: "ricors" }], {
+      organo_giudicante: "CORTE DI CASSAZIONE",
+      sezione,
+    });
+
+    expect(result.authorityBonus).toBe(bonus);
+  });
+
   it("returns a zero score when target text or keywords cannot be scored", () => {
     // Arrange / Act
     const empty = calculateMatchScore("testo completo", []);
