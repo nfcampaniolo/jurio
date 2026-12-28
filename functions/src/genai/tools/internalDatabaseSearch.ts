@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ai, CFG } from "../_config";
 import { getSafeLimit, normalizeQuery, passesUiFilters, isSafeHttpUrl, getDistance, applyUiFilters, variantiNumeroSentenza, formatSentenceDate, isIdentifiableSentence } from "./_utils";
-import { safeIncrementRagCounter, mapToObject, createResearchEmbedding} from "./_helper";
+import { safeIncrementRagCounter, mapToObject, createEmbedding, createResearchEmbedding} from "./_helper";
 import { toolErrorText } from "../../_errors";
 import { makeRiferimentiNormativiKeys } from "../../_riferimenti_normativi";
 import {
@@ -13,6 +13,21 @@ import { logSafeError } from "../../_logging";
 
 const db = getDb();
 const MAX_VECTOR_FETCH = Math.max(CFG.limits.vectorFetchLimit, 10);
+const MAX_RATIO_CHARS = 1_500;
+
+/** Campi in più per il Deep Analysis (context.includeReasoning): la chat non li riceve, per non allungare il contesto. */
+function reasoningFields(data: FirebaseFirestore.DocumentData, context: Record<string, unknown> | undefined) {
+  if (context?.includeReasoning !== true) return {};
+  const strings = (value: unknown, max: number) =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, max) : [];
+  return {
+    // La massima è anonimizzata, il summary no.
+    massima: typeof data.massima === "string" ? data.massima : "",
+    ratio: typeof data.ratio_decidendi === "string" ? data.ratio_decidendi.slice(0, MAX_RATIO_CHARS) : "",
+    precedentiRichiamati: strings(data.precedenti_richiamati, 15),
+    riferimenti_normativi: strings(data.riferimenti_normativi, 10),
+  };
+}
 
 export const internalDatabaseSearch = ai.defineTool(
   {
@@ -131,6 +146,7 @@ export const internalDatabaseSearch = ai.defineTool(
             _distance: 0,
             _score: 1,
             _type: "giurisprudenza_puntuale",
+            ...reasoningFields(data, context),
             sourceType: "case_law",
           };
         });
@@ -191,6 +207,7 @@ export const internalDatabaseSearch = ai.defineTool(
             _distance: 0,
             _score: 1,
             _type: "giurisprudenza_normativa",
+            ...reasoningFields(data, context),
             sourceType: "case_law",
           };
         });
@@ -217,7 +234,10 @@ export const internalDatabaseSearch = ai.defineTool(
       const embeddingQuery = stripExclusionClauses(finalQuery) || finalQuery;
       const minScore = Number.isFinite(context?.minScore) ? Number(context.minScore) : CFG.relevance?.minScore ?? 0;
 
-      const queryVector = await createResearchEmbedding(userId, embeddingQuery);
+      // Ricerche parallele della stessa indagine: la quota "research" si consuma una volta sola.
+      const queryVector = context?.researchQuotaCovered === true
+        ? await createEmbedding(embeddingQuery)
+        : await createResearchEmbedding(userId, embeddingQuery);
 
       let baseQuery = db.collection("sentences") as FirebaseFirestore.Query;
       baseQuery = applyUiFilters(baseQuery, uiFilters);
@@ -276,6 +296,7 @@ export const internalDatabaseSearch = ai.defineTool(
             _score: Math.max(0, 1 - rawDistance),
             ecli: data.ecli ?? "",
             _type: "giurisprudenza_semantica",
+            ...reasoningFields(data, context),
             sourceType: "case_law",
           };
         })

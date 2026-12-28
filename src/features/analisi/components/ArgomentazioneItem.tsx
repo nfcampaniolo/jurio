@@ -1,74 +1,21 @@
 import React from "react";
 import { Globe, ExternalLink } from "lucide-react";
 import type { PrecedenteReperito } from "../hooks/types";
+import { mapReferences, numeriFonti, parseReferences, type VoceFonte } from "../utils/citazioni";
 import { PrecedenteChip } from "./PrecedenteChip";
 
 interface ArgomentazioneItemProps {
   rawText: string;
   fontiValide: PrecedenteReperito[];
   colorClass: string;
+  /** Elenco numerato in fondo al report: nel PDF i riferimenti diventano numeri. */
+  elenco?: VoceFonte[];
 }
 
-type MappedRef = 
-  | { type: "web"; url: string; label: string; id: string }
-  | { type: "interna"; id: string };
-
-export const ArgomentazioneItem: React.FC<ArgomentazioneItemProps> = ({ rawText, fontiValide, colorClass }) => {
-  const parseReferences = (text: string) => {
-    if (!text) return { cleanText: "", rawRefs: [] };
-    
-    let cleaned = text
-      .replace(/(?:Argomentazioni e Rischi Operativi|Punti di Forza dell['’]Azione|Rischi ed Eccezioni Avverse|Conclusioni Operative)[:\s]*/gi, "")
-      .trim();
-
-    const rawRefs: string[] = [];
-
-    // Estrae e rimuove ID o URL racchiusi tra parentesi tonde o quadre senza escape non necessari
-    const refPattern = /(?:\(([^)]+)\)|\[([^]]+)\])/g;
-    cleaned = cleaned.replace(refPattern, (match, p1, p2) => {
-      const group1 = p1 || p2;
-      if (group1 && (group1.includes("-") || group1.startsWith("http"))) {
-        group1.split(",").map((s: string) => s.trim()).filter(Boolean).forEach((t: string) => rawRefs.push(t));
-        return "";
-      }
-      return match;
-    });
-
-    const trailingPattern = /\[(.*?)\]\.?\s*$/;
-    const trailingMatch = cleaned.match(trailingPattern);
-    if (trailingMatch) {
-      trailingMatch[1].split(",").map((s: string) => s.trim()).filter(Boolean).forEach((t: string) => rawRefs.push(t));
-      cleaned = cleaned.replace(trailingPattern, "").trim();
-    }
-
-    return {
-      cleanText: cleaned.replace(/\s+([.,])/g, "$1").replace(/\s+/g, " ").trim(),
-      rawRefs: Array.from(new Set(rawRefs))
-    };
-  };
-
-  const { cleanText, rawRefs } = parseReferences(rawText);
-
-  const mappedRefs: MappedRef[] = rawRefs.map((ref: string): MappedRef | null => {
-    if (ref.startsWith("http")) {
-      try {
-        const domain = new URL(ref).hostname.replace("www.", "");
-        return { type: "web", url: ref, label: domain, id: ref };
-      } catch {
-        return null;
-      }
-    }
-    
-    const found = fontiValide.find((f: PrecedenteReperito) => f.id === ref);
-    if (found) {
-      if (found.fonte === "web") {
-        return { type: "web", url: found.id, label: "Fonte Web", id: found.id };
-      }
-      return { type: "interna", id: found.id };
-    }
-    
-    return null;
-  }).filter((item): item is MappedRef => item !== null);
+export const ArgomentazioneItem: React.FC<ArgomentazioneItemProps> = ({ rawText, fontiValide, colorClass, elenco = [] }) => {
+  const { cleanText, rawRefs } = parseReferences(rawText, fontiValide);
+  const mappedRefs = mapReferences(rawRefs, fontiValide);
+  const numeri = numeriFonti(rawRefs, elenco);
 
   return (
     <li className="space-y-2 border-b border-(--color-border)/50 pb-4 last:border-b-0 print:border-gray-200">
@@ -77,6 +24,7 @@ export const ArgomentazioneItem: React.FC<ArgomentazioneItemProps> = ({ rawText,
         <span className="text-sm font-medium leading-relaxed text-(--color-text) print:text-black">
           {cleanText}
         </span>
+        {numeri && <span className="hidden shrink-0 text-xs print:inline">{numeri}</span>}
       </div>
       
       {mappedRefs.length > 0 && (

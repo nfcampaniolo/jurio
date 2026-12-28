@@ -1,4 +1,5 @@
 import { ResearchSource } from "./_schema";
+import { formatSentenceDate } from "../tools/_utils";
 
 /* ============================================================
    UTILITY
@@ -126,6 +127,19 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
         typeof item.id === "string"
       ) {
         const sourceId = item.id;
+        const sezione = normalizeText(item.sezione);
+        const dataSentenza = formatSentenceDate(item.dataSentenza);
+        const tipoMassima = normalizeText(item.tipoMassima);
+        const ratio = truncate(item.ratio, 1200);
+        const precedentiRichiamati = normalizeArray(item.precedentiRichiamati);
+        // La stessa decisione può arrivare da più ricerche: si tengono il punteggio migliore e l'elenco delle ricerche.
+        const previous = registry.get(`internal:${sourceId}`);
+        const ricerche = Array.from(new Set([
+          ...((previous?.metadata.ricerche as string[] | undefined) ?? []),
+          ...(typeof item._ricerca === "string" ? [item._ricerca] : []),
+        ]));
+        const punteggio = roundScore(item._score);
+        const previousScore = previous?.metadata.punteggio;
         registry.set(`internal:${sourceId}`, {
           nodeId: stableId("prov", sourceId),
           sourceId,
@@ -138,14 +152,21 @@ export function extractResearchSources(messages: any[]): ResearchSource[] {
           metadata: {
             numero_sentenza: item.caseNumber ?? item.numero_sentenza ?? "",
             organo_giudicante: item.court ?? item.organo_giudicante ?? "",
-            massima: truncate(item.summary ?? item.legalPrinciple, 1200),
+            massima: truncate(item.massima || (item.summary ?? item.legalPrinciple), 1200),
             type: item._type,
-            punteggio: roundScore(item._score),
+            punteggio: typeof previousScore === "number" ? Math.max(previousScore, punteggio ?? 0) : punteggio,
+            ...(sezione ? { sezione } : {}),
+            ...(/SEZIONI UNITE|PLENARIA/i.test(sezione) ? { nomofilattica: true } : {}),
+            ...(dataSentenza ? { dataSentenza } : {}),
+            ...(tipoMassima ? { tipoMassima } : {}),
+            ...(ratio ? { ratio } : {}),
+            ...(ricerche.length ? { ricerche } : {}),
           },
           normeCitate: normalizeArray(
             item.norme_citate ?? item.riferimenti_normativi ?? item.riferimenti_normativi_key
           ),
           precedentiCitati: normalizePrecedenti(item.precedenti_citati),
+          ...(precedentiRichiamati.length ? { precedentiRichiamati } : {}),
         });
         continue;
       }
@@ -367,6 +388,31 @@ export interface FonteDialettica {
   /** Esclusione decisa dall'utente: il modello non la imposta. */
   escluso: boolean;
   nuova: boolean;
+  /** Estremi del provvedimento, per cercare e ordinare le fonti e per l'elenco nel PDF. */
+  organo?: string;
+  sezione?: string;
+  numeroProvvedimento?: string;
+  dataSentenza?: string;
+  anno?: number;
+  massimaUfficiale?: string;
+}
+
+function estremiProvvedimento(metadata: Record<string, any> | undefined): Partial<FonteDialettica> {
+  if (!metadata) return {};
+  const organo = normalizeText(metadata.organo_giudicante);
+  const sezione = normalizeText(metadata.sezione);
+  const numeroProvvedimento = normalizeText(metadata.numero_sentenza);
+  const dataSentenza = normalizeText(metadata.dataSentenza);
+  const massimaUfficiale = truncate(metadata.massima, 600);
+  const anno = Number((dataSentenza || numeroProvvedimento).match(/((?:19|20)\d{2})$/)?.[1]);
+  return {
+    ...(organo ? { organo } : {}),
+    ...(sezione ? { sezione } : {}),
+    ...(numeroProvvedimento ? { numeroProvvedimento } : {}),
+    ...(dataSentenza ? { dataSentenza } : {}),
+    ...(anno ? { anno } : {}),
+    ...(massimaUfficiale ? { massimaUfficiale } : {}),
+  };
 }
 
 const hostnameOf = (url: string): string => {
@@ -415,6 +461,7 @@ export const validaFonti = (
       punteggioRicerca: typeof punteggio === "number" ? punteggio : null,
       escluso: false,
       nuova: false,
+      ...(!isWeb && (known?.kind ?? "provvedimento") === "provvedimento" ? estremiProvvedimento(known?.metadata) : {}),
     });
   }
   return fontiValide;

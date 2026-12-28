@@ -10,12 +10,15 @@ export type DeepAnalysisPhase =
   | "job"
   | "query_planning"
   | "tool_search"
+  | "rerank"
+  | "deep_reading"
   | "research_mapping"
   | "research_mapping_retry"
   | "refine_mapping"
   | "coverage"
   | "review"
-  | "synthesis";
+  | "synthesis"
+  | "citation_check";
 
 type DeepAnalysisLogEvent =
   | "job_queued"
@@ -38,6 +41,17 @@ type DeepAnalysisLogFields = {
   tool?: "internalDatabaseSearch" | "doctrineSearch" | "webSearch" | "userFileSearch";
   resultCount?: number;
   sourceCount?: number;
+  /** Quale delle ricerche parallele nella banca dati. */
+  searchLane?: "principale" | "favorevole" | "contraria" | "sezioni_unite";
+  /** Provvedimenti scartati dal riordino. */
+  discardedCount?: number;
+  /** Decisioni di cui è stata letta la motivazione, norme lette, precedenti richiamati aggiunti. */
+  fullTextCount?: number;
+  normCount?: number;
+  citedCount?: number;
+  /** Identificativi inesistenti tolti dalla sintesi e decisioni citate ma assenti dai dati. */
+  removedCitations?: number;
+  unverifiedDecisions?: number;
   errorType?: string;
   /** Copertura della mappa: esito di dottrina e orientamento contrario, numero di allegati (nessun contenuto). */
   coverage?: { dottrina: string; orientamentoContrario: string; allegati: number };
@@ -85,7 +99,18 @@ export function logDeepAnalysisEvent(
     payload.errorType = safeErrorTypes.has(fields.errorType) ? fields.errorType : "Error";
   }
 
-  for (const key of ["durationMs", "queueWaitMs", "attempt", "resultCount", "sourceCount"] as const) {
+  if (fields.coverage) {
+    // Solo stati e conteggi: nessun contenuto dell'indagine.
+    payload.coverageDottrina = fields.coverage.dottrina;
+    payload.coverageContrario = fields.coverage.orientamentoContrario;
+    payload.coverageAllegati = fields.coverage.allegati;
+  }
+  if (fields.searchLane) payload.searchLane = fields.searchLane;
+
+  for (const key of [
+    "durationMs", "queueWaitMs", "attempt", "resultCount", "sourceCount", "discardedCount",
+    "fullTextCount", "normCount", "citedCount", "removedCitations", "unverifiedDecisions", "sessionsInReview",
+  ] as const) {
     const value = fields[key];
     if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
       payload[key] = Math.round(value);

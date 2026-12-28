@@ -27,6 +27,6 @@ describe("deep-analysis concept maps", () => {
     const merged = mergeConceptMaps(map, { ...map, sourceIds: ["s1"] });
     expect(merged.sourceIds).toEqual(["s1"]);
     expect(sanitizeConceptMapForSynthesis(null)).toBeNull();
-    expect(sanitizeConceptMapForSynthesis(merged)).toEqual(merged);
+    expect(sanitizeConceptMapForSynthesis(merged)).toMatchObject({ sourceIds: ["s1"], nodes: merged.nodes, edges: merged.edges });
   });
 });

@@ -55,7 +55,7 @@ describe("ComparisonGrid Component Suite", () => {
     ).toBeInTheDocument();
   });
 
-  test("invoca onApriHitlPreset con stringa vuota al click su 'Rafforza Tesi Favorevole'", () => {
+  test("invoca onApriHitlPreset con una direttiva pronta al click su 'Rafforza Tesi Favorevole'", () => {
     const onApriHitlPresetMock = vi.fn().mockResolvedValue(undefined);
     render(
       <ComparisonGrid
@@ -68,7 +68,7 @@ describe("ComparisonGrid Component Suite", () => {
     const button = screen.getByRole("button", { name: /rafforza tesi favorevole/i });
     fireEvent.click(button);
 
-    expect(onApriHitlPresetMock).toHaveBeenCalledWith("");
+    expect(onApriHitlPresetMock).toHaveBeenCalledWith(expect.stringContaining("confermano la tesi favorevole"));
   });
 
   test("invoca onApriHitlPreset con il preset di confutazione al click su 'Confuta Tesi Avversa'", () => {

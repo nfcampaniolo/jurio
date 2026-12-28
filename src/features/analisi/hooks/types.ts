@@ -3,7 +3,8 @@ export type SessionStatus = "draft" | "review" | "completed";
 export const LIMITE_MASSIMO_DOCUMENTI = 10;
 
 export interface DeepAnalysisConfig {
-  confidenceLevel: number;
+  /** Non più usato: presente nelle sessioni salvate in passato. */
+  confidenceLevel?: number;
   sourceWeb: boolean;
   sourceInternalDB: boolean;
 }
@@ -22,12 +23,20 @@ export interface PrecedenteReperito {
   anno?: number;
   massimaUfficiale?: string;
   ratioDecidendi?: string;
+  sezione?: string;
+  dataSentenza?: string;
+}
+
+export interface PassaggioChiave {
+  fonteId: string;
+  testo: string;
 }
 
 export interface OrientamentoDialettico {
   titoloTesi: string;
   argomentazioneLogica: string;
   fonti: PrecedenteReperito[];
+  passaggiChiave?: PassaggioChiave[] | null;
 }
 
 export interface MappaDialettica {
@@ -50,6 +59,8 @@ export interface SintesiStrategica {
   argomentazioniAzione: string[];
   rischiEEccezioni: string[];
   conclusioniStrategiche: string;
+  /** Decisioni citate per estremi ma assenti dai dati della ricerca. */
+  citazioniNonVerificate?: string[];
 }
 
 export interface DeepAnalysisSession {
@@ -86,7 +97,14 @@ export interface DeepAnalysisSession {
   mappaDialettica?: MappaDialettica;
   
   mappaConcettuale?: {
-    nodes?: { id: string; sourceId?: string | null }[];
+    nodes?: {
+      id: string;
+      sourceId?: string | null;
+      kind?: string;
+      label?: string;
+      url?: string | null;
+      metadata?: Record<string, unknown>;
+    }[];
   };
 
   // Campo di compatibilità retroattiva (opzionale)

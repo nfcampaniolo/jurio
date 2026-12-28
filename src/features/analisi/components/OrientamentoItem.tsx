@@ -1,7 +1,8 @@
 // src/features/analisi/components/ReportSintesi/OrientamentoItem.tsx
 import React from "react";
 import { Gavel, Globe, ExternalLink } from "lucide-react";
-import type { PrecedenteReperito } from "../hooks/types";
+import type { PassaggioChiave, PrecedenteReperito } from "../hooks/types";
+import { PassaggiChiave } from "./PassaggiChiave";
 import { PrecedenteChip } from "./PrecedenteChip";
 
 export interface MappedOrientamento {
@@ -9,6 +10,9 @@ export interface MappedOrientamento {
   titoloTesi: string;
   argomentazioneLogica: string;
   fonti: PrecedenteReperito[];
+  passaggiChiave?: PassaggioChiave[] | null;
+  /** Numeri delle fonti nell'elenco finale, per il PDF: "[1, 3]". */
+  numeriFonti?: string;
 }
 
 interface Props {
@@ -34,7 +38,10 @@ export const OrientamentoItem: React.FC<Props> = ({ orientamento }) => {
 
       <p className="text-xs font-light leading-relaxed text-(--color-muted) print:text-black">
         {orientamento.argomentazioneLogica}
+        {orientamento.numeriFonti && <span className="hidden print:inline"> {orientamento.numeriFonti}</span>}
       </p>
+
+      <PassaggiChiave passaggi={orientamento.passaggiChiave} fonti={orientamento.fonti} />
 
       {orientamento.fonti.length > 0 && (
         <div className="pt-2 print:hidden">

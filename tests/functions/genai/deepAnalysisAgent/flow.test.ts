@@ -7,6 +7,12 @@ const mocks = vi.hoisted(() => ({
   webSearch: vi.fn(),
   userFileSearch: vi.fn(),
   readDocs: vi.fn(),
+  fullText: vi.fn(),
+  norma: vi.fn(),
+}));
+vi.mock("@functions/support/maskedSentenceText", () => ({ getMaskedSentenceText: mocks.fullText }));
+vi.mock("@functions/mpc/normattiva", async (importOriginal) => ({
+  ...(await importOriginal<object>()), articoloNormattiva: mocks.norma,
 }));
 vi.mock("@functions/_deps", () => ({
   getDb: () => ({
@@ -40,6 +46,8 @@ describe("deep-analysis flows", () => {
     mocks.userFileSearch.mockReset();
     mocks.readDocs.mockReset();
     mocks.readDocs.mockResolvedValue({ text: "", chunks: [], truncated: false });
+    mocks.fullText.mockReset().mockRejectedValue(new Error("FILE_NOT_FOUND"));
+    mocks.norma.mockReset().mockResolvedValue({ ok: false, motivo: "non_disponibile" });
   });
 
   it("builds a concept map from search results and validated mapping output", async () => {
@@ -252,9 +260,12 @@ describe("deep-analysis flows", () => {
       {
         id: "new-source", fonte: "interna", tipoFonte: "provvedimento", titolo: "Sentenza 12/2024", url: null,
         gradoPertinenza: 90, punteggioRicerca: null, escluso: false, nuova: true,
+        numeroProvvedimento: "12/2024", anno: 2024,
       },
     ]);
-    expect(result.mappaDialettica.puntiAperti).toEqual(["aperto", "nuovo"]);
+    expect(result.mappaDialettica.puntiAperti).toEqual([
+      "aperto", "nuovo", expect.stringContaining("Orientamento contrario: nessuno risulta"),
+    ]);
   });
 
   it("converts mapping failures into a descriptive research error", async () => {
@@ -296,6 +307,8 @@ describe("deep-analysis F6id: attachment, doctrine and coverage (task 8)", () =>
     }
     mocks.readDocs.mockResolvedValue({ text: "", chunks: [], truncated: false });
     mocks.userFileSearch.mockResolvedValue([]);
+    mocks.fullText.mockReset().mockRejectedValue(new Error("FILE_NOT_FOUND"));
+    mocks.norma.mockReset().mockResolvedValue({ ok: false, motivo: "non_disponibile" });
   });
 
   it("with the attachment: the act text reaches the mapping and its norms become map nodes", async () => {
@@ -322,7 +335,7 @@ describe("deep-analysis F6id: attachment, doctrine and coverage (task 8)", () =>
     // Norma citata solo dall'inquadramento: nodo non verificato su una fonte.
     expect(norme.find((node) => node.label === "art. 1227 c.c.")?.resolved).toBe(false);
     expect(result.mappaConcettuale.stats.norme).toBe(4);
-    expect(result.copertura).toEqual({ dottrina: "nessun_risultato", orientamentoContrario: "non_trovato", allegati: 1 });
+    expect(result.copertura).toEqual({ dottrina: "nessun_risultato", orientamentoContrario: "non_trovato", allegati: 1, motivazioniLette: 0, normeLette: 0 });
     expect(result.mappaDialettica.puntiAperti).toEqual(expect.arrayContaining([
       expect.stringContaining("Dottrina: nella banca dati di dottrina non risultano contributi"),
       expect.stringContaining("Orientamento contrario: nessuno risulta dalle"),
@@ -361,5 +374,190 @@ describe("describeCoverage", () => {
     expect(describeCoverage({ ...base, doctrine: "errore" }).avvisi[0]).toContain("non è riuscita");
     expect(describeCoverage({ ...base, doctrine: "nessun_risultato" }).avvisi[0]).toContain("non risultano contributi");
     expect(describeCoverage({ ...base, doctrine: "disattivata" }).avvisi).toEqual([]);
+  });
+});
+
+describe("deep-analysis: affidabilità e ricerca in contraddittorio", () => {
+  const config = { sourceWeb: false, sourceInternalDB: true, sourceDoctrine: false, webLimit: 5 };
+  const INQ = { qualificazioneGiuridica: "Q", fattispecieEstratta: "F", normeRiferimento: [] };
+  const decision = (id: string, extra: Record<string, unknown> = {}) => ({
+    _type: "giurisprudenza_semantica", id, caseNumber: "1/2024", court: "CORTE DI CASSAZIONE", sezione: "TERZA SEZIONE CIVILE",
+    dataSentenza: "10/01/2024", summary: "sintesi con nomi", massima: `massima ${id}`, _score: 0.6, ...extra,
+  });
+  const thesis = (ids: string[], extra: Record<string, unknown> = {}) => ({
+    titoloTesi: "T", argomentazioneLogica: "A",
+    fonti: ids.map((id) => ({ id, fonte: "interna", gradoPertinenza: 80 })), ...extra,
+  });
+  const fonte = (id: string, extra: Record<string, unknown> = {}) => ({ id, fonte: "interna", gradoPertinenza: 80, titolo: `Sentenza ${id}`, ...extra });
+  const node = (id: string, metadata: Record<string, unknown> = {}) => ({
+    id: `prov_${id}`, kind: "provvedimento", source: "internal", sourceId: id, label: `Sentenza ${id}`, url: null, resolved: true, used: true, metadata,
+  });
+  const conceptMap = (nodes: unknown[], ids: string[]) => ({
+    version: 1, quesito: "Q", rootId: "root", nodes, edges: [], sourceIds: ids,
+    stats: { provvedimenti: 0, dottrina: 0, web: 0, documenti: 0, norme: 0, tesi: 0, relazioni: 0 },
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Handler = (input: unknown) => Promise<any>;
+  const research = researchAnalysisFlow as unknown as Handler;
+  const refine = refineResearchFlow as unknown as Handler;
+  const synthesize = generateSynthesisReportFlow as unknown as Handler;
+  const lane = (call: unknown[]) => (call[1] as { context: Record<string, unknown> }).context;
+
+  beforeEach(() => {
+    for (const mock of [mocks.generate, mocks.internalSearch]) mock.mockReset();
+    mocks.fullText.mockReset().mockRejectedValue(new Error("FILE_NOT_FOUND"));
+    mocks.norma.mockReset().mockResolvedValue({ ok: false, motivo: "non_disponibile" });
+  });
+
+  const plan = {
+    internalDatabaseSearch: { searchType: "semantic", query: "fideiussione schema ABI" }, doctrineSearch: null, webSearch: null,
+    ricercaFavorevole: "è nulla la clausola", ricercaContraria: "è valida la clausola", giurisdizione: "civile", norme: ["art. 1957 c.c."],
+  };
+
+  it("cerca in parallelo quesito, tesi favorevole, tesi contraria e Sezioni Unite, con una sola quota", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: plan }).mockResolvedValueOnce({
+      output: { inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: thesis(["a"]), orientamentoContrario: null, puntiAperti: [] } },
+    });
+    mocks.internalSearch.mockResolvedValue([decision("a")]);
+    const result = await research({ prompt: "Fideiussione ABI", docs: [], userId: "u1", config });
+
+    expect(mocks.internalSearch.mock.calls.map((call) => call[0].query)).toEqual([
+      "fideiussione schema ABI", "è nulla la clausola", "è valida la clausola", "fideiussione schema ABI",
+    ]);
+    expect(mocks.internalSearch.mock.calls.map((call) => lane(call).researchQuotaCovered)).toEqual([undefined, true, true, true]);
+    expect(lane(mocks.internalSearch.mock.calls[3]).uiFilters).toEqual([{ field: "sezione", operator: "==", value: "SEZIONI UNITE CIVILI" }]);
+    // Una decisione trovata quattro volte resta una fonte sola.
+    expect(result.mappaConcettuale.sourceIds).toEqual(["a"]);
+    expect(result.mappaDialettica.puntiAperti.join(" ")).toContain("ricerca dedicata alle tesi contrarie");
+    expect(mocks.generate.mock.calls[1][0].model).toBe("vertexai/gemini-3.5-flash");
+  });
+
+  it("passa al modello sezione, data, tipo di massima, ratio e la massima anonimizzata", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: { ...plan, norme: [] } }).mockResolvedValueOnce({
+      output: { inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: thesis(["a"]), orientamentoContrario: null, puntiAperti: [] } },
+    });
+    mocks.internalSearch.mockResolvedValue([decision("a", { sezione: "SEZIONI UNITE CIVILI", tipoMassima: "difforme", ratio: "la ratio" })]);
+    const result = await research({ prompt: "Fideiussione ABI", docs: [], userId: "u1", config });
+    const prompt = mocks.generate.mock.calls[1][0].messages[0].content[0].text as string;
+    for (const text of ["SEZIONI UNITE CIVILI", "10/01/2024", "difforme", "la ratio", '"nomofilattica":true', "massima a"]) expect(prompt).toContain(text);
+    expect(prompt).not.toContain("sintesi con nomi");
+    expect(result.mappaDialettica.orientamentoFavorevole.fonti[0]).toMatchObject({
+      organo: "CORTE DI CASSAZIONE", numeroProvvedimento: "1/2024", anno: 2024, massimaUfficiale: "massima a",
+    });
+  });
+
+  it("legge motivazione e norma, e tiene solo i passaggi citati alla lettera", async () => {
+    const passaggio = "Va affermato il principio di diritto secondo cui la fideiussione conforme allo schema ABI è nulla solo in parte.";
+    mocks.fullText.mockResolvedValue({ blocks: [{ type: "heading", text: "RAGIONI DELLA DECISIONE" }, { type: "paragraph", text: passaggio }] });
+    mocks.norma.mockResolvedValue({ ok: true, articolo: { testo: "Il fideiussore rimane obbligato", titolo: "", sottotitolo: "" } });
+    mocks.generate.mockResolvedValueOnce({ output: plan }).mockResolvedValueOnce({ output: {
+      inquadramento: INQ,
+      mappaDialettica: {
+        orientamentoFavorevole: thesis(["a"], { passaggiChiave: [
+          { fonteId: "a", testo: "la fideiussione conforme allo schema ABI è nulla solo in parte" },
+          { fonteId: "a", testo: "la fideiussione conforme allo schema ABI è sempre valida per intero" },
+        ] }),
+        orientamentoContrario: null, puntiAperti: [],
+      },
+    } });
+    mocks.internalSearch.mockResolvedValue([decision("a")]);
+    const result = await research({ prompt: "La fideiussione schema ABI è nulla?", docs: [], userId: "u1", config });
+
+    expect(mocks.generate.mock.calls[1][0].messages[0].content[0].text).toContain("Il fideiussore rimane obbligato");
+    expect(result.mappaDialettica.orientamentoFavorevole.passaggiChiave).toEqual([
+      { fonteId: "a", testo: "la fideiussione conforme allo schema ABI è nulla solo in parte" },
+    ]);
+    expect(result.copertura).toMatchObject({ motivazioniLette: 1, normeLette: 1 });
+    expect(result.mappaConcettuale.nodes.find((item: { label: string }) => item.label === "art. 1957 c.c.").metadata.testo).toContain("fideiussore");
+  });
+
+  it("riprova una ricerca fallita e, se resta senza fonti, segnala l'errore invece di una mappa vuota", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: { internalDatabaseSearch: plan.internalDatabaseSearch, doctrineSearch: null, webSearch: null } });
+    mocks.internalSearch.mockResolvedValue([{ error: "Errore temporaneo" }]);
+    await expect(research({ prompt: "Q", docs: [], userId: "u1", config })).rejects.toThrow("banca dati non è riuscita");
+    expect(mocks.internalSearch).toHaveBeenCalledTimes(2);
+  });
+
+  it("dichiara le ricerche non riuscite quando le altre hanno trovato fonti", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: plan }).mockResolvedValueOnce({
+      output: { inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: thesis(["a"]), orientamentoContrario: null, puntiAperti: [] } },
+    });
+    mocks.internalSearch.mockImplementation(async (input: { query: string }) =>
+      input.query === "è valida la clausola" ? [{ error: "x" }] : [decision("a")]);
+    const result = await research({ prompt: "Q", docs: [], userId: "u1", config });
+    expect(result.copertura.ricercheNonRiuscite).toEqual(["banca dati, tesi contraria"]);
+    expect(result.mappaDialettica.puntiAperti.join(" ")).toContain("Ricerche non riuscite: banca dati, tesi contraria");
+    expect(result.mappaDialettica.puntiAperti.join(" ")).not.toContain("È stata eseguita anche una ricerca dedicata");
+  });
+
+  const refineInput = (mappa: Record<string, unknown>, map: unknown) => ({
+    originalPrompt: "Q", direttivaHitl: "cerca contrarie", currentInquadramento: INQ, currentMappaDialettica: mappa,
+    currentMappaConcettuale: map, docs: [], userId: "u1", config,
+  });
+  const NO_CONTRARY = "Orientamento contrario: nessuno risulta dalle 1 fonti reperite.";
+  const smallPlan = { internalDatabaseSearch: plan.internalDatabaseSearch, doctrineSearch: null, webSearch: null };
+
+  it("approfondimento: rifiuta una tesi con sole fonti inventate", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: smallPlan }).mockResolvedValueOnce({
+      output: { inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: null, orientamentoContrario: thesis(["inventata"]), puntiAperti: [] } },
+    });
+    mocks.internalSearch.mockResolvedValue([decision("b")]);
+    const result = await refine(refineInput(
+      { orientamentoFavorevole: { ...thesis([]), fonti: [fonte("a")] }, orientamentoContrario: null, puntiAperti: [] },
+      conceptMap([node("a")], ["a"])));
+    expect(result.mappaDialettica.orientamentoContrario).toBeNull();
+    // Senza ritiro dichiarato la tesi esistente resta.
+    expect(result.mappaDialettica.orientamentoFavorevole.fonti).toHaveLength(1);
+    expect(result.copertura.orientamentoContrario).toBe("scartato_senza_fonti");
+  });
+
+  it("approfondimento: passa le massime note, toglie l'avviso superato e aggiorna la copertura", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: smallPlan }).mockResolvedValueOnce({
+      output: { inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: null, orientamentoContrario: thesis(["b"]), puntiAperti: [] } },
+    });
+    mocks.internalSearch.mockResolvedValue([decision("b")]);
+    const result = await refine(refineInput(
+      { orientamentoFavorevole: { ...thesis([]), fonti: [fonte("a"), fonte("x", { escluso: true })] }, orientamentoContrario: null, puntiAperti: [NO_CONTRARY, "quesito dell'utente"] },
+      conceptMap([node("a", { massima: "massima nota" }), node("x", { massima: "massima esclusa" })], ["a", "x"])));
+    const sent = mocks.generate.mock.calls[1][0].messages[1].content[0].text as string;
+    expect(sent).toContain("massima nota");
+    expect(sent).not.toContain("massima esclusa");
+    expect(result.mappaDialettica.orientamentoContrario.fonti).toEqual([expect.objectContaining({ id: "b", nuova: true })]);
+    expect(result.mappaDialettica.puntiAperti).toEqual(["quesito dell'utente"]);
+    expect(result.copertura.orientamentoContrario).toBe("trovato");
+  });
+
+  it("approfondimento: ritira una tesi solo se il modello lo dichiara, e lo dice all'utente", async () => {
+    mocks.generate.mockResolvedValueOnce({ output: smallPlan }).mockResolvedValueOnce({ output: {
+      inquadramento: INQ, mappaDialettica: { orientamentoFavorevole: null, orientamentoContrario: thesis(["b"]), puntiAperti: [] },
+      tesiRitirate: [{ orientamento: "favorevole", motivo: "Superata dalle Sezioni Unite." }],
+    } });
+    mocks.internalSearch.mockResolvedValue([decision("b")]);
+    const result = await refine(refineInput(
+      { orientamentoFavorevole: { ...thesis([]), fonti: [fonte("a")] }, orientamentoContrario: null, puntiAperti: [] },
+      conceptMap([node("a")], ["a"])));
+    expect(result.mappaDialettica.orientamentoFavorevole).toBeNull();
+    expect(result.mappaDialettica.puntiAperti[0]).toContain("Superata dalle Sezioni Unite.");
+  });
+
+  it("sintesi: le fonti escluse non arrivano al modello e le citazioni inventate non restano nel report", async () => {
+    const GHOST = "11111111-2222-4333-8444-555555555555";
+    mocks.generate.mockResolvedValueOnce({ output: {
+      titoloReport: "T", executiveSummary: "Pene sostitutive (art. 545-bis c.p.p.) applicabili [a].", contestoENorme: "C",
+      argomentazioniAzione: [`Tesi senza base [${GHOST}].`], rischiEEccezioni: ["Come deciso da Cass. n. 9999/2021 [a]."], conclusioniStrategiche: "Fine.",
+    } });
+    const report = await synthesize({
+      quesitoOriginale: "Q", inquadramento: INQ, userId: "u1",
+      mappaDialettica: { orientamentoFavorevole: { ...thesis([]), fonti: [fonte("a"), fonte("x", { escluso: true })] }, orientamentoContrario: { ...thesis([]), titoloTesi: "solo esclusa", fonti: [fonte("x", { escluso: true })] }, puntiAperti: [] },
+      mappaConcettuale: conceptMap([node("a", { massima: "massima buona" }), node("x", { massima: "massima esclusa" })], ["a", "x"]),
+    });
+    const sent = mocks.generate.mock.calls[0][0].messages[1].content[0].text as string;
+    expect(sent).toContain("massima buona");
+    expect(sent).not.toContain("massima esclusa");
+    expect(sent).not.toContain("solo esclusa");
+    expect(report.executiveSummary).toBe("Pene sostitutive (art. 545-bis c.p.p.) applicabili [a].");
+    expect(report.argomentazioniAzione[0]).not.toContain(GHOST);
+    expect(report.argomentazioniAzione[0]).toContain("affermazione senza fonte verificata");
+    expect(report.citazioniNonVerificate).toEqual(["9999/2021"]);
   });
 });

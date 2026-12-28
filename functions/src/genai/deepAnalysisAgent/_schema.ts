@@ -67,10 +67,16 @@ export const PrecedenteMinimaleSchema = z.object({
   nuova: z.boolean().optional(),
 });
 
+export const PassaggioChiaveSchema = z.object({
+  fonteId: z.string().describe("ID della fonte da cui è copiato il passaggio."),
+  testo: z.string().describe("Passaggio copiato alla lettera, da 30 a 500 caratteri."),
+});
+
 export const OrientamentoSchema = z.object({
   titoloTesi: z.string().describe("Sintesi chiara dell'orientamento giuridico."),
   argomentazioneLogica: z.string().describe("Motivazione e ratio alla base di questo orientamento."),
-  fonti: z.array(PrecedenteMinimaleSchema).describe("Sentenze e documenti che supportano specificamente QUESTA tesi.")
+  fonti: z.array(PrecedenteMinimaleSchema).describe("Sentenze e documenti che supportano specificamente QUESTA tesi."),
+  passaggiChiave: z.array(PassaggioChiaveSchema).nullish().describe("Fino a 3 passaggi copiati ALLA LETTERA dal campo 'passaggi' delle fonti. Vuoto se nessuna fonte ha 'passaggi'."),
 });
 
 export const ResearchOutputSchema = z.object({
@@ -91,6 +97,11 @@ export const CoperturaSchema = z.object({
   dottrina: z.enum(["disattivata", "trovata", "nessun_risultato", "errore"]),
   orientamentoContrario: z.enum(["trovato", "non_trovato", "scartato_senza_fonti", "nessuna_fonte"]),
   allegati: z.number().int().min(0),
+  /** Fonti la cui ricerca non è riuscita: l'assenza di risultati non significa assenza di precedenti. */
+  ricercheNonRiuscite: z.array(z.string()).optional(),
+  /** Decisioni di cui è stata letta la motivazione e norme lette da Normattiva. */
+  motivazioniLette: z.number().int().min(0).optional(),
+  normeLette: z.number().int().min(0).optional(),
 });
 
 export const ResearchOutputWithConceptMapSchema = ResearchOutputSchema.extend({
@@ -104,7 +115,16 @@ export const ResearchMappingSchema = ResearchOutputSchema.pick({
   mappaDialettica: true,
 });
 
+/** Mappa aggiornata da un approfondimento: il ritiro di una tesi va dichiarato, non dedotto da un null. */
+export const RefineMappingSchema = ResearchMappingSchema.extend({
+  tesiRitirate: z.array(z.object({
+    orientamento: z.enum(["favorevole", "contrario"]),
+    motivo: z.string().describe("Perché le fonti non sostengono più la tesi, in una frase."),
+  })).nullish().describe("Solo le tesi esistenti che le fonti non sostengono più. Vuoto se nessuna."),
+});
+
 export const DeepAnalysisConfigSchema = z.object({
+  /** Non più usato: resta per leggere le sessioni salvate. */
   confidenceLevel: z.number().min(0).max(100).default(80),
   sourceWeb: z.boolean().default(true),
   sourceInternalDB: z.boolean().default(true),
@@ -141,6 +161,7 @@ export const MappaDialetticaSchema = z
         titoloTesi: z.string(),
         argomentazioneLogica: z.string(),
         fonti: z.array(FonteDialetticaSchema),
+        passaggiChiave: z.array(PassaggioChiaveSchema).nullish(),
       })
       .nullable(),
     orientamentoContrario: z
@@ -148,6 +169,7 @@ export const MappaDialetticaSchema = z
         titoloTesi: z.string(),
         argomentazioneLogica: z.string(),
         fonti: z.array(FonteDialetticaSchema),
+        passaggiChiave: z.array(PassaggioChiaveSchema).nullish(),
       })
       .nullable(),
     puntiAperti: z.array(z.string()),
@@ -168,6 +190,8 @@ export type ResearchSource = {
     anno: number | null;
     sezione?: string;
   }>;
+  /** Citazioni testuali dei precedenti richiamati ("Cass. civ., Sez. Un., 15 marzo 2022, n. 8500"). */
+  precedentiRichiamati?: string[];
 };
 
 export const ReportSintesiSchema = z.object({
@@ -177,4 +201,10 @@ export const ReportSintesiSchema = z.object({
   argomentazioniAzione: z.array(z.string()).describe("I punti di forza e le tesi a favore. DEVI citare l'ID delle fonti a supporto."),
   rischiEEccezioni: z.array(z.string()).describe("Le debolezze, i rischi e le tesi contrarie. DEVI citare l'ID delle fonti ostili."),
   conclusioniStrategiche: z.string().describe("Il suggerimento operativo finale. Come deve muoversi l'utente alla luce dei punti aperti?")
+});
+
+/** Report salvato: quello del modello più l'esito della verifica delle citazioni. */
+export const ReportSintesiVerificatoSchema = ReportSintesiSchema.extend({
+  /** Decisioni citate per estremi ma assenti dai dati della ricerca. */
+  citazioniNonVerificate: z.array(z.string()).optional(),
 });

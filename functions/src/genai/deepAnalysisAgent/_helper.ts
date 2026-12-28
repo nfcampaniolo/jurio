@@ -1,6 +1,7 @@
 import { ConceptMapSchema, ConceptMapNodeSchema, ConceptMapEdgeSchema, ResearchSource } from "./_schema";
 import { z } from 'genkit';
 import { stableId, normalizeText } from "./_utils";
+import type { NormaLetta } from "./_deepReading";
 /* ============================================================
    CONCEPT MAP
 ============================================================ */
@@ -11,8 +12,10 @@ export function buildConceptMap(args: {
   mappaDialettica: any;
   /** Norme dell'inquadramento: nodi "norma" collegati al quesito; resolved=false se nessuna fonte reperita le cita. */
   normeRiferimento?: string[];
+  /** Norme lette da Normattiva: il testo vigente sta nel nodo. */
+  normeLette?: NormaLetta[];
 }): z.infer<typeof ConceptMapSchema> {
-  const { prompt, sources, mappaDialettica, normeRiferimento = [] } = args;
+  const { prompt, sources, mappaDialettica, normeRiferimento = [], normeLette = [] } = args;
 
   const nodes = new Map<string, z.infer<typeof ConceptMapNodeSchema>>();
   const edges = new Map<string, z.infer<typeof ConceptMapEdgeSchema>>();
@@ -128,6 +131,22 @@ export function buildConceptMap(args: {
         metadata: { origine: "inquadramento" },
       });
     }
+    addConceptEdge(edges, rootId, normaId, "richiama_norma");
+  }
+
+  for (const norma of normeLette) {
+    const normaId = stableId("norma", normalizeText(norma.riferimento).toLowerCase());
+    nodes.set(normaId, {
+      id: normaId,
+      kind: "norma",
+      source: "reference",
+      sourceId: null,
+      label: normalizeText(norma.riferimento),
+      url: norma.url,
+      resolved: true,
+      used: true,
+      metadata: { testo: norma.testo, vigenteAl: norma.vigenteAl, origine: "normattiva" },
+    });
     addConceptEdge(edges, rootId, normaId, "richiama_norma");
   }
 
@@ -250,9 +269,11 @@ export function mergeConceptMaps(
     return current;
   }
 
+  // Le tesi sono quelle della mappa aggiornata: quelle precedenti, riscritte o ritirate, non si conservano.
+  const oldTheses = new Set(current.nodes.filter((node) => node.kind === "tesi").map((node) => node.id));
   const nodes = new Map<string, any>();
   for (const node of current.nodes) {
-    nodes.set(node.id, node);
+    if (!oldTheses.has(node.id)) nodes.set(node.id, node);
   }
 
   for (const node of incoming.nodes) {
@@ -274,7 +295,7 @@ export function mergeConceptMaps(
 
   const edges = new Map<string, any>();
   for (const edge of current.edges) {
-    edges.set(edge.id, edge);
+    if (!oldTheses.has(edge.source) && !oldTheses.has(edge.target)) edges.set(edge.id, edge);
   }
 
   for (const edge of incoming.edges) {
@@ -340,20 +361,54 @@ function createEmptyConceptMap(
   };
 }
 
-export function sanitizeConceptMapForSynthesis(
+/** Le fonti già acquisite, ricostruite dai nodi della mappa salvata: servono massime e passaggi, non solo gli id. */
+export function sourcesFromConceptMap(
   conceptMap: z.infer<typeof ConceptMapSchema> | null | undefined
+): ResearchSource[] {
+  return (conceptMap?.nodes ?? []).flatMap((node): ResearchSource[] => {
+    if (!node.sourceId) return [];
+    if (node.kind !== "provvedimento" && node.kind !== "dottrina" && node.kind !== "web" && node.kind !== "documento") return [];
+    if (node.source === "reference" || node.source === "system") return [];
+    return [{
+      nodeId: node.id,
+      sourceId: node.sourceId,
+      source: node.source,
+      kind: node.kind,
+      label: node.label,
+      url: node.url ?? null,
+      metadata: node.metadata ?? {},
+      // Norme e citazioni sono già archi della mappa salvata.
+      normeCitate: [],
+      precedentiCitati: [],
+    }];
+  });
+}
+
+/**
+ * Mappa per la sintesi: senza le fonti escluse dall'utente, senza le decisioni soltanto citate da altre
+ * (non lette, quindi non citabili) e senza le tesi, già presenti nella mappa dialettica.
+ */
+export function sanitizeConceptMapForSynthesis(
+  conceptMap: z.infer<typeof ConceptMapSchema> | null | undefined,
+  excludedSourceIds: ReadonlySet<string> = new Set()
 ) {
   if (!conceptMap) {
     return null;
   }
 
+  const nodes = conceptMap.nodes.filter((node) =>
+    node.kind !== "tesi" &&
+    !(node.kind === "provvedimento" && !node.sourceId) &&
+    !(node.sourceId && excludedSourceIds.has(node.sourceId))
+  );
+  const kept = new Set(nodes.map((node) => node.id));
+
   return {
     version: conceptMap.version,
     quesito: conceptMap.quesito,
     rootId: conceptMap.rootId,
-    sourceIds: conceptMap.sourceIds,
-    nodes: conceptMap.nodes,
-    edges: conceptMap.edges,
-    stats: conceptMap.stats,
+    sourceIds: conceptMap.sourceIds.filter((id) => !excludedSourceIds.has(id)),
+    nodes,
+    edges: conceptMap.edges.filter((edge) => kept.has(edge.source) && kept.has(edge.target)),
   };
 }

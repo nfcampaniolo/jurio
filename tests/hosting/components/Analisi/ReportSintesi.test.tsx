@@ -125,4 +125,37 @@ describe("ReportSintesi Component Suite", () => {
 
     expect(window.print).toHaveBeenCalledTimes(1);
   });
+
+  test("elenca le fonti numerate, i punti aperti e le citazioni da verificare; esclude le fonti scartate", async () => {
+    const session = {
+      ...mockSession,
+      mappaDialettica: {
+        orientamentoFavorevole: {
+          titoloTesi: "T", argomentazioneLogica: "A",
+          fonti: [
+            { id: "cass-1234", fonte: "interna", organo: "CORTE DI CASSAZIONE", sezione: "SEZIONI UNITE CIVILI", numeroProvvedimento: "41994/2021" },
+            { id: "cass-escl", fonte: "interna", organo: "FONTE ESCLUSA", escluso: true },
+          ],
+        },
+        orientamentoContrario: null,
+        puntiAperti: ["Prova dell'intesa dopo il 2005"],
+      },
+      sintesiStrategica: { ...mockSession.sintesiStrategica, citazioniNonVerificate: ["9999/2021"] },
+    } as unknown as DeepAnalysisSession;
+    render(<ReportSintesi session={session} />);
+
+    expect(screen.getByText("Elenco delle Fonti").closest("section")).not.toHaveClass("print:hidden");
+    expect(screen.getByRole("link", { name: "CORTE DI CASSAZIONE, SEZIONI UNITE CIVILI, n. 41994/2021" }))
+      .toHaveAttribute("href", "https://jurio.it/giurisprudenza/cass-1234");
+    expect(screen.queryByText(/FONTE ESCLUSA/)).not.toBeInTheDocument();
+    expect(screen.getByText("Prova dell'intesa dopo il 2005")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("9999/2021");
+
+    fireEvent.click(screen.getByRole("button", { name: /copia testo/i }));
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    const copied = vi.mocked(navigator.clipboard.writeText).mock.calls[0][0];
+    expect(copied).toContain("Punto di forza principale. [1]");
+    expect(copied).toContain("[1] CORTE DI CASSAZIONE, SEZIONI UNITE CIVILI, n. 41994/2021 - https://jurio.it/giurisprudenza/cass-1234");
+    expect(copied).toContain("Prova dell'intesa dopo il 2005");
+  });
 });

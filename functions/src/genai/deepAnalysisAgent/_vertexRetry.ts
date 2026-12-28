@@ -77,14 +77,15 @@ function withTimeout<T>(promise: Promise<T>): Promise<T> {
 
 export async function generateWithVertexRetry<T>(
   generate: () => Promise<T>,
-  onRetry: (retryNumber: number, delayMs: number) => Promise<void>
+  onRetry: (retryNumber: number, delayMs: number) => Promise<void>,
+  maxAttempts = MAX_ATTEMPTS
 ): Promise<T> {
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
       return await withTimeout(generate());
     } catch (error) {
       if (!hasRetryableStatus(error)) throw error;
-      if (attempt === MAX_ATTEMPTS) {
+      if (attempt === maxAttempts) {
         throw new VertexAiTemporarilyUnavailableError();
       }
 

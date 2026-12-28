@@ -7,7 +7,6 @@ describe("AnalysisSettingsSection Component Suite", () => {
   const mockConfig: DeepAnalysisConfig = {
     sourceInternalDB: true,
     sourceWeb: true,
-    confidenceLevel: 80,
   };
 
   const defaultProps = {
@@ -38,8 +37,9 @@ describe("AnalysisSettingsSection Component Suite", () => {
     expect(screen.getByText("Tipologia di Fonti")).toBeInTheDocument();
     expect(screen.getByText("Banca Dati Interna")).toBeInTheDocument();
     expect(screen.getByText("Ricerca Web")).toBeInTheDocument();
-    expect(screen.getByText("Soglia di Pertinenza")).toBeInTheDocument();
-    expect(screen.getByText("80%")).toBeInTheDocument();
+    // La soglia non aveva alcun effetto sulla ricerca: tolta.
+    expect(screen.queryByText("Soglia di Pertinenza")).not.toBeInTheDocument();
+    expect(screen.queryByRole("slider")).not.toBeInTheDocument();
   });
 
   test("chiude il pannello cliccando sul pulsante di chiusura o sull'overlay", () => {
@@ -64,33 +64,20 @@ describe("AnalysisSettingsSection Component Suite", () => {
   test("attiva e disattiva il pannello informativo delle sezioni al click sull'icona Info", () => {
     render(<AnalysisSettingsSection {...defaultProps} />);
 
-    // Inizialmente la descrizione della confidenza non è visibile
+    // Inizialmente la descrizione non è visibile
     expect(
-      screen.queryByText(/è la soglia minima di similarità semantica/i)
+      screen.queryByText(/definisce il perimetro di ricerca/i)
     ).not.toBeInTheDocument();
 
-    // Trova i bottoni delle info e clicca sul secondo (pertinenza)
+    // Trova il bottone delle info
     const infoButtons = screen.getAllByRole("button").filter(
       (btn) => btn.querySelector("svg.lucide-info")
     );
-    fireEvent.click(infoButtons[1]);
+    fireEvent.click(infoButtons[0]);
 
     expect(
-      screen.getByText(/è la soglia minima di similarità semantica/i)
+      screen.getByText(/definisce il perimetro di ricerca/i)
     ).toBeInTheDocument();
-  });
-
-  test("aggiorna il valore di confidenza tramite il controllo slider", () => {
-    const setConfigMock = vi.fn();
-    render(<AnalysisSettingsSection {...defaultProps} setConfig={setConfigMock} />);
-
-    // Recupera lo slider della confidenza (min 50, max 100, step 5)
-    const slider = screen.getByRole("slider");
-    
-    fireEvent.change(slider, { target: { value: "90" } });
-    expect(setConfigMock).toHaveBeenCalledWith(
-      expect.objectContaining({ confidenceLevel: 90 })
-    );
   });
 
   test("impedisce di deselezionare entrambe le fonti di ricerca e mostra l'avviso di obbligatorietà", () => {

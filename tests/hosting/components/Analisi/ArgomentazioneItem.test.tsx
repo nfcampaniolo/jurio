@@ -69,7 +69,7 @@ describe("ArgomentazioneItem Component Suite", () => {
       />
     );
 
-    expect(screen.getByText("Approfondimento normativo")).toBeInTheDocument();
+    expect(screen.getByText("Approfondimento normativo.")).toBeInTheDocument();
     const link = screen.getByRole("link", { name: /normattiva\.it/i });
     expect(link).toBeInTheDocument();
     expect(link).toHaveAttribute("href", "https://www.normattiva.it/articolo");
@@ -86,7 +86,19 @@ describe("ArgomentazioneItem Component Suite", () => {
       />
     );
 
-    expect(screen.getByText("Principio di diritto applicabile")).toBeInTheDocument();
+    expect(screen.getByText("Principio di diritto applicabile.")).toBeInTheDocument();
+    expect(screen.getByTestId("precedente-chip-cass-1234")).toBeInTheDocument();
+  });
+
+  test("non cancella le norme con il trattino tra parentesi", () => {
+    render(
+      <ArgomentazioneItem
+        rawText="Pene sostitutive (art. 545-bis c.p.p.) applicabili [cass-1234]."
+        fontiValide={mockFonti}
+        colorClass="bg-red-500"
+      />
+    );
+    expect(screen.getByText("Pene sostitutive (art. 545-bis c.p.p.) applicabili.")).toBeInTheDocument();
     expect(screen.getByTestId("precedente-chip-cass-1234")).toBeInTheDocument();
   });
 });

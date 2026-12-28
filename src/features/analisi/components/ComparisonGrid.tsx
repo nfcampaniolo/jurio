@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ShieldCheck, ShieldAlert } from "lucide-react";
 import type { OrientamentoDialettico } from "../hooks/types";
+import { PassaggiChiave } from "./PassaggiChiave";
 
 interface Props {
   orientamentoFavorevole?: OrientamentoDialettico | null;
@@ -43,6 +44,7 @@ export const ComparisonGrid: React.FC<Props> = ({
               <p className="text-xs text-(--color-muted) leading-relaxed font-light">
                 {orientamentoFavorevole.argomentazioneLogica}
               </p>
+              <PassaggiChiave passaggi={orientamentoFavorevole.passaggiChiave} fonti={orientamentoFavorevole.fonti ?? []} />
             </div>
           ) : (
             <p className="text-xs text-(--color-muted) italic">Nessun orientamento favorevole rilevato.</p>
@@ -50,7 +52,7 @@ export const ComparisonGrid: React.FC<Props> = ({
         </div>
         <div className="mt-6 pt-4 border-t border-(--color-border)">
           <button
-            onClick={() => handleAction("favorevole", "")}
+            onClick={() => handleAction("favorevole", "Cerca altri precedenti, anche recenti o delle Sezioni Unite, che confermano la tesi favorevole.")}
             disabled={isProcessing || loadingType !== null}
             className="w-full py-2 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 rounded text-[10px] font-bold uppercase tracking-widest transition cursor-pointer disabled:opacity-50"
           >
@@ -74,6 +76,7 @@ export const ComparisonGrid: React.FC<Props> = ({
               <p className="text-xs text-(--color-muted) leading-relaxed font-light">
                 {orientamentoContrario.argomentazioneLogica}
               </p>
+              <PassaggiChiave passaggi={orientamentoContrario.passaggiChiave} fonti={orientamentoContrario.fonti ?? []} />
             </div>
           ) : (
             <p className="text-xs text-(--color-muted) italic">Nessun orientamento contrario rilevato.</p>
@@ -84,13 +87,15 @@ export const ComparisonGrid: React.FC<Props> = ({
             onClick={() =>
               handleAction(
                 "contrario",
-                "Cerca precedenti o argomentazioni di distinguish per confutare e smontare la tesi contraria."
+                orientamentoContrario
+                  ? "Cerca precedenti o argomentazioni di distinguish per confutare e smontare la tesi contraria."
+                  : "Cerca le pronunce contrarie alla tesi favorevole, comprese quelle minoritarie o più recenti."
               )
             }
             disabled={isProcessing || loadingType !== null}
             className="w-full py-2 bg-amber-50 text-amber-800 hover:bg-amber-100 rounded text-[10px] font-bold uppercase tracking-widest transition cursor-pointer disabled:opacity-50"
           >
-            {loadingType === "contrario" ? "Elaborazione..." : "Confuta Tesi Avversa"}
+            {loadingType === "contrario" ? "Elaborazione..." : orientamentoContrario ? "Confuta Tesi Avversa" : "Cerca Tesi Contrarie"}
           </button>
         </div>
       </div>

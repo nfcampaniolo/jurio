@@ -406,6 +406,7 @@ async function runDeepAnalysisJob(sessionId: string, expectedJobId?: string): Pr
         mappaDialettica: output.mappaDialettica,
         mappaConcettuale: output.mappaConcettuale,
         fontiUsate: output.mappaConcettuale?.sourceIds ?? [],
+        copertura: output.copertura ?? null,
         status: "review",
         "job.resultReady": true,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
