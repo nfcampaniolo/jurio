@@ -220,7 +220,7 @@ export const generateMonthlyReportEmail = (data: MonthlyUsageReportData) => {
   if (mcp.count > 0) {
     attivita.push({
       title: "Dal tuo assistente AI (MCP)",
-      text: `${conta(mcp.count, "richiesta", "richieste")} a Jurio da Claude, ChatGPT o Mistral Vibe, ${risparmio(mcp.timeSavedMinutes)}`,
+      text: `${conta(mcp.count, "ricerca", "ricerche")} su Jurio da Claude, ChatGPT o Mistral Vibe, ${risparmio(mcp.timeSavedMinutes)}`,
     });
   }
   if (word.count > 0) {

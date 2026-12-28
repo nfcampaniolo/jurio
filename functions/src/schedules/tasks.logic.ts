@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { FieldValue, Timestamp, getFirestore } from "firebase-admin/firestore";
 import { getDb, getAdmin, sanitize, getAdminAuth, getAdminStorage } from "../_deps";
 import { calculateReportData, WORD_AI_MINUTES } from "../email/_helper";
+import { addMcpUsage, EMPTY_MCP_USAGE, mcpUsageOfDay, type McpUsageSummary } from "../mpc/usageReport";
 import { enqueueMonthlyUsageEmail, enqueueDowngradeEmail } from "../email/plans/logic";
 import { SEZIONI_CASSAZIONE_CIVILE, SEZIONI_CASSAZIONE_PENALE } from "../_constants";
 import { logSafeError, logSafeWarning } from "../_logging";
@@ -166,7 +167,7 @@ export async function computeAndSaveMonthlyUsage() {
   // 3. Aggregazione dei dati in memoria
   const usageByUser: Record<string, Record<string, number>> = {};
   // Canali esterni (stessa sottocollezione "days"): chiamate MCP e azioni AI dell'add-in Word per utente
-  const mcpCallsByUser: Record<string, number> = {};
+  const mcpByUser: Record<string, McpUsageSummary> = {};
   const wordActionsByUser: Record<string, Record<string, number>> = {};
 
   daysSnapshot.forEach((doc) => {
@@ -176,8 +177,7 @@ export async function computeAndSaveMonthlyUsage() {
       if (!channelUid) return;
       const data = doc.data();
       if (path.startsWith('mcp_usage/')) {
-        const calls = typeof data.calls === 'number' && data.calls > 0 ? data.calls : 0;
-        mcpCallsByUser[channelUid] = (mcpCallsByUser[channelUid] || 0) + calls;
+        mcpByUser[channelUid] = addMcpUsage(mcpByUser[channelUid] ?? EMPTY_MCP_USAGE, mcpUsageOfDay(data));
       } else {
         const actions = data.actions && typeof data.actions === 'object' ? data.actions as Record<string, unknown> : {};
         const target = wordActionsByUser[channelUid] ??= {};
@@ -211,6 +211,11 @@ export async function computeAndSaveMonthlyUsage() {
     usageByUser[uid][serviceName] = (usageByUser[uid][serviceName] || 0) + count;
   });
 
+  // Chi nel mese ha usato solo l'MCP o Word non ha contatori `usage`: riceve comunque il resoconto
+  for (const channelUid of [...Object.keys(mcpByUser), ...Object.keys(wordActionsByUser)]) {
+    usageByUser[channelUid] ??= {};
+  }
+
   // Array per immagazzinare i report da spedire DOPO il commit al DB
   const emailTasks: Array<{ uid: string; reportData: any }> = [];
   const globalUsageByService: Record<string, { utilizzi_totali: number; utenti_attivi: number }> = {};
@@ -225,7 +230,7 @@ export async function computeAndSaveMonthlyUsage() {
 
   // Totali per canale (senza admin): quanti usano Jurio da un assistente AI o da Word
   const channelTotals = {
-    mcp: { chiamate: 0, utenti_attivi: 0 },
+    mcp: { chiamate: 0, ricerche_riuscite: 0, utenti_attivi: 0 },
     word: { azioni_ai: 0, utenti_attivi: 0 },
   };
 
@@ -255,8 +260,11 @@ export async function computeAndSaveMonthlyUsage() {
 
     // 4.3 Prepariamo i dati per il DB
     const usageDocRef = db.collection('register').doc(uid).collection('usage').doc(targetMonthStr);
+    const mcpUsage = mcpByUser[uid] ?? EMPTY_MCP_USAGE;
     const payload = sanitize({
       ...servicesRecord,
+      // Per la pagina Utilizzi (stesso calcolo del resoconto): ricerche MCP riuscite e quota MCP di "research"
+      ...(mcpUsage.calls > 0 ? { mcp_searches: mcpUsage.searches, mcp_research_calls: mcpUsage.researchCalls } : {}),
       _updatedAt: admin.firestore.FieldValue.serverTimestamp()
     });
 
@@ -264,13 +272,17 @@ export async function computeAndSaveMonthlyUsage() {
 
     // 4.4 Prepariamo i dati per l'email sfruttando la funzione pura
     const reportData = calculateReportData(servicesRecord, meseDescrittivo, {
-      mcpCalls: mcpCallsByUser[uid] || 0,
+      mcp: mcpUsage,
       wordActions: wordActionsByUser[uid] || {},
     });
     if (planId !== "admin") {
-      const mcpCalls = mcpCallsByUser[uid] || 0;
+      const mcpCalls = mcpUsage.calls;
       const wordCount = Object.values(wordActionsByUser[uid] || {}).reduce((sum, n) => sum + n, 0);
-      if (mcpCalls > 0) { channelTotals.mcp.chiamate += mcpCalls; channelTotals.mcp.utenti_attivi += 1; }
+      if (mcpCalls > 0) {
+        channelTotals.mcp.chiamate += mcpCalls;
+        channelTotals.mcp.ricerche_riuscite += mcpUsage.searches;
+        channelTotals.mcp.utenti_attivi += 1;
+      }
       if (wordCount > 0) { channelTotals.word.azioni_ai += wordCount; channelTotals.word.utenti_attivi += 1; }
     }
     
@@ -313,7 +325,7 @@ export async function computeAndSaveMonthlyUsage() {
     guida_lettura: [
       "'servizi' somma gli utilizzi di tutti gli utenti registrati; 'senza_admin' esclude gli utenti con piano admin (test e manutenzione: il servizio 'admin' è la manutenzione); 'per_piano' divide per piano attuale dell'utente al momento del report.",
       "Gli utilizzi di legal_agent sono riconciliati con le risposte salvate nel report delle conversazioni ('riconciliazione_legal_agent').",
-      "'canali_senza_admin' conta le chiamate MCP e le azioni AI dell'add-in Word degli utenti registrati (esclusi gli admin); sono già incluse nei contatori 'research', 'research_agent' e 'review_agent' di 'servizi'.",
+      "'canali_senza_admin' conta le chiamate MCP e le azioni AI dell'add-in Word degli utenti registrati (esclusi gli admin); sono già incluse nei contatori 'research', 'research_agent' e 'review_agent' di 'servizi'. 'ricerche_riuscite' sono le chiamate MCP di ricerca andate a buon fine, la base del tempo risparmiato nei resoconti.",
     ],
     utenti_registrati_processati: utentiProcessati,
     utilizzi_totali: totalOf(globalUsageByService),

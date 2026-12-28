@@ -13,7 +13,8 @@ import {
   FiClock, 
   FiChevronDown,
   FiTarget,
-  FiInfo
+  FiInfo,
+  FiCpu
 } from "react-icons/fi";
 import { Loader2 } from "lucide-react";
 import { 
@@ -245,6 +246,28 @@ export default function UserUsage() {
               />
             </motion.div>
 
+            {/* RICERCHE DALL'ASSISTENTE AI (MCP): stesso conteggio del resoconto mensile */}
+            {currentMonthData.mcp.count > 0 && (
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 mb-4 rounded-xl bg-(--color-surface)/30 border border-(--color-border) text-xs text-(--color-muted)">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-lg bg-(--color-surface) border border-(--color-border) flex items-center justify-center text-(--color-text)">
+                    <FiCpu size={14} />
+                  </div>
+                  <div>
+                    <span className="font-medium text-(--color-text)">
+                      {currentMonthData.mcp.count} {currentMonthData.mcp.count === 1 ? "ricerca" : "ricerche"}
+                    </span>
+                    <span className="mx-1.5">•</span>
+                    <span>Dal tuo assistente AI (Claude, ChatGPT o Mistral Vibe)</span>
+                  </div>
+                </div>
+                <span className="inline-flex w-fit items-center gap-1 text-[0.7rem] font-medium text-(--color-primary) bg-(--color-primary)/10 px-2 py-0.5 rounded-full">
+                  <FiClock size={11} />
+                  +{formatTimeCompact(currentMonthData.mcp.timeSavedMinutes)}
+                </span>
+              </div>
+            )}
+
             {/* BARRA INFORMATIVA AGENT & FOOTER METODOLOGIA */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 p-4 rounded-xl bg-(--color-surface)/30 border border-(--color-border) text-xs text-(--color-muted)">
               <div className="flex items-center gap-3">
@@ -260,7 +283,7 @@ export default function UserUsage() {
 
               <div className="flex items-center gap-1.5 text-[0.7rem] border-t sm:border-t-0 pt-2 sm:pt-0 border-(--color-border)/50">
                 <FiInfo size={12} className="shrink-0 text-(--color-primary)" />
-                <span>Base calcolo: Deep Analysis (45m), Analisi (10m), Ricerca (7m), Redazione (15m).</span>
+                <span>Base calcolo: Deep Analysis (45m), Analisi (10m), Ricerca (7m, anche dall'assistente AI), Redazione (15m).</span>
               </div>
             </div>
           </>

@@ -270,7 +270,7 @@ describe("plans email HTML", () => {
 
       // Assert
       expect(html).toContain("Dal tuo assistente AI (MCP)");
-      expect(html).toContain("<strong>25</strong> richieste a Jurio da Claude, ChatGPT o Mistral Vibe");
+      expect(html).toContain("<strong>25</strong> ricerche su Jurio da Claude, ChatGPT o Mistral Vibe");
       expect(html).toContain("<strong>1</strong> operazione AI tra redazione");
       expect(html).toContain("Ricerca giurisprudenziale sul sito");
       expect(html.indexOf("Dal tuo assistente AI")).toBeLessThan(html.indexOf("In Microsoft Word"));

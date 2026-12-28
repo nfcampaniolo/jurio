@@ -16,6 +16,8 @@ export interface ServiceUsageSpec {
   daily: string;
   /** Campo mappa con il conteggio per operazione ("tools" per MCP, "actions" per Word). */
   namesField: string;
+  /** Campo mappa con le sole chiamate andate a buon fine, per operazione ("toolsOk" per MCP). */
+  okNamesField?: string;
   /** Evento di log se la scrittura fallisce. */
   warning: string;
 }
@@ -74,13 +76,15 @@ export function usageDayKey(d = new Date()): string {
 
 function usageIncrements(spec: ServiceUsageSpec, call: ServiceCall) {
   const durationMs = Math.max(0, Math.round(call.durationMs));
+  const name = normalizeUsageKey(call.name);
   return {
     calls: FieldValue.increment(1),
     errors: FieldValue.increment(call.outcome === "error" ? 1 : 0),
-    // Solo se c'è un rifiuto: i documenti dei canali che non ne hanno (MCP) restano invariati.
+    // Solo se c'è un rifiuto: i giorni senza rifiuti non hanno il campo.
     ...(call.outcome === "rejected" ? { rejected: FieldValue.increment(1) } : {}),
     durationMsTotal: FieldValue.increment(durationMs),
-    [spec.namesField]: { [normalizeUsageKey(call.name)]: FieldValue.increment(1) },
+    [spec.namesField]: { [name]: FieldValue.increment(1) },
+    ...(spec.okNamesField && call.outcome === "ok" ? { [spec.okNamesField]: { [name]: FieldValue.increment(1) } } : {}),
     clients: { [call.client]: FieldValue.increment(1) },
     updatedAt: FieldValue.serverTimestamp(),
   };

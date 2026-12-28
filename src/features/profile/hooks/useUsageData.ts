@@ -7,9 +7,11 @@ import {
   getDoc, 
   where, 
   orderBy, 
-  Timestamp 
+  Timestamp,
+  documentId
 } from "firebase/firestore";
 import { getDb } from "@/infrastructure/db"; 
+import { addMcpUsage, EMPTY_MCP_USAGE, mcpUsageOfDay } from "./mcpUsage";
 
 // --- INTERFACCE ---
 export interface MetricDetail {
@@ -26,6 +28,8 @@ export interface MonthlyUsageReportData {
   analisi: MetricDetail;
   sintesi: MetricDetail;
   deepAnalysis: MetricDetail;
+  /** Ricerche riuscite dal proprio assistente AI tramite MCP. */
+  mcp: MetricDetail;
   totalTimeSavedMinutes: number;
 }
 
@@ -63,7 +67,15 @@ function getNum(obj: Record<string, unknown>, key: string): number {
   return typeof val === 'number' ? val : Number(val) || 0;
 }
 
+/**
+ * Campi MCP del documento mensile register/{uid}/usage/{YYYY_MM} (scritti dal job mensile)
+ * e del mese in corso (calcolati da mcp_usage): stessi valori del resoconto via email.
+ */
+export const MCP_SEARCHES_FIELD = "mcp_searches";
+export const MCP_RESEARCH_CALLS_FIELD = "mcp_research_calls";
+
 // --- FUNZIONE DI CALCOLO ---
+// Stesso calcolo del resoconto mensile (functions/src/email/_helper.ts), senza il dettaglio dell'add-in Word.
 export function calculateReportData(rawUsage: Record<string, unknown>, targetMonthStr: string, isCurrentMonth: boolean): MonthlyUsageReportData {
   const haFattoPrompting = getNum(rawUsage, 'prompting') > 0;
   const interazioniCount = getNum(rawUsage, 'legal_agent');
@@ -73,9 +85,13 @@ export function calculateReportData(rawUsage: Record<string, unknown>, targetMon
                        getNum(rawUsage, 'speech_to_text');
   const analisiTime = analisiCount * TIME_MULTIPLIERS.analysis;
   
+  // Il contatore "research" conta anche le chiamate MCP: si tolgono e si mostrano a parte
   const ricercaCount = getNum(rawUsage, 'research_agent') + 
-                       getNum(rawUsage, 'research');
+                       Math.max(0, getNum(rawUsage, 'research') - getNum(rawUsage, MCP_RESEARCH_CALLS_FIELD));
   const ricercaTime = ricercaCount * TIME_MULTIPLIERS.research;
+
+  const mcpCount = Math.max(0, getNum(rawUsage, MCP_SEARCHES_FIELD));
+  const mcpTime = mcpCount * TIME_MULTIPLIERS.research;
   
   const sintesiCount = getNum(rawUsage, 'drafting_agent');
   const sintesiTime = sintesiCount * TIME_MULTIPLIERS.synthesis;
@@ -92,7 +108,8 @@ export function calculateReportData(rawUsage: Record<string, unknown>, targetMon
     analisi: { count: analisiCount, timeSavedMinutes: analisiTime },
     sintesi: { count: sintesiCount, timeSavedMinutes: sintesiTime },
     deepAnalysis: { count: deepAnalysisCount, timeSavedMinutes: deepAnalysisTime },
-    totalTimeSavedMinutes: analisiTime + ricercaTime + sintesiTime + deepAnalysisTime
+    mcp: { count: mcpCount, timeSavedMinutes: mcpTime },
+    totalTimeSavedMinutes: analisiTime + ricercaTime + sintesiTime + deepAnalysisTime + mcpTime
   };
 }
 
@@ -153,7 +170,14 @@ export function useUsageData(uid: string | undefined) {
           where("updatedAt", "<=", Timestamp.fromDate(endOfMonth))
         );
         
-        const daysSnap = await getDocs(daysQuery);
+        // Uso MCP del mese in corso: i documenti hanno per ID il giorno (YYYY-MM-DD, fuso di Roma)
+        const mcpDaysQuery = query(
+          collection(db, "mcp_usage", validUid, "days"),
+          where(documentId(), ">=", `${currentMonthStr}-01`),
+          where(documentId(), "<=", `${currentMonthStr}-31`)
+        );
+
+        const [daysSnap, mcpDaysSnap] = await Promise.all([getDocs(daysQuery), getDocs(mcpDaysQuery)]);
         
         // 4. Mappiamo la struttura partendo dal nome documento (es. 2026-09-09_reasoning)
         const liveRawUsage: Record<string, number> = {};
@@ -165,8 +189,17 @@ export function useUsageData(uid: string | undefined) {
           liveRawUsage[actionName] = (liveRawUsage[actionName] || 0) + countVal;
         });
 
+        let liveMcp = EMPTY_MCP_USAGE;
+        mcpDaysSnap.forEach((docSnap) => {
+          liveMcp = addMcpUsage(liveMcp, mcpUsageOfDay(docSnap.data() as Record<string, unknown>));
+        });
+        if (liveMcp.calls > 0) {
+          liveRawUsage[MCP_SEARCHES_FIELD] = liveMcp.searches;
+          liveRawUsage[MCP_RESEARCH_CALLS_FIELD] = liveMcp.researchCalls;
+        }
+
         // 5. Fusione del live sullo storico per il mese in corso
-        if (daysSnap.size > 0 || !rawMonthsMap.has(currentMonthStr)) {
+        if (daysSnap.size > 0 || mcpDaysSnap.size > 0 || !rawMonthsMap.has(currentMonthStr)) {
           const existingRaw = rawMonthsMap.get(currentMonthStr) || {};
           rawMonthsMap.set(currentMonthStr, mergeRawUsage(existingRaw, liveRawUsage));
         }

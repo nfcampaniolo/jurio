@@ -219,26 +219,29 @@ describe("email helper", () => {
     });
 
     it("separa MCP e Word dai contatori di ricerca e revisione senza contarli due volte", () => {
-      // Arrange: 30 "research" = 25 chiamate MCP + 5 ricerche sul sito; 4 research_agent = 3 da Word + 1 dal sito
+      // Arrange: 30 "research" = 25 chiamate MCP + 5 ricerche sul sito; 4 research_agent = 3 da Word + 1 dal sito.
+      // Delle 25 chiamate MCP che consumano "research" solo 20 sono ricerche riuscite.
       const rawUsage = { research: 30, research_agent: 4, review_agent: 2 };
 
       // Act
       const result = helper.calculateReportData(rawUsage, "novembre 2026", {
-        mcpCalls: 25,
+        mcp: { searches: 20, researchCalls: 25, calls: 31 },
         wordActions: { research: 3, review: 2, redraft: 1, ask: 4, case_law: 1, documents: 9 },
       });
 
       // Assert
       expect(result.ricerca).toEqual({ count: 6, timeSavedMinutes: 42 });
       expect(result.analisi).toEqual({ count: 0, timeSavedMinutes: 0 });
-      expect(result.mcp).toEqual({ count: 25, timeSavedMinutes: 175 });
+      expect(result.mcp).toEqual({ count: 20, timeSavedMinutes: 140 });
       // 3×7 + 2×10 + 1×15 + 4×3 + 1×7 = 75; le azioni senza AI (documents) non contano
       expect(result.word).toEqual({ count: 11, timeSavedMinutes: 75 });
-      expect(result.totalTimeSavedMinutes).toBe(42 + 175 + 75);
+      expect(result.totalTimeSavedMinutes).toBe(42 + 140 + 75);
     });
 
     it("non scende mai sotto zero se i contatori dei canali superano quelli dei limiti", () => {
-      const result = helper.calculateReportData({ research: 2 }, "novembre 2026", { mcpCalls: 5, wordActions: { review: 3 } });
+      const result = helper.calculateReportData({ research: 2 }, "novembre 2026", {
+        mcp: { searches: 5, researchCalls: 5, calls: 5 }, wordActions: { review: 3 },
+      });
 
       expect(result.ricerca.count).toBe(0);
       expect(result.analisi.count).toBe(0);

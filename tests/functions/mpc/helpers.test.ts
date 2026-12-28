@@ -160,6 +160,21 @@ describe("MPC helpers", () => {
       warn.mockRestore();
     });
 
+    it("marks plan denials and rate limits as rejected calls, never allowed ones", async () => {
+      const { runMcpCall } = await import("@functions/mpc/callOutcome");
+      const tokenSnap = () => snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } });
+      const outcomeOf = async (db: ReturnType<typeof makeDb>["db"]) => {
+        const state = { rejected: false };
+        await runMcpCall(state, () => verifyPlanAndLimits("Bearer token", db));
+        return state.rejected;
+      };
+
+      expect(await outcomeOf(makeDb(tokenSnap(), snapshot({ planId: "nessuno" })).db)).toBe(true);
+      expect(await outcomeOf(makeDb(tokenSnap(), snapshot({ planId: "personale" })).db)).toBe(false);
+      mocks.consumeDailyFeature.mockRejectedValueOnce(new Error("quota_exceeded"));
+      expect(await outcomeOf(makeDb(tokenSnap(), snapshot({ planId: "personale" })).db)).toBe(true);
+    });
+
     it("does not record anything for allowed plans", async () => {
       const { db, registerSet } = makeDb(
         snapshot({ user: "user", expiresAt: { toDate: () => new Date(Date.now() + 60_000) } }),

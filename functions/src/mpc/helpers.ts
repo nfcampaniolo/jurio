@@ -3,6 +3,7 @@ import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { logSafeWarning } from "../_logging";
 import { consumePerMinuteFeature, consumeDailyFeature } from "../_utils";
 import { anonimizzaTesto } from "./anonimizza";
+import { markMcpCallRejected } from "./callOutcome";
 import { MCP_PLAN_IDS, TESTO_PIANO_RICHIESTO } from "./pianoRichiesto";
 
 export interface JurioDocument {
@@ -130,6 +131,7 @@ export async function verifyPlanAndLimits(
 
     if (!isMcpPlanAllowed(planId)) {
       await recordMcpPlanDenial(db, uid);
+      markMcpCallRejected();
       // Non è un errore del connettore: il modello apre la scheda dei piani invece di riferire un errore.
       return { ok: false, isError: false, text: TESTO_PIANO_RICHIESTO };
     }
@@ -142,6 +144,7 @@ export async function verifyPlanAndLimits(
       errMessage.toLowerCase().includes("quota") ||
       (typeof error === "object" && error !== null && "status" in error && (error as { status?: number }).status === 429)
     ) {
+      markMcpCallRejected();
       return {
         ok: false,
         isError: false,

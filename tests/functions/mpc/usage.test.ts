@@ -51,7 +51,7 @@ describe("mcp usage", () => {
   it("increments per-user and platform daily counters in a single batch", async () => {
     const { recordMcpToolCall } = await import("@functions/mpc/usage");
 
-    await recordMcpToolCall({ uid: "user-1", client: "claude", tool: "ricercaSemantica", ok: false, durationMs: 1234.6 });
+    await recordMcpToolCall({ uid: "user-1", client: "claude", tool: "ricercaSemantica", outcome: "error", durationMs: 1234.6 });
 
     const expected = {
       calls: "inc(1)",
@@ -70,13 +70,26 @@ describe("mcp usage", () => {
     expect(mocks.commit).toHaveBeenCalledOnce();
   });
 
+  it("counts successful calls per tool in toolsOk and rejections apart", async () => {
+    const { recordMcpToolCall } = await import("@functions/mpc/usage");
+
+    await recordMcpToolCall({ uid: "user-1", client: "claude", tool: "ricercaNormativa", outcome: "ok", durationMs: 10 });
+    await recordMcpToolCall({ uid: "user-1", client: "claude", tool: "ricercaNormativa", outcome: "rejected", durationMs: 10 });
+
+    const [[, okData], , [, rejectedData]] = mocks.batchSet.mock.calls;
+    expect(okData).toMatchObject({ calls: "inc(1)", errors: "inc(0)", toolsOk: { ricercanormativa: "inc(1)" } });
+    expect(okData).not.toHaveProperty("rejected");
+    expect(rejectedData).toMatchObject({ calls: "inc(1)", errors: "inc(0)", rejected: "inc(1)", tools: { ricercanormativa: "inc(1)" } });
+    expect(rejectedData).not.toHaveProperty("toolsOk");
+  });
+
   it("never throws when the write fails", async () => {
     const { recordMcpToolCall } = await import("@functions/mpc/usage");
     mocks.commit.mockRejectedValueOnce(new Error("unavailable"));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     await expect(
-      recordMcpToolCall({ uid: "u", client: "unknown", tool: "t", ok: true, durationMs: 1 })
+      recordMcpToolCall({ uid: "u", client: "unknown", tool: "t", outcome: "ok", durationMs: 1 })
     ).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledOnce();
   });
