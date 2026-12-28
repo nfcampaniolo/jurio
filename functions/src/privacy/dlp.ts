@@ -174,18 +174,23 @@ async function inspectAll(chunks: string[], signal: AbortSignal): Promise<DlpFin
 
 /**
  * Analizza con DLP i testi dell'utente non ancora visti in questa richiesta e registra nel vault
- * i dati trovati. Non lancia mai: se DLP non risponde, restano le regex.
+ * i dati trovati. Non lancia mai: se DLP non risponde, restano le regex e il risultato è `false`,
+ * così chi non può accontentarsi delle sole regex interrompe l'operazione.
  */
-export async function enrichVaultWithDlp(vault: PseudonymizationVault, request: unknown): Promise<void> {
-  if (!isDlpEnabled()) return;
+export async function enrichVaultWithDlp(
+  vault: PseudonymizationVault,
+  request: unknown,
+  options: { timeoutMs?: number } = {}
+): Promise<boolean> {
+  if (!isDlpEnabled()) return true;
   const inspected = inspectedByVault.get(vault) ?? new Set<string>();
   inspectedByVault.set(vault, inspected);
 
   const texts = collectUserTexts(request).filter((text) => !inspected.has(text));
-  if (texts.length === 0) return;
+  if (texts.length === 0) return true;
   texts.forEach((text) => inspected.add(text));
 
-  const timeoutMs = Number(process.env.PSEUDONYMIZATION_DLP_TIMEOUT_MS) || 2_000;
+  const timeoutMs = options.timeoutMs ?? (Number(process.env.PSEUDONYMIZATION_DLP_TIMEOUT_MS) || 2_000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
@@ -193,10 +198,12 @@ export async function enrichVaultWithDlp(vault: PseudonymizationVault, request: 
     const findings = await inspectAll(chunkTexts(texts), controller.signal);
     vault.registerExternalFindings(findings);
     console.info(`[PRIVACY] DLP_OK ms=${Date.now() - startedAt} chars=${texts.reduce((n, t) => n + t.length, 0)} findings=${findings.length}`);
+    return true;
   } catch (error) {
     // Nessun contenuto nei log: solo il tipo di errore.
     const reason = controller.signal.aborted ? "TIMEOUT" : error instanceof Error ? error.message : "UNKNOWN";
     console.warn(`[PRIVACY] DLP_UNAVAILABLE reason=${reason} ms=${Date.now() - startedAt}`);
+    return false;
   } finally {
     clearTimeout(timer);
   }

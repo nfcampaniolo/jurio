@@ -16,6 +16,7 @@ export type JurioFeatureType =
   | "stripe_checkout"
   | "deep_analysis"
   | "extract_document"
+  | "masked_document"
   | "apply_coupon"
   | "teams"
   | "cloud_files"
@@ -96,6 +97,13 @@ export const JURIO_USAGE_LIMITS = {
   }),
   // Estratto anonimizzato via MCP: incluso da Essential in su (pagina prezzi: 100/giorno, Business 200/giorno).
   extract_document: standardResearchLimits,
+  // Documenti dell'utente letti mascherati dal connettore MCP (elenco e testo): solo piano Business.
+  // Ogni parte di un documento lungo conta come una richiesta.
+  masked_document: planLimits({
+    admin: [20, 200],
+    business: [20, 200],
+    business_m: [20, 200],
+  }),
   // Lettura del testo integrale anonimizzato nella pagina del provvedimento (piani che leggono "sentences").
   sentence_text: planLimits({
     prova: [10, 100],
@@ -228,6 +236,7 @@ export const FEATURE_DISPLAY_NAMES: Partial<Record<JurioFeatureType, string>> = 
   research: "Ricerca giurisprudenziale",
   web: "Ricerca web certificata",
   extract_document: "Estratto anonimizzato",
+  masked_document: "Documenti personali mascherati (connettore AI)",
   sentence_text: "Estratto anonimizzato",
   deep_analysis: "Approfondimento giurisprudenziale",
   speech_to_text: "Trascrizione vocale",

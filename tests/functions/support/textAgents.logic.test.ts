@@ -390,7 +390,7 @@ describe("speech and document text agents", () => {
 
   it("ignores format 'readable' outside the sentences folder", async () => {
     // Arrange
-    const request = { ...extractRequest(), body: { storagePath: USER_DOC, format: "readable" } };
+    const request = { ...extractRequest(USER_DOC, "firebase-token"), body: { storagePath: USER_DOC, format: "readable" } };
     const res = response();
 
     // Act
@@ -402,6 +402,29 @@ describe("speech and document text agents", () => {
       text: "Prima riga seconda riga\n\nterza",
       pages: 3,
     });
+  });
+
+  it("masks the user's own document for an MCP token even without format 'masked', under the Business feature", async () => {
+    mocks.pdfExtract.mockResolvedValueOnce({ text: "Il cliente Mario Rossi, email mario@example.com, cita Luigi Verdi. Il Rossi paga.", numpages: 1 });
+    const res = response();
+
+    await executeExtractDocumentText(extractRequest() as never, res as never);
+
+    expect(mocks.validate).toHaveBeenCalledWith("user-1", "masked_document", { exists: true });
+    const body = (res.json.mock.calls as unknown as Array<[{ masked?: boolean; text: string }]>)[0][0];
+    expect(body.masked).toBe(true);
+    expect(body.text).toContain("{NOME_1}");
+    expect(body.text).toContain("{NOME_2}");
+    expect(body.text).toContain("{EMAIL_1}");
+    expect(body.text).not.toMatch(/Mario|Rossi|Luigi|Verdi|example/);
+  });
+
+  it("masks for the web app only on request", async () => {
+    const res = response();
+    const request = { ...extractRequest(USER_DOC, "firebase-token"), body: { storagePath: USER_DOC, format: "masked" } };
+    await executeExtractDocumentText(request as never, res as never);
+    expect(mocks.validate).toHaveBeenCalledWith("user-1", "masked_document", { exists: true });
+    expect(res.json).toHaveBeenCalledWith(expect.objectContaining({ masked: true }));
   });
 
   it("returns not-found, size, and internal-error responses for storage extraction failures", async () => {

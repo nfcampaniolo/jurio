@@ -41,7 +41,15 @@ export const TESTO_PIANO_RICHIESTO =
   "PIANO JURIO NON ATTIVO: la richiesta non è stata eseguita perché l'account collegato non ha un piano attivo.\n" +
   ISTRUZIONI_SCHEDA;
 
+/** Il piano c'è ma non comprende la funzione: gli altri strumenti restano utilizzabili. */
+const ISTRUZIONI_CAMBIO_PIANO =
+  "Riferisci all'utente questa spiegazione in una o due frasi, indicando il piano necessario. " +
+  `Chiama poi lo strumento ${PIANI_TOOL_NAME}, senza parametri: mostra una scheda con il pulsante per gestire o confrontare i piani. ` +
+  "Non ripetere questa richiesta finché l'utente non conferma di aver cambiato piano; " +
+  "gli altri strumenti Jurio inclusi nel suo piano restano disponibili. " +
+  `Se ${PIANI_TOOL_NAME} non è disponibile, indica questo link: ${MCP_PLAN_REQUIRED_URL}`;
+
 /** Funzione non inclusa nel piano: la spiegazione del backend, poi la scheda per confrontare i piani. */
 export function testoFunzioneNonInclusa(motivo: string): string {
-  return `FUNZIONE NON INCLUSA NEL PIANO: ${motivo}\n${ISTRUZIONI_SCHEDA}`;
+  return `FUNZIONE NON INCLUSA NEL PIANO: ${motivo}\n${ISTRUZIONI_CAMBIO_PIANO}`;
 }

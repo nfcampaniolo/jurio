@@ -78,7 +78,7 @@ describe("Cloud DLP", () => {
     fetchMock.mockResolvedValue(new Response("denied", { status: 403 }));
     const vault = new PseudonymizationVault();
 
-    await expect(enrichVaultWithDlp(vault, { prompt: "Mario Rossi" })).resolves.toBeUndefined();
+    await expect(enrichVaultWithDlp(vault, { prompt: "Mario Rossi" })).resolves.toBe(false);
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("DLP_UNAVAILABLE reason=DLP_HTTP_403"));
     expect(vault.pseudonymize("Mario Rossi")).toBe("{NOME_1}");
   });
