@@ -143,7 +143,7 @@ function maskStructuredData(text: string): string {
 /**
  * Cognomi delle parti individuati con le regole forti (nome+cognome, formule di parte, ruoli), esclusi
  * magistrati e citazioni. Servono a coprire gli stessi cognomi in altri testi dello stesso provvedimento
- * ("Ricorso di Mario Pontrelli" nel summary → "il Pontrelli" nella fattispecie).
+ * ("Ricorso di Ugo Brambillotti" nel summary → "il Brambillotti" nella fattispecie).
  */
 export function partySurnamesOf(input: string): string[] {
   if (!input) return [];

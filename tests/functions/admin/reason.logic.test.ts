@@ -123,8 +123,8 @@ describe("admin reasoning endpoint", () => {
     // Arrange
     mocks.create.mockResolvedValue({ choices: [{ message: { content: JSON.stringify({
       massima: "In tema di equa riparazione ex legge Pinto, il termine decorre dalla definitività.",
-      summary: "La Cassazione rigetta il ricorso proposto da Mario Pontrelli. Il Pontrelli lamentava la durata del processo.",
-      fattispecie_rilevante: "Il Pontrelli chiedeva l'indennizzo.",
+      summary: "La Cassazione rigetta il ricorso proposto da Ugo Brambillotti. Il Brambillotti lamentava la durata del processo.",
+      fattispecie_rilevante: "Il Brambillotti chiedeva l'indennizzo.",
       presidente: "Luigi Verdi",
     }) } }] });
     const req = { body: { question: "testo della sentenza" } } as never;
@@ -137,7 +137,7 @@ describe("admin reasoning endpoint", () => {
     // Assert
     const { message } = res.json.mock.calls[0][0];
     // Il summary non è mostrato dalla web app: resta com'è, ma i cognomi che contiene vengono coperti altrove.
-    expect(message.summary).toContain("Mario Pontrelli");
+    expect(message.summary).toContain("Ugo Brambillotti");
     expect(message.fattispecie_rilevante).toBe("Il [omissis] chiedeva l'indennizzo.");
     expect(message.massima).toContain("legge Pinto");
     expect(message.presidente).toBe("Luigi Verdi");
