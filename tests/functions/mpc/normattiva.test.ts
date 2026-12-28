@@ -12,6 +12,7 @@ import {
   linkNormattiva,
   normalizzaArticolo,
   oggiRoma,
+  rimuoviTag,
   scegliAtto,
   svuotaCacheNormattiva,
   testoDaHtml,
@@ -113,6 +114,14 @@ describe("URN helpers", () => {
 describe("testo dell'articolo", () => {
   it("drops the act preamble and keeps headings, commas and line breaks", () => {
     expect(testoDaHtml(HTML_ART)).toBe("Art. 3\n\n(Motivazione)\n\n1. Ogni provvedimento è motivato.\nSegue testo “citato”.");
+  });
+
+  it("strips tags until none can be rebuilt, keeping escaped brackets as text", () => {
+    expect(rimuoviTag("<scr<b>ipt>alert(1)</scr</i>ipt>")).toBe("alert(1)");
+    expect(rimuoviTag("a <b>b</b> c", " ")).toBe("a  b  c");
+    expect(rimuoviTag("x < y > z")).toBe("x  z");
+    expect(rimuoviTag("x < y")).toBe("x  y");
+    expect(testoDaHtml("<p>se a &lt; b</p><<b>script>")).toBe("se a < b");
   });
 
   it("decodes named and numeric entities and leaves unknown ones", () => {

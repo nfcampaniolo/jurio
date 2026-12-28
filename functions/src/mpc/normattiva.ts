@@ -190,14 +190,25 @@ export function decodificaEntita(s: string): string {
   });
 }
 
+/**
+ * Toglie i tag ripetendo finché il testo non cambia più, così la rimozione non ricostruisce tag ("<scr<b>ipt>"),
+ * poi le parentesi angolari rimaste. Le entità (&lt; nel testo di legge) si decodificano dopo.
+ */
+export function rimuoviTag(html: string, sostituto = ""): string {
+  let precedente: string;
+  let corrente = html;
+  do {
+    precedente = corrente;
+    corrente = corrente.replace(/<[^<>]*>/g, sostituto);
+  } while (corrente !== precedente);
+  return corrente.replace(/[<>]/g, "");
+}
+
 /** Testo dell'articolo: senza il preambolo dell'atto (formula di promulgazione), a capo tra commi e lettere. */
 export function testoDaHtml(html: string): string {
   const inizio = html.search(/<h2[^>]*class="[^"]*article-num-akn/);
   const corpo = inizio > 0 ? html.slice(inizio) : html;
-  const testo = corpo
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:div|p|h\d|li|tr)>/gi, "\n")
-    .replace(/<[^>]+>/g, "");
+  const testo = rimuoviTag(corpo.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(?:div|p|h\d|li|tr)>/gi, "\n"));
   return decodificaEntita(testo)
     .split("\n")
     .map((riga) => riga.replace(/[ \t\u00a0]+/g, " ").trim())
@@ -380,7 +391,7 @@ export function articoloDaPagina(html: string, articolo: string | null): PaginaN
   if (articolo && !eArticoloChiesto(completo, articolo)) {
     return { ok: false, motivo: "articolo_diverso", intestazione: completo.split("\n", 1)[0].slice(0, 80) };
   }
-  const pulisci = (s: string | undefined) => decodificaEntita((s ?? "").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+  const pulisci = (s: string | undefined) => decodificaEntita(rimuoviTag(s ?? "", " ")).replace(/\s+/g, " ").trim();
   const titolo = pulisci(html.match(/<title>([\s\S]*?)<\/title>/i)?.[1]).replace(/\s*-\s*Normattiva$/i, "");
   // Senza il codice redazionale della Gazzetta in coda ("… Codice civile. (042U0262)").
   const sottotitolo = pulisci(html.match(/id="titoloAtto"[\s\S]*?<h3[^>]*>([\s\S]*?)<\/h3>/i)?.[1]).replace(/\s*\(\d{3}[A-Z]\d{4}\)$/, "");
