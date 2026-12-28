@@ -14,7 +14,7 @@ vi.mock("@functions/genai/tools/_helper", () => ({
   createResearchEmbedding: mocks.embed, safeIncrementRagCounter: mocks.increment,
 }));
 
-import { readAttachedDocumentsInOrder, userFileSearch } from "@functions/genai/tools/userFileSearch";
+import { readAttachedDocumentsInOrder, userFileSearch, withoutOverlap } from "@functions/genai/tools/userFileSearch";
 
 describe("userFileSearch tool", () => {
   beforeEach(() => {
@@ -186,6 +186,20 @@ describe("readAttachedDocumentsInOrder (document review)", () => {
     expect(read.chunks).toHaveLength(12);
     expect(read.text.startsWith("=== DOCUMENTO: atto.pdf ===\nparte 0\nparte 1\n")).toBe(true);
     expect(read.text.endsWith("parte 11")).toBe(true);
+  });
+
+  it("joins overlapping chunks without repeating the shared part", async () => {
+    const shared = "La presente clausola resta in comune tra i due frammenti.";
+    const texts = [`Art. 1. ${shared}`, `${shared} Art. 2. Fine del contratto.`, "Fine del contratto."];
+    mocks.db.getAll.mockResolvedValueOnce(batch(0, 3, (i) => texts[i]));
+    const read = await readAttachedDocumentsInOrder(["file"], "u1", 60000, { joinOverlaps: true });
+    expect(read.text).toBe(`=== DOCUMENTO: atto.pdf ===\nArt. 1. ${shared} Art. 2. Fine del contratto.`);
+    expect(read.chunks).toHaveLength(3);
+  });
+
+  it("keeps the text of chunks without a real overlap", () => {
+    expect(withoutOverlap("fine del primo", "o secondo inizio")).toBe("o secondo inizio");
+    expect(withoutOverlap("testo comune abbastanza lungo", "\uFFFDtesto comune abbastanza lungo e seguito")).toBe(" e seguito");
   });
 
   it("stops at the character limit and marks the text as truncated", async () => {

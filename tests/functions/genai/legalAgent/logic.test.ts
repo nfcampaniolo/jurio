@@ -198,11 +198,31 @@ describe("legal-agent endpoint", () => {
 
     await executeLegalAgent({ body: { prompt: "Continua", context: { chat_uuid: "chat-1" }, continuation: true }, on: vi.fn() } as never, res as never);
 
+    expect(historyMessages.limit).toHaveBeenCalledWith(6);
     expect(legalAgentFlow.stream).toHaveBeenCalledWith(expect.objectContaining({
       history: [
         { role: "user", content: "Domanda" },
         { role: "model", content: "Risposta precedente.", decisioni: ["3131/2024", "comparsa.docx"] },
       ],
     }));
+  });
+
+  it("reads a longer history when the free mode is on", async () => {
+    vi.stubEnv("LEGAL_AGENT_FREE", "true");
+    const historyMessages = {
+      orderBy: vi.fn().mockReturnThis(), limit: vi.fn().mockReturnThis(), get: vi.fn().mockResolvedValue({ empty: true, docs: [] }),
+      doc: vi.fn(() => ({ id: "msg-1" })),
+    };
+    mocks.db.collection.mockImplementation((name: string) => name === "register"
+      ? { doc: () => ({ get: vi.fn().mockResolvedValue({ exists: true, data: () => ({ planId: "business" }) }) }) }
+      : { doc: () => ({ collection: vi.fn(() => historyMessages) }) });
+    vi.mocked(legalAgentFlow.stream).mockReturnValue({
+      stream: (async function* () { yield { status: "working" }; })(),
+      output: Promise.resolve({ risposta: "answer", fonti: [] }),
+    } as never);
+    const res = { on: vi.fn(), status: vi.fn().mockReturnThis(), json: vi.fn(), writableEnded: false, end: vi.fn(), headersSent: true };
+    await executeLegalAgent({ body: { prompt: "Domanda", context: { chat_uuid: "chat-1" } }, on: vi.fn() } as never, res as never);
+    vi.unstubAllEnvs();
+    expect(historyMessages.limit).toHaveBeenCalledWith(30);
   });
 });

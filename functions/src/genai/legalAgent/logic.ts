@@ -5,6 +5,7 @@ import { getDb, sanitize } from "../../_deps";
 import { legalAgentFlow } from "./flow";
 import { extractMetadataFromThread } from "../supportAgent/_metadata";
 import { logSafeError } from "../../_logging";
+import { FREE_HISTORY_MESSAGES, isFreeModeEnabled, RECENT_MESSAGES } from "./_freeContext";
 import { 
   setupLegalAgentSse, 
   sendLegalAgentSse, 
@@ -116,7 +117,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
     // Recupero parallelo di utente e cronologia
     const [userSnap, historySnap] = await Promise.all([
       db.collection("register").doc(uid).get(),
-      messagesRef.orderBy("timestamp", "desc").limit(6).get()
+      messagesRef.orderBy("timestamp", "desc").limit(isFreeModeEnabled() ? FREE_HISTORY_MESSAGES : RECENT_MESSAGES).get()
     ]);
 
     if (!userSnap.exists) {

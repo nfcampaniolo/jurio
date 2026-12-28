@@ -12,7 +12,10 @@ import { extractConversationFilters, stripExclusionClauses } from "../tools/_ret
 import {
   anchorCitations, buildCitationRules, collectTurnCitationSources, decisionsCitedInFullTexts, decisionsFromHistory,
 } from "./_citations";
-import { isFreeModeEnabled, runFreeLoop } from "./_freeLoop";
+import { runFreeLoop } from "./_freeLoop";
+import {
+  ATTACHMENTS_FULL_CHARS, ATTACHMENTS_MAX_DOCS, ATTACHMENTS_OPENING_CHARS, getFreeProfile, isFreeModeEnabled, RECENT_MESSAGES,
+} from "./_freeContext";
 import {
   buildReviewInstruction, checkReviewFindings, detectDocumentReviewRequest, parseReviewOutput, renderReview,
   ReviewOutputSchema, type ReviewOutput,
@@ -279,15 +282,16 @@ export const legalAgentFlow = ai.defineFlow(
     const stageTimes: Record<string, number> = {};
     const markStage = (name: string, since: number) => { stageTimes[name] = Date.now() - since; };
 
-    const profile = getExecutionProfile(promptLower, {
+    // Consulente libero: il modello decide se e quante volte usare gli strumenti. Spento = percorso precedente.
+    const freeMode = isFreeModeEnabled();
+
+    const baseProfile = getExecutionProfile(promptLower, {
       hasDocs: Array.isArray(input.docs) && input.docs.length > 0,
       hasFascicolo: Boolean(input.fascicoloId),
       hasFilters: Array.isArray(input.filters) && input.filters.length > 0,
     });
+    const profile = freeMode ? getFreeProfile(baseProfile) : baseProfile;
     const selectedModel = profile.model;
-
-    // Consulente libero: il modello decide se e quante volte usare gli strumenti. Spento = percorso precedente.
-    const freeMode = isFreeModeEnabled();
 
     const titlePromise = input.isFirstMessage
       ? generateChatTitle(prompt, true)
@@ -308,7 +312,8 @@ export const legalAgentFlow = ai.defineFlow(
       // Date, giurisdizione ed esclusioni scritte dall'utente valgono per ogni ricerca interna del turno.
       requestFilters: extractConversationFilters(
         requestText,
-        (input.history ?? []).filter((msg) => msg.role === "user").map((msg) => String(msg.content ?? ""))
+        // Solo scambi recenti: un criterio di molti messaggi fa non deve filtrare le ricerche di oggi.
+        (input.history ?? []).slice(freeMode ? -RECENT_MESSAGES : 0).filter((msg) => msg.role === "user").map((msg) => String(msg.content ?? ""))
       ),
     };
     // Richiesta esplicita di ricerca web: la esegue il sistema in questo turno, non la decide il modello.
@@ -329,7 +334,7 @@ export const legalAgentFlow = ai.defineFlow(
       const readStart = Date.now();
       try {
         const read = await telemetry.tool("lettura_integrale_allegati", "sistema", () =>
-          readAttachedDocumentsInOrder(toolContext.docs, input.userId, reviewMaxChars)
+          readAttachedDocumentsInOrder(toolContext.docs, input.userId, reviewMaxChars, ...(freeMode ? [{ joinOverlaps: true }] : []))
         );
         if (read.text.trim()) {
           reviewDocument = { text: read.text, truncated: read.truncated };
@@ -343,8 +348,39 @@ export const legalAgentFlow = ai.defineFlow(
       }
     }
 
+    // Consulente libero: allegati interi se rientrano nel limite; altrimenti l'inizio, poi i passaggi pertinenti qui sotto.
+    let attachmentsRead = false;
+    if (freeMode && toolContext.docs.length > 0 && !reviewDocument) {
+      safeSend({ status: "Lettura dei documenti allegati..." });
+      const readStart = Date.now();
+      try {
+        const read = await telemetry.tool("lettura_integrale_allegati", "sistema", () =>
+          readAttachedDocumentsInOrder(toolContext.docs, input.userId, ATTACHMENTS_FULL_CHARS, { maxDocs: ATTACHMENTS_MAX_DOCS, joinOverlaps: true })
+        );
+        if (read.text.trim() && !read.truncated) {
+          attachmentsRead = true;
+          rawOutputs = read.chunks;
+          const unread = new Set(toolContext.docs).size - new Set(read.chunks.map((chunk) => chunk.documentId)).size;
+          const note = unread > 0
+            ? `\n\n[${unread} dei documenti allegati non è leggibile o è ancora in elaborazione: dillo all'utente.]`
+            : "";
+          appendRetrievalContext(messages, `${read.text}${note}`, "Documenti allegati, testo integrale (non serve cercarvi con gli strumenti)");
+        } else if (read.text.trim()) {
+          appendRetrievalContext(
+            messages,
+            `${read.text.slice(0, ATTACHMENTS_OPENING_CHARS)}\n\n[I documenti sono troppo lunghi per essere riportati per intero. Qui c'è solo l'inizio; altri passaggi si trovano con 'userFileSearch', anche con più ricerche mirate. Non trarre conclusioni sulle parti non lette e, se la richiesta riguarda l'intero documento, dichiara che l'esame è parziale.]`,
+            "Documenti allegati, parte iniziale"
+          );
+        }
+      } catch (e) {
+        logSafeError("LEGAL_AGENT_ATTACHMENTS_READ_FAILED", e);
+      } finally {
+        markStage("attachmentsReadMs", readStart);
+      }
+    }
+
     // Pre-caricamento intelligente dei documenti allegati
-    if (toolContext.docs.length > 0 && !reviewDocument) {
+    if (toolContext.docs.length > 0 && !reviewDocument && !attachmentsRead) {
       safeSend({ status: "Lettura dei documenti allegati..." });
       const preRetrievalStart = Date.now();
       try {
@@ -419,6 +455,7 @@ export const legalAgentFlow = ai.defineFlow(
     let completion: { text: string; reason: string | undefined } = { text: "", reason: undefined };
     let maxInternalScore: number | null = null;
     let unverifiedCitations = 0;
+    let cachedTokens = 0;
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
     const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number, extra: Record<string, unknown> = {}) => {
@@ -532,7 +569,11 @@ export const legalAgentFlow = ai.defineFlow(
           toolContext,
           profile,
           sendStatus: (status) => safeSend({ status }),
-          generate: (stage, request) => telemetry.generation(stage, profile.model, () => generateWithQuotaRetry(() => ai.generate(request as any))),
+          generate: async (stage, request) => {
+            const response = await telemetry.generation(stage, profile.model, () => generateWithQuotaRetry(() => ai.generate(request as any)));
+            cachedTokens += response?.usage?.cachedContentTokens ?? 0;
+            return response;
+          },
           onToolDone: (name, output, durationMs) => telemetry.recordTool(name, "modello", output, durationMs),
         });
         finalResponse = loop.response;
@@ -879,6 +920,16 @@ export const legalAgentFlow = ai.defineFlow(
       continuation: isContinuation,
       planId: input.planId,
     });
+
+    if (freeMode) {
+      // Costo della risposta: solo conteggi, per misurare la media prima della messa in produzione.
+      console.log("[legalAgentFlow] Usage", JSON.stringify({
+        generazioni: telemetria.generazioni.length, strumenti: telemetria.strumenti.length,
+        tokenIngresso: telemetria.token_ingresso, tokenCache: cachedTokens,
+        tokenUscita: telemetria.token_uscita, tokenRagionamento: telemetria.token_ragionamento,
+        allegati: toolContext.docs.length, allegatiInteri: attachmentsRead, durataMs: telemetria.durata_ms,
+      }));
+    }
 
     return {
       // Un testo vuoto non arriva qui: viene trasformato in EmptyGenerationError nel blocco di generazione.

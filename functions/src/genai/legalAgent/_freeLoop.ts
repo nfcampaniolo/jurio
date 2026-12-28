@@ -8,11 +8,6 @@ import type { ExecutionProfile, ToolContext } from "./_schema";
  * Il ciclo è qui e non in Genkit (maxTurns) perché oltre il limite Genkit solleva un errore e la risposta va persa.
  */
 
-/** Interruttore: LEGAL_AGENT_FREE=true nel file .env del progetto (assente = percorso precedente). */
-export function isFreeModeEnabled(): boolean {
-  return process.env.LEGAL_AGENT_FREE === "true";
-}
-
 /** Giri con strumenti; la risposta finale è in più. */
 export const MAX_TOOL_ROUNDS = 8;
 /** Oltre questo tempo non si avviano altre ricerche: la funzione scade a 300 secondi. */
@@ -24,6 +19,8 @@ export const TOOL_CALL_LIMITS: Record<string, number> = {
   readFullText: 3,
   webSearch: 3,
   testoNorma: 8,
+  // Documenti troppo lunghi per essere letti per intero: servono più ricerche nello stesso testo.
+  userFileSearch: 6,
 };
 const DEFAULT_CALL_LIMIT = 3;
 

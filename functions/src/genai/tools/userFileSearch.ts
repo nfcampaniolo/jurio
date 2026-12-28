@@ -82,6 +82,21 @@ export interface OrderedDocumentRead {
   truncated: boolean;
 }
 
+/** Sovrapposizione massima tra due chunk (200 token alla creazione, con margine). */
+const MAX_OVERLAP_CHARS = 2_000;
+const MIN_OVERLAP_CHARS = 20;
+
+/** La parte di `next` che non ripete la fine di `previous`: i chunk si creano con circa 200 token in comune. */
+export function withoutOverlap(previous: string, next: string): string {
+  // Un carattere spezzato tra due token diventa U+FFFD all'inizio del chunk.
+  const text = next.replace(/^\uFFFD+/, "");
+  if (text && previous.endsWith(text)) return "";
+  for (let size = Math.min(MAX_OVERLAP_CHARS, previous.length, text.length); size >= MIN_OVERLAP_CHARS; size--) {
+    if (previous.endsWith(text.slice(0, size))) return text.slice(size);
+  }
+  return next;
+}
+
 /**
  * Legge i documenti allegati per intero, nell'ordine dei chunk (`${parentId}_chunk_${i}`), fino a `maxChars`.
  * Serve alla revisione di un atto: la ricerca semantica restituisce solo i passaggi più simili alla domanda
@@ -90,20 +105,24 @@ export interface OrderedDocumentRead {
 export async function readAttachedDocumentsInOrder(
   docIds: string[],
   userId: string,
-  maxChars: number
+  maxChars: number,
+  /** `joinOverlaps`: ricuce i chunk senza ripetere la parte in comune. */
+  options: { maxDocs?: number; joinOverlaps?: boolean } = {}
 ): Promise<OrderedDocumentRead> {
+  const maxDocs = options.maxDocs ?? ORDERED_READ_MAX_DOCS;
   const sections: string[] = [];
   const chunks: ReturnType<typeof toChunkResult>[] = [];
   let used = 0;
   let truncated = false;
 
-  for (const docId of docIds.slice(0, ORDERED_READ_MAX_DOCS)) {
+  for (const docId of docIds.slice(0, maxDocs)) {
     if (used >= maxChars) {
       truncated = true;
       break;
     }
     const parts: string[] = [];
     let fileName = "";
+    let previousText = "";
     let ended = false;
     for (let start = 0; start < ORDERED_READ_MAX_CHUNKS && !ended; start += ORDERED_READ_BATCH) {
       const refs = Array.from({ length: ORDERED_READ_BATCH }, (_, i) =>
@@ -116,7 +135,9 @@ export async function readAttachedDocumentsInOrder(
           ended = true;
           break;
         }
-        const text = typeof data.text === "string" ? data.text : "";
+        const chunkText = typeof data.text === "string" ? data.text : "";
+        const text = options.joinOverlaps ? withoutOverlap(previousText, chunkText) : chunkText;
+        previousText = chunkText;
         const room = maxChars - used;
         if (text.length > room) {
           if (room > 0) parts.push(text.slice(0, room));
@@ -132,9 +153,9 @@ export async function readAttachedDocumentsInOrder(
       }
     }
     if (!ended) truncated = true; // raggiunto ORDERED_READ_MAX_CHUNKS con altri chunk possibili
-    if (parts.length > 0) sections.push(`=== DOCUMENTO: ${fileName || "Documento utente"} ===\n${parts.join("\n")}`);
+    if (parts.length > 0) sections.push(`=== DOCUMENTO: ${fileName || "Documento utente"} ===\n${parts.join(options.joinOverlaps ? "" : "\n")}`);
   }
-  if (docIds.length > ORDERED_READ_MAX_DOCS) truncated = true;
+  if (docIds.length > maxDocs) truncated = true;
 
   return { text: sections.join("\n\n"), chunks, truncated };
 }
