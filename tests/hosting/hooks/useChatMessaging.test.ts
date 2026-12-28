@@ -554,7 +554,7 @@ describe("useChatMessaging Hook Suite", () => {
       const { result } = renderHook(() => useChatMessaging(defaultProps));
       await act(async () => {
         const sending = result.current.handleSendMessage();
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await new Promise((resolve) => setTimeout(resolve, 500));
         expect(messagesState.at(-1)?.content).toBe("Parte scritta");
         result.current.handleStop();
         await sending;
@@ -595,6 +595,18 @@ describe("useChatMessaging Hook Suite", () => {
       expect(messagesState.map((m) => m.content)).toEqual([defaultProps.inputValue, "Seconda"]);
       expect(bodyOf(2)).toMatchObject({ prompt: bodyOf(0).prompt, docs: ["d1"], replaceMessageId: "m1" });
       expect(bodyOf(0).replaceMessageId).toBeUndefined();
+    });
+
+    test("una premessa ritirata subito per una ricerca non compare mai", async () => {
+      vi.mocked(globalThis.fetch).mockImplementation(openStream([sse({ message: { delta: "Cerco subito." } }), sse({ message: { reset: true } })]) as typeof fetch);
+      const { result } = renderHook(() => useChatMessaging(defaultProps));
+      await act(async () => {
+        const sending = result.current.handleSendMessage();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(messagesState.at(-1)?.content).toBe("");
+        result.current.handleStop();
+        await sending;
+      });
     });
   });
 });

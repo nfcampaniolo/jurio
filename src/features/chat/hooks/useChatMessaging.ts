@@ -17,6 +17,8 @@ export const CONTINUE_PROMPT = "Continua la risposta precedente dal punto in cui
 
 /** Il testo in arrivo si mostra a intervalli: un aggiornamento per ogni frammento rifarebbe il markdown troppe volte. */
 const LIVE_REFRESH_MS = 60;
+/** Attesa prima del primo testo: una premessa seguita da una ricerca viene ritirata senza che si veda. */
+const FIRST_TEXT_DELAY_MS = 400;
 /** Dopo "Interrompi" il server controlla le citazioni e salva la parte scritta: si rilegge fino a questo numero di volte. */
 const STOPPED_ANSWER_READS = 5;
 const STOPPED_ANSWER_DELAY_MS = 700;
@@ -166,10 +168,12 @@ export const useChatMessaging = ({
     const allowRegenerate = () => setRegenerableId(request.continuation ? null : agentMsgId);
 
     let liveText = "";
+    let isTextShown = false;
     let savedMessageId: string | null = null;
     let refreshTimer: ReturnType<typeof setTimeout> | null = null;
     const showLiveText = () => {
       refreshTimer = null;
+      isTextShown = liveText.length > 0;
       updateAnswer({ content: liveText, streamed: true });
     };
     const cancelRefresh = () => {
@@ -274,7 +278,7 @@ export const useChatMessaging = ({
                 }
                 if (parsed.message.delta) {
                   liveText += parsed.message.delta;
-                  refreshTimer ??= setTimeout(showLiveText, LIVE_REFRESH_MS);
+                  refreshTimer ??= setTimeout(showLiveText, isTextShown ? LIVE_REFRESH_MS : FIRST_TEXT_DELAY_MS);
                 }
               } else if (typeof parsed.message === "string") {
                 partialText += parsed.message;

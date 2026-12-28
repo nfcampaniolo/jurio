@@ -55,12 +55,20 @@ export const MessageList = ({
   // Durante la scrittura la chat segue il testo, finché l'utente non scorre verso l'alto.
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const followRef = useRef(true);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const lastMessage = messages[messages.length - 1];
-  const liveLength = isStreaming && lastMessage?.streamed ? lastMessage.content.length : 0;
+  const isRevealing = Boolean(lastMessage?.streamed && !lastMessage.isHistorical && (isStreaming || !completedMessages[lastMessage.id]));
   useEffect(() => {
-    const container = scrollRef.current;
-    if (liveLength > 0 && container && followRef.current) container.scrollTop = container.scrollHeight;
-  }, [liveLength]);
+    const content = contentRef.current;
+    if (!isRevealing || !content || typeof ResizeObserver === "undefined") return;
+    // Si segue l'altezza del testo mostrato, che avanza più piano di quello ricevuto.
+    const observer = new ResizeObserver(() => {
+      const container = scrollRef.current;
+      if (container && followRef.current) container.scrollTop = container.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [isRevealing]);
   const handleScroll = () => {
     const container = scrollRef.current;
     if (container) followRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
@@ -97,12 +105,13 @@ export const MessageList = ({
           </p>
         </div>
       ) : (
-        <div className="flex flex-col space-y-5 md:space-y-6">
+        <div ref={contentRef} className="flex flex-col space-y-5 md:space-y-6">
           {messages.map((msg, index) => {
             const isLastMessage = index === messages.length - 1;
             const shouldAnimate = isLastMessage && !msg.isHistorical && !msg.streamed;
             const isLive = Boolean(msg.streamed) && isLastMessage && isStreaming;
-            const isFullyDisplayed = !isLive && (!shouldAnimate || (!isStreaming && completedMessages[msg.id]));
+            const isRevealed = isLastMessage && !msg.isHistorical && Boolean(msg.streamed);
+            const isFullyDisplayed = !isLive && (!(shouldAnimate || isRevealed) || (!isStreaming && completedMessages[msg.id]));
             
             const sourceIds = msg.sources 
               ? msg.sources.map(s => s.documento_id || s._id_interno || s.url_riferimento || s.link || 'fonte-sconosciuta')
@@ -146,6 +155,7 @@ export const MessageList = ({
                         text={msg.content} 
                         speed={5} 
                         animate={shouldAnimate}
+                        smooth={isRevealed && (isStreaming || !completedMessages[msg.id])}
                         isStreaming={isStreaming && isLastMessage} // FIX FONDAMENTALE PASSATO AL TYPEWRITER
                         onComplete={() => handleTypingComplete(msg.id)}
                       />
