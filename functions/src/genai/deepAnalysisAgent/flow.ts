@@ -1,9 +1,12 @@
 import { z } from 'genkit';
 import { ai, CFG } from "../_config";
 import { extractRequestFilters, type RequestFilters } from "../tools/_retrieval";
-import { buildConceptMap, sanitizeConceptMapForSynthesis, mergeConceptMaps } from "./_helper";
+import { buildConceptMap, sanitizeConceptMapForSynthesis, mergeConceptMaps, sourcesFromConceptMap } from "./_helper";
+import { cleanCitations, findUnverifiedDecisions, NO_SOURCE_NOTE, verifyQuotes } from "./_citations";
+import { matchCited, mostCited, readNorms, readReasoning, type NormaLetta } from "./_deepReading";
+import { rankSources } from "./_rerank";
 import { validaFonti, extractResearchSources, extractKnownSourceIds } from "./_utils";
-import { DeepAnalysisConfigSchema, ResearchSource, ConceptMapSchema, ResearchOutputWithConceptMapSchema, InquadramentoSchema, MappaDialetticaSchema, ResearchMappingSchema, ReportSintesiSchema} from "./_schema";
+import { DeepAnalysisConfigSchema, ResearchSource, ConceptMapSchema, ResearchOutputWithConceptMapSchema, InquadramentoSchema, MappaDialetticaSchema, ResearchMappingSchema, RefineMappingSchema, ReportSintesiSchema, ReportSintesiVerificatoSchema} from "./_schema";
 import { userFileSearch, internalDatabaseSearch, doctrineSearch, webSearch, readAttachedDocumentsInOrder } from "../tools/index";
 import { extractNormReferences } from "./_attachments";
 import { reportDeepAnalysisProgress } from "./_progress";
@@ -48,6 +51,13 @@ const ResearchQueryPlanSchema = z.object({
       focus: z.enum(["institutional", "editorial", "all"]),
     })
     .nullable(),
+  // Ricerca in contraddittorio: facoltativi, così un piano incompleto non blocca l'indagine.
+  ricercaFavorevole: z.string().max(3000).nullish()
+    .describe("Massima ipotetica di una decisione che accoglie la posizione di chi pone il quesito."),
+  ricercaContraria: z.string().max(3000).nullish()
+    .describe("Massima ipotetica di una decisione che respinge quella posizione."),
+  giurisdizione: z.enum(["civile", "penale", "amministrativa"]).nullish(),
+  norme: z.array(z.string().max(200)).nullish().describe("Da 1 a 4 articoli decisivi, es. 'art. 1957 c.c.'."),
 });
 
 const normalizedDocsSchema = z
@@ -77,8 +87,15 @@ type ExternalSearchName =
   | "internalDatabaseSearch"
   | "doctrineSearch"
   | "webSearch";
+/** Ricerche parallele nella banca dati: la query principale, le due tesi e le Sezioni Unite. */
+type SearchLane = "principale" | "favorevole" | "contraria" | "sezioni_unite";
 type ResearchSearchRequest =
-  | { name: "internalDatabaseSearch"; input: NonNullable<ResearchQueryPlan["internalDatabaseSearch"]> }
+  | {
+      name: "internalDatabaseSearch";
+      input: NonNullable<ResearchQueryPlan["internalDatabaseSearch"]>;
+      ricerca?: SearchLane;
+      sezione?: string;
+    }
   | { name: "doctrineSearch"; input: NonNullable<ResearchQueryPlan["doctrineSearch"]> }
   | { name: "webSearch"; input: NonNullable<ResearchQueryPlan["webSearch"]> }
   | { name: "userFileSearch"; input: { query: string } };
@@ -87,21 +104,51 @@ type ExternalSearchRequest = Exclude<
   { name: "userFileSearch" }
 >;
 
+/** Sezione che compone i contrasti: una ricerca dedicata evita che resti fuori dai primi risultati. */
+const NOMOFILACTIC_SECTION = {
+  civile: "SEZIONI UNITE CIVILI",
+  penale: "SEZIONI UNITE PENALI",
+  amministrativa: "PLENARIA",
+} as const;
+const NOMOFILACTIC_LIMIT = 5;
+const MAX_CITED_DECISIONS = 3;
+
+const LANE_LABELS: Record<SearchLane, string> = {
+  principale: "banca dati",
+  favorevole: "banca dati, tesi favorevole",
+  contraria: "banca dati, tesi contraria",
+  sezioni_unite: "banca dati, Sezioni Unite",
+};
+const TOOL_LABELS: Record<ResearchSearchRequest["name"], string> = {
+  internalDatabaseSearch: "banca dati",
+  doctrineSearch: "dottrina",
+  webSearch: "web",
+  userFileSearch: "allegati",
+};
+const searchLabel = (search: ResearchSearchRequest) =>
+  search.name === "internalDatabaseSearch" ? LANE_LABELS[search.ricerca ?? "principale"] : TOOL_LABELS[search.name];
+
+/** Provvedimenti o fonti restituiti, senza i messaggi "nessun risultato". */
+function countResults(output: unknown): number | undefined {
+  if (!Array.isArray(output)) return undefined;
+  return output.filter((item) => item && typeof item === "object" && !("message" in item) && !("error" in item)).length;
+}
+
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error ?? "errore sconosciuto");
 }
 
-async function generateResearchMapping(
+async function generateResearchMapping<T extends typeof ResearchMappingSchema>(
+  schema: T,
   systemPrompt: string,
   userPrompt: string,
   phase: DeepAnalysisPhase,
   failureMessage: string,
-  correlationId: string,
-  useFullModel = false
-): Promise<z.infer<typeof ResearchMappingSchema> | undefined> {
+  correlationId: string
+): Promise<z.infer<T> | undefined> {
   const startedAt = Date.now();
   try {
-    const generateWithModel = (model: string) =>
+    const generateWithModel = (model: string, maxAttempts: number) =>
       generateWithVertexRetry(
         () =>
           ai.generate({
@@ -110,21 +157,20 @@ async function generateResearchMapping(
               { role: "system", content: [{ text: systemPrompt }] },
               { role: "user", content: [{ text: userPrompt }] },
             ],
-            output: { schema: ResearchMappingSchema },
+            output: { schema },
+            config: { thinkingConfig: { thinkingLevel: "LOW" } },
           }),
-        async () => undefined
+        async () => undefined,
+        maxAttempts
       );
-    // Il lite è più stabile su Vertex; in caso di errore si ripiega sul modello completo
-    const response = useFullModel
-      ? await generateWithModel("vertexai/gemini-3.5-flash")
-      : await generateWithModel("vertexai/gemini-3.5-flash-lite").catch(
-          (liteError: unknown) => {
-            logSafeError("DEEP_ANALYSIS_MAPPING_LITE_FAILED", liteError);
-            return generateWithModel("vertexai/gemini-3.5-flash");
-          }
-        );
+    // La mappa è il passaggio che pesa e confronta le fonti: modello completo, con il lite solo come ripiego.
+    // Due tentativi e non tre: il job ha 540 secondi in tutto.
+    const response = await generateWithModel("vertexai/gemini-3.5-flash", 2).catch((fullError: unknown) => {
+      logSafeError("DEEP_ANALYSIS_MAPPING_FULL_FAILED", fullError);
+      return generateWithModel("vertexai/gemini-3.5-flash-lite", 2);
+    });
     const rawMapping = response?.output
-      ? ResearchMappingSchema.parse(response.output)
+      ? (schema.parse(response.output) as z.infer<T>)
       : undefined;
 
     logDeepAnalysisEvent("phase_finished", {
@@ -159,7 +205,7 @@ async function collectResearchSources(params: {
   config: z.infer<typeof DeepAnalysisConfigSchema>;
 }): Promise<CollectedResearch> {
   const { prompt, directive, docs, knownIds, userId, action, sessionId, correlationId, config } = params;
-  const { confidenceLevel, sourceWeb, sourceInternalDB, sourceDoctrine, webLimit } = config;
+  const { sourceWeb, sourceInternalDB, sourceDoctrine, webLimit } = config;
   const hasUserDocs = docs.length > 0;
   const enabledNames: ExternalSearchName[] = [
     sourceInternalDB ? "internalDatabaseSearch" : null,
@@ -189,6 +235,8 @@ async function collectResearchSources(params: {
     doctrineSearch: null,
     webSearch: null,
   };
+  const searchText = directive ? `${prompt}\n${directive}` : prompt;
+  const requestFilters = extractRequestFilters(searchText);
 
   if (enabledNames.length > 0) {
     await reportDeepAnalysisProgress(
@@ -267,13 +315,27 @@ async function collectResearchSources(params: {
   // con il quesito. Il vecchio limite di due ricerche esterne escludeva sempre la dottrina con le tre fonti
   // attive (task 8: dottrina a zero in 5 sessioni su 5).
   const fallbackQuery = (maxLength: number) => makeBoundedSearchQuery(searchBase, maxLength);
+  // Il ramo indicato dall'utente nel quesito prevale su quello dedotto dal pianificatore.
+  const jurisdiction = requestFilters.jurisdiction ?? plan.giurisdizione ?? null;
+  const semanticLane = (ricerca: SearchLane, query: string | null | undefined, sezione?: string): ExternalSearchRequest | null =>
+    sourceInternalDB && query && query.trim().length >= 3
+      ? { name: "internalDatabaseSearch", input: { searchType: "semantic", query }, ricerca, ...(sezione ? { sezione } : {}) }
+      : null;
+  const mainQuery = plan.internalDatabaseSearch?.searchType === "semantic"
+    ? plan.internalDatabaseSearch.query
+    : fallbackQuery(3000);
+
   const selectedExternal: ExternalSearchRequest[] = [
     sourceInternalDB
       ? {
           name: "internalDatabaseSearch" as const,
           input: plan.internalDatabaseSearch ?? { searchType: "semantic" as const, query: fallbackQuery(3000) },
+          ricerca: "principale" as const,
         }
       : null,
+    semanticLane("favorevole", plan.ricercaFavorevole),
+    semanticLane("contraria", plan.ricercaContraria),
+    jurisdiction ? semanticLane("sezioni_unite", mainQuery, NOMOFILACTIC_SECTION[jurisdiction]) : null,
     sourceDoctrine
       ? { name: "doctrineSearch" as const, input: plan.doctrineSearch ?? { query: fallbackQuery(4000) } }
       : null,
@@ -303,8 +365,8 @@ async function collectResearchSources(params: {
   await reportDeepAnalysisProgress(
     sessionId,
     "searching",
-    sourceNames.length
-      ? `Ricerca in corso: ${sourceNames.join(", ")}${hasUserDocs ? ` (${docs.length} allegati)` : ""}.`
+    searches.length
+      ? `Ricerca in corso: ${searches.map(searchLabel).join("; ")}${hasUserDocs ? ` (${docs.length} allegati)` : ""}.`
       : "Nessuna fonte esterna selezionata; preparo la mappa dai dati disponibili."
   );
 
@@ -314,9 +376,9 @@ async function collectResearchSources(params: {
     webLimit,
     // Stessi criteri e soglie dell'agente: date, giurisdizione ed esclusioni del quesito; i provvedimenti
     // sotto CFG.relevance.minScore sono scartati dallo strumento, i risultati web sotto minWebScore qui.
-    requestFilters: extractRequestFilters(directive ? `${prompt}\n${directive}` : prompt),
+    requestFilters,
     minWebScore: CFG?.relevance?.minWebScore,
-    confidenceLevel,
+    includeReasoning: true,
     sourceWeb,
     sourceInternalDB,
     sourceDoctrine,
@@ -329,20 +391,34 @@ async function collectResearchSources(params: {
     searches.map(async (search) => {
       const startedAt = Date.now();
       try {
-        const output = await executeResearchTool(search, context);
-        logDeepAnalysisEvent("tool_search_finished", {
+        const searchLane = search.name === "internalDatabaseSearch" ? search.ricerca : undefined;
+        let output = await executeResearchTool(search, context);
+        // Gli strumenti non lanciano: restituiscono { error }. Un errore passeggero merita un secondo tentativo.
+        let attempt = 1;
+        if (hasToolError(output)) {
+          attempt = 2;
+          output = await executeResearchTool(search, context);
+        }
+        const failed = hasToolError(output);
+        logDeepAnalysisEvent(failed ? "tool_search_failed" : "tool_search_finished", {
           correlationId,
           action,
           phase: "tool_search",
-          status: "completed",
+          status: failed ? "failed" : "completed",
           tool: search.name,
+          searchLane,
+          attempt,
           durationMs: Date.now() - startedAt,
-          resultCount: Array.isArray(output) ? output.length : undefined,
+          resultCount: countResults(output),
         });
         return {
+          label: searchLabel(search),
           toolResponse: {
             name: search.name,
-            output,
+            // Quale ricerca ha trovato il provvedimento: serve a scegliere le motivazioni da leggere.
+            output: searchLane && Array.isArray(output)
+              ? output.map((item) => (item && typeof item === "object" ? { ...item, _ricerca: searchLane } : item))
+              : output,
           },
         };
       } catch (error) {
@@ -357,6 +433,7 @@ async function collectResearchSources(params: {
         });
         logSafeError("DEEP_ANALYSIS_TOOL_FAILED", error);
         return {
+          label: searchLabel(search),
           toolResponse: {
             name: search.name,
             output: { error: `Errore durante la ricerca con ${search.name}.` },
@@ -369,7 +446,7 @@ async function collectResearchSources(params: {
           reportDeepAnalysisProgress(
             sessionId,
             "searching",
-            `Completata ricerca ${search.name} (${completedCount}/${searches.length}).`
+            `Completata ricerca: ${searchLabel(search)} (${completedCount}/${searches.length}).`
           )
         );
         await progressWrites;
@@ -380,7 +457,7 @@ async function collectResearchSources(params: {
   await reportDeepAnalysisProgress(
     sessionId,
     "sources_ready",
-    `Ricerca completata: ${results.length} strumenti consultati.`
+    `Ricerca completata: ${results.length} ricerche eseguite.`
   );
 
   // Norme citate nell'atto: dal testo letto e dalle questioni giuridiche estratte al caricamento.
@@ -391,7 +468,7 @@ async function collectResearchSources(params: {
     ...item,
     norme: Array.from(new Set([...item.norme, ...(index === 0 ? attachedNorms : [])])),
   }));
-  const sources = extractResearchSources([
+  const found = extractResearchSources([
     {
       content: [
         ...results.map((result) => ({ toolResponse: result.toolResponse })),
@@ -407,11 +484,38 @@ async function collectResearchSources(params: {
     action,
     phase: "tool_search",
     status: "completed",
-    sourceCount: sources.length,
+    sourceCount: found.length,
   });
+
+  const errori = results.filter((result) => hasToolError(result.toolResponse.output)).map((result) => result.label);
+  // Zero fonti con la banca dati fuori uso non è un'indagine senza precedenti: meglio fallire e far riprovare.
+  if (found.length === 0 && errori.some((label) => label.startsWith(LANE_LABELS.principale))) {
+    throw new Error("La ricerca nella banca dati non è riuscita: nessuna fonte reperita.");
+  }
+
+  // In un approfondimento le decisioni già in mappa non vanno rivalutate né rilette.
+  const known = new Set(knownIds ?? []);
+  const fresh = found.filter((source) => source.kind !== "provvedimento" || !known.has(source.sourceId));
+  const { sources, letture, norme } = await selectAndRead({
+    found: fresh,
+    // Con un quesito generico ("sull'atto allegato") il tema sta nell'allegato.
+    question: (attachedContext ? `${searchText}\n${attachedContext}` : searchText).slice(0, 6_000),
+    norms: [...extractNormReferences(searchText), ...(plan.norme ?? [])],
+    known,
+    context,
+    sessionId,
+    correlationId,
+    action,
+  });
+
   return {
     sources,
     attachedText,
+    errori,
+    norme,
+    motivazioniLette: letture,
+    ricercaContraria: results.some((result) =>
+      result.label === LANE_LABELS.contraria && !hasToolError(result.toolResponse.output)),
     doctrine: !sourceDoctrine
       ? "disattivata"
       : sources.some((source) => source.kind === "dottrina")
@@ -428,6 +532,89 @@ interface CollectedResearch {
   /** Testo degli allegati letto per intero (fino a ATTACHED_TEXT_MAX_CHARS), vuoto senza allegati. */
   attachedText: string;
   doctrine: DoctrineOutcome;
+  /** Ricerche non riuscite, con il nome mostrato all'utente. */
+  errori: string[];
+  norme: NormaLetta[];
+  motivazioniLette: number;
+  /** La ricerca dedicata alle tesi contrarie è stata eseguita con successo. */
+  ricercaContraria: boolean;
+}
+
+type SearchContext = Parameters<typeof executeResearchTool>[1];
+
+/** Riordina i provvedimenti, poi legge in parallelo motivazioni, norme e precedenti più richiamati. */
+async function selectAndRead(params: {
+  found: ResearchSource[];
+  question: string;
+  norms: string[];
+  known: ReadonlySet<string>;
+  context: SearchContext;
+  sessionId?: string;
+  correlationId: string;
+  action: "start_research" | "refine_research";
+}): Promise<{ sources: ResearchSource[]; letture: number; norme: NormaLetta[] }> {
+  const { found, question, norms, known, context, sessionId, correlationId, action } = params;
+
+  const rankStartedAt = Date.now();
+  const ranked = await rankSources(question, found);
+  if (ranked.status !== "off") {
+    logDeepAnalysisEvent(ranked.status === "failed" ? "phase_failed" : "phase_finished", {
+      correlationId,
+      action,
+      phase: "rerank",
+      status: ranked.status === "failed" ? "failed" : "completed",
+      durationMs: Date.now() - rankStartedAt,
+      sourceCount: ranked.sources.length,
+      discardedCount: ranked.discarded,
+    });
+  }
+
+  await reportDeepAnalysisProgress(
+    sessionId,
+    "reading",
+    "Sto leggendo le motivazioni delle decisioni principali e il testo delle norme."
+  );
+  const readStartedAt = Date.now();
+  const [letture, norme, cited] = await Promise.all([
+    readReasoning(ranked.sources, question),
+    readNorms(norms),
+    findCitedDecisions(ranked.sources, known, context),
+  ]);
+  logDeepAnalysisEvent("phase_finished", {
+    correlationId,
+    action,
+    phase: "deep_reading",
+    status: "completed",
+    durationMs: Date.now() - readStartedAt,
+    fullTextCount: letture,
+    normCount: norme.length,
+    citedCount: cited.length,
+  });
+  return { sources: [...ranked.sources, ...cited], letture, norme };
+}
+
+/** Le decisioni più richiamate dai provvedimenti trovati, se presenti in banca dati e identificabili senza dubbi. */
+async function findCitedDecisions(
+  sources: ResearchSource[],
+  known: ReadonlySet<string>,
+  context: SearchContext
+): Promise<ResearchSource[]> {
+  const present = new Set([...known, ...sources.map((source) => source.sourceId)]);
+  const found = await Promise.all(mostCited(sources, MAX_CITED_DECISIONS).map(async (decision) => {
+    try {
+      const output = await internalDatabaseSearch(
+        { searchType: "exact", query: `${decision.numero}/${decision.anno}` },
+        { context }
+      );
+      const match = matchCited(decision, Array.isArray(output) ? output.filter((item) => item?.id) : []);
+      return match ? [{ ...match, _ricerca: "richiamata", _score: null }] : [];
+    } catch (error) {
+      logSafeError("DEEP_ANALYSIS_CITED_FAILED", error);
+      return [];
+    }
+  }));
+  return extractResearchSources([{ content: [{ toolResponse: { output: found.flat() } }] }])
+    .filter((source) => !present.has(source.sourceId));
 }
 
 const ATTACHED_TEXT_MAX_CHARS = 30_000;
@@ -485,7 +672,7 @@ function executeResearchTool(
     userId: string;
     docs: string[];
     webLimit: number;
-    confidenceLevel: number;
+    includeReasoning?: boolean;
     sourceWeb: boolean;
     sourceInternalDB: boolean;
     sourceDoctrine: boolean;
@@ -496,7 +683,21 @@ function executeResearchTool(
 ): Promise<unknown> {
   switch (search.name) {
     case "internalDatabaseSearch":
-      return internalDatabaseSearch(search.input, { context });
+      return internalDatabaseSearch(search.input, {
+        context: search.ricerca && search.ricerca !== "principale"
+          ? {
+              ...context,
+              // Un'indagine conta come una ricerca, non come quattro.
+              researchQuotaCovered: true,
+              ...(search.sezione
+                ? {
+                    uiFilters: [{ field: "sezione", operator: "==", value: search.sezione }],
+                    dbLimit: NOMOFILACTIC_LIMIT,
+                  }
+                : {}),
+            }
+          : context,
+      });
     case "doctrineSearch":
       return doctrineSearch(search.input, { context });
     case "webSearch":
@@ -504,6 +705,19 @@ function executeResearchTool(
     case "userFileSearch":
       return userFileSearch(search.input, { context });
   }
+}
+
+/** La fonte come la vede il modello: senza i campi tecnici. */
+function sourceForPrompt(source: ResearchSource) {
+  const { type: _type, ...metadata } = source.metadata;
+  return {
+    id: source.sourceId,
+    kind: source.kind,
+    label: source.label,
+    url: source.url,
+    metadata,
+    normeCitate: source.normeCitate,
+  };
 }
 
 type RawMapping = z.infer<typeof ResearchMappingSchema>;
@@ -523,6 +737,7 @@ function groundMapping(rawMapping: RawMapping, allSources: ResearchSource[]) {
           titoloTesi: orientamento.titoloTesi,
           argomentazioneLogica: orientamento.argomentazioneLogica,
           fonti,
+          passaggiChiave: verifyQuotes(orientamento.passaggiChiave, allSources),
         }
       : null;
   };
@@ -535,7 +750,7 @@ function groundMapping(rawMapping: RawMapping, allSources: ResearchSource[]) {
     (rawMapping.mappaDialettica.orientamentoContrario && !contrario);
   if (scartato) {
     puntiAperti.unshift(
-      "Alcune tesi non sono state riportate perché non supportate da fonti reperite: è consigliabile affinare la ricerca."
+      "Tesi non riportate: alcune tesi non sono state riportate perché non supportate da fonti reperite: è consigliabile affinare la ricerca."
     );
   }
 
@@ -554,8 +769,8 @@ export type ContrarioStatus = "trovato" | "non_trovato" | "scartato_senza_fonti"
 
 /**
  * Cosa la mappa copre e cosa no, in forma leggibile (punti aperti) e per i report (stato).
- * "non_trovato": il modello non ha individuato una tesi contraria tra le fonti reperite; la ricerca è una sola
- * per fonte e non cerca specificamente tesi contrarie, quindi non è la prova che non esistano.
+ * "non_trovato": il modello non ha individuato una tesi contraria tra le fonti reperite. Anche con la ricerca
+ * dedicata non è la prova che non esista.
  */
 export function describeCoverage(params: {
   sources: ResearchSource[];
@@ -563,7 +778,19 @@ export function describeCoverage(params: {
   contrarioProposto: boolean;
   contrario: unknown;
   allegati: number;
-}): { stato: { dottrina: DoctrineOutcome; orientamentoContrario: ContrarioStatus; allegati: number }; avvisi: string[] } {
+  /** Eseguita con successo la ricerca dedicata alle tesi contrarie. */
+  ricercaContraria?: boolean;
+  /** Ricerche non riuscite (la dottrina ha un avviso proprio). */
+  errori?: string[];
+}): {
+  stato: {
+    dottrina: DoctrineOutcome;
+    orientamentoContrario: ContrarioStatus;
+    allegati: number;
+    ricercheNonRiuscite?: string[];
+  };
+  avvisi: string[];
+} {
   const avvisi: string[] = [];
   const orientamentoContrario: ContrarioStatus = params.contrario
     ? "trovato"
@@ -574,7 +801,9 @@ export function describeCoverage(params: {
         : "non_trovato";
   if (orientamentoContrario === "non_trovato") {
     avvisi.push(
-      `Orientamento contrario: nessuno risulta dalle ${params.sources.length} fonti reperite. La ricerca non ha cercato specificamente tesi contrarie: per verificarle esegui un approfondimento con una direttiva sulle tesi contrarie.`
+      `Orientamento contrario: nessuno risulta dalle ${params.sources.length} fonti reperite. ${params.ricercaContraria
+        ? "È stata eseguita anche una ricerca dedicata alle tesi contrarie; l'esito non esclude che ne esistano fuori dalla banca dati."
+        : "La ricerca non ha cercato specificamente tesi contrarie: per verificarle esegui un approfondimento con una direttiva sulle tesi contrarie."}`
     );
   }
   if (params.doctrine === "nessun_risultato") {
@@ -582,8 +811,26 @@ export function describeCoverage(params: {
   } else if (params.doctrine === "errore") {
     avvisi.push("Dottrina: la ricerca nella banca dati di dottrina non è riuscita; la mappa non contiene dottrina.");
   }
-  return { stato: { dottrina: params.doctrine, orientamentoContrario, allegati: params.allegati }, avvisi };
+  const errori = (params.errori ?? []).filter((label) => label !== TOOL_LABELS.doctrineSearch);
+  if (errori.length > 0) {
+    avvisi.push(
+      `Ricerche non riuscite: ${errori.join("; ")}. La mappa può essere incompleta: ripeti l'indagine o esegui un approfondimento.`
+    );
+  }
+  return {
+    stato: {
+      dottrina: params.doctrine,
+      orientamentoContrario,
+      allegati: params.allegati,
+      ...(errori.length > 0 ? { ricercheNonRiuscite: errori } : {}),
+    },
+    avvisi,
+  };
 }
+
+/** Avvisi scritti dal sistema su una ricerca: a ogni approfondimento si ricalcolano, non si accumulano. */
+const SYSTEM_NOTICE =
+  /^(?:Orientamento contrario: nessuno risulta|Dottrina: (?:nella|la ricerca)|Ricerche non riuscite:|Tesi non riportate:|Alcune tesi non sono state riportate|Le fonti reperite non risultano pertinenti|Nessuna fonte pertinente è stata reperita)/;
 
 function makeBoundedSearchQuery(value: string, maxLength: number): string {
   const query = value.trim().slice(0, maxLength);
@@ -624,13 +871,15 @@ export const researchAnalysisFlow = ai.defineFlow(
 
     const mappingSystemPrompt = buildResearchMappingSystemPrompt({
       prompt,
-      allSources,
+      allSources: allSources.map(sourceForPrompt),
       attachedText: collected.attachedText,
+      norme: collected.norme,
     });
 
     const mappingUserPrompt =
       "Genera l'inquadramento e la mappa dialettica in formato strutturato.";
     let rawMapping = await generateResearchMapping(
+      ResearchMappingSchema,
       mappingSystemPrompt,
       mappingUserPrompt,
       "research_mapping",
@@ -644,16 +893,16 @@ export const researchAnalysisFlow = ai.defineFlow(
 
     let grounded = groundMapping(rawMapping, allSources);
 
-    // Fonti reperite ma nessuna collegata alle tesi: nuovo tentativo con il modello completo
+    // Fonti reperite ma nessuna collegata alle tesi: nuovo tentativo con istruzioni più esplicite
     if (grounded.totaleFonti === 0 && allSources.length > 0) {
-      console.warn("[DeepAnalysisResearch] Mappa senza fonti collegate: retry con modello completo.");
+      console.warn("[DeepAnalysisResearch] Mappa senza fonti collegate: nuovo tentativo.");
       const retried = await generateResearchMapping(
+        ResearchMappingSchema,
         mappingSystemPrompt,
         `${mappingUserPrompt}\nATTENZIONE: il tentativo precedente non ha collegato alcuna fonte alle tesi. Valuta massima, contenuto ed estratti di ciascuna fonte dell'elenco e associa a ogni tesi gli ID pertinenti. Se nessuna fonte è pertinente per un orientamento, restituisci null per quell'orientamento.`,
         "research_mapping_retry",
         "Errore durante la generazione della mappa dialettica",
-        correlationId,
-        true
+        correlationId
       );
       if (retried) {
         rawMapping = retried;
@@ -676,7 +925,14 @@ export const researchAnalysisFlow = ai.defineFlow(
       contrarioProposto: Boolean(rawMapping.mappaDialettica.orientamentoContrario),
       contrario: mappedMappaDialettica.orientamentoContrario,
       allegati: docs.length,
+      ricercaContraria: collected.ricercaContraria,
+      errori: collected.errori,
     });
+    const statoCopertura = {
+      ...copertura.stato,
+      motivazioniLette: collected.motivazioniLette,
+      normeLette: collected.norme.length,
+    };
     mappedMappaDialettica.puntiAperti.push(...copertura.avvisi);
 
     const mappaConcettuale = buildConceptMap({
@@ -684,6 +940,7 @@ export const researchAnalysisFlow = ai.defineFlow(
       sources: allSources,
       mappaDialettica: mappedMappaDialettica,
       normeRiferimento: rawMapping.inquadramento.normeRiferimento,
+      normeLette: collected.norme,
     });
 
     logDeepAnalysisEvent("phase_finished", {
@@ -699,7 +956,7 @@ export const researchAnalysisFlow = ai.defineFlow(
       inquadramento: rawMapping.inquadramento,
       mappaDialettica: mappedMappaDialettica,
       mappaConcettuale,
-      copertura: copertura.stato,
+      copertura: statoCopertura,
     };
     } catch (error) {
       await reportDeepAnalysisProgress(
@@ -748,7 +1005,7 @@ export const refineResearchFlow = ai.defineFlow(
       currentMappaDialettica
     );
 
-    const { sources: allSources, attachedText } = await collectResearchSources({
+    const collected = await collectResearchSources({
       prompt: originalPrompt,
       directive: direttivaHitl,
       docs,
@@ -759,11 +1016,29 @@ export const refineResearchFlow = ai.defineFlow(
       correlationId,
       config,
     });
+    const { sources: allSources, attachedText } = collected;
 
     const knownSet = new Set(knownIds);
     const newSources = allSources.filter(
       (source: ResearchSource) => !knownSet.has(source.sourceId)
     );
+
+    type Orientamento = NonNullable<z.infer<typeof MappaDialetticaSchema>["orientamentoFavorevole"]>;
+    const currentFonti = [
+      ...(currentMappaDialettica.orientamentoFavorevole?.fonti ?? []),
+      ...(currentMappaDialettica.orientamentoContrario?.fonti ?? []),
+    ];
+    const excludedIds = new Set(currentFonti.filter((fonte) => fonte.escluso).map((fonte) => fonte.id));
+    // Fonti già in mappa, con massime e passaggi: senza, il modello non può riesaminare le tesi esistenti.
+    const knownSources = sourcesFromConceptMap(currentMappaConcettuale);
+    const activeSources = [...knownSources, ...newSources].filter((source) => !excludedIds.has(source.sourceId));
+    const usableIds = new Set([
+      ...activeSources.map((source) => source.sourceId),
+      // Sessioni salvate senza mappa concettuale.
+      ...knownIds.filter((id) => !excludedIds.has(id)),
+    ]);
+    const withoutExcluded = (orientamento: Orientamento | null) =>
+      orientamento && { ...orientamento, fonti: orientamento.fonti.filter((fonte) => !fonte.escluso) };
 
     const mappingSystemPrompt = buildRefineMappingSystemPrompt({
       originalPrompt,
@@ -777,11 +1052,18 @@ export const refineResearchFlow = ai.defineFlow(
     );
 
     const rawMapping = await generateResearchMapping(
+      RefineMappingSchema,
       mappingSystemPrompt,
       JSON.stringify({
         currentInquadramento,
-        currentMappaDialettica,
-        nuoveFonti: newSources,
+        currentMappaDialettica: {
+          ...currentMappaDialettica,
+          orientamentoFavorevole: withoutExcluded(currentMappaDialettica.orientamentoFavorevole),
+          orientamentoContrario: withoutExcluded(currentMappaDialettica.orientamentoContrario),
+        },
+        fontiAcquisite: activeSources.filter((source) => knownSet.has(source.sourceId)).map(sourceForPrompt),
+        nuoveFonti: newSources.map(sourceForPrompt),
+        ...(collected.norme.length ? { testoNorme: collected.norme } : {}),
         ...(attachedText ? { testoAllegati: attachedText } : {}),
       }),
       "refine_mapping",
@@ -793,76 +1075,77 @@ export const refineResearchFlow = ai.defineFlow(
       throw new Error("Output della mappa dialettica vuoto.");
     }
 
-    const mergeFonti = (
-      oldFonts: NonNullable<z.infer<typeof MappaDialetticaSchema>["orientamentoFavorevole"]>["fonti"],
-      newFonts: NonNullable<z.infer<typeof MappaDialetticaSchema>["orientamentoFavorevole"]>["fonti"]
-    ) => {
-      const map = new Map<string, (typeof oldFonts)[number]>();
+    const newIds = new Set(newSources.map((source: ResearchSource) => source.sourceId));
+    const avvisiTesi: string[] = [];
 
-      for (const source of oldFonts) {
-        if (source?.id) {
-          map.set(source.id, source);
-        }
+    /** La tesi aggiornata conta solo se ha fonti reali; il ritiro solo se il modello lo dichiara. */
+    const updateThesis = (
+      key: "favorevole" | "contrario",
+      current: Orientamento | null,
+      incoming: RawMapping["mappaDialettica"]["orientamentoFavorevole"]
+    ): Orientamento | null => {
+      if (!incoming) {
+        const ritiro = (rawMapping.tesiRitirate ?? []).find((item) => item.orientamento === key);
+        if (!current || !ritiro) return current;
+        avvisiTesi.push(`Tesi ritirata dopo l'approfondimento: «${current.titoloTesi}». ${ritiro.motivo}`);
+        return null;
       }
 
-      const allowedIds = new Set(
-        newSources.map((source: ResearchSource) => source.sourceId)
-      );
-
-      const incoming = validaFonti(newFonts, allSources).filter(
-        (source: { id?: unknown }) =>
-          typeof source.id === "string" &&
-          (knownSet.has(source.id) || allowedIds.has(source.id))
-      ) as (typeof oldFonts)[number][];
-
-      for (const source of incoming) {
-        const existing = map.get(source.id);
-        if (!existing) {
-          map.set(source.id, {
-            ...source,
-            nuova: allowedIds.has(source.id),
-          });
-          continue;
+      const incomingFonti = (validaFonti(incoming.fonti, activeSources) as Orientamento["fonti"])
+        .filter((fonte) => usableIds.has(fonte.id));
+      if (incomingFonti.length === 0) {
+        if (!current) {
+          avvisiTesi.push(
+            "Tesi non riportate: alcune tesi non sono supportate da fonti reperite, è consigliabile affinare la ricerca."
+          );
         }
-
-        map.set(source.id, {
-          ...existing,
-          ...source,
-          escluso: existing.escluso ?? source.escluso,
-          nuova: existing.nuova ?? false,
-        });
+        return current;
       }
 
-      return Array.from(map.values());
+      const merged = new Map((current?.fonti ?? []).map((fonte) => [fonte.id, fonte]));
+      for (const fonte of incomingFonti) {
+        const existing = merged.get(fonte.id);
+        merged.set(fonte.id, existing
+          ? { ...existing, ...fonte, escluso: existing.escluso ?? false, nuova: existing.nuova ?? false }
+          : { ...fonte, nuova: newIds.has(fonte.id) });
+      }
+      const passaggi = [
+        ...verifyQuotes(incoming.passaggiChiave, activeSources),
+        ...(current?.passaggiChiave ?? []).filter((item) => !excludedIds.has(item.fonteId)),
+      ];
+      return {
+        titoloTesi: incoming.titoloTesi,
+        argomentazioneLogica: incoming.argomentazioneLogica,
+        fonti: Array.from(merged.values()),
+        passaggiChiave: Array.from(new Map(passaggi.map((item) => [item.testo, item])).values()).slice(0, 6),
+      };
     };
 
-    const mergedFav = rawMapping.mappaDialettica.orientamentoFavorevole
-      ? {
-          ...rawMapping.mappaDialettica.orientamentoFavorevole,
-          fonti: mergeFonti(
-            currentMappaDialettica.orientamentoFavorevole?.fonti ?? [],
-            rawMapping.mappaDialettica.orientamentoFavorevole.fonti
-          ),
-        }
-      : currentMappaDialettica.orientamentoFavorevole;
+    const mergedFav = updateThesis(
+      "favorevole", currentMappaDialettica.orientamentoFavorevole, rawMapping.mappaDialettica.orientamentoFavorevole);
+    const mergedCont = updateThesis(
+      "contrario", currentMappaDialettica.orientamentoContrario, rawMapping.mappaDialettica.orientamentoContrario);
 
-    const mergedCont = rawMapping.mappaDialettica.orientamentoContrario
-      ? {
-          ...rawMapping.mappaDialettica.orientamentoContrario,
-          fonti: mergeFonti(
-            currentMappaDialettica.orientamentoContrario?.fonti ?? [],
-            rawMapping.mappaDialettica.orientamentoContrario.fonti
-          ),
-        }
-      : currentMappaDialettica.orientamentoContrario;
+    const copertura = describeCoverage({
+      sources: [...knownSources, ...newSources],
+      doctrine: knownSources.some((source) => source.kind === "dottrina") ? "trovata" : collected.doctrine,
+      contrarioProposto: Boolean(rawMapping.mappaDialettica.orientamentoContrario),
+      contrario: mergedCont,
+      allegati: docs.length,
+      ricercaContraria: collected.ricercaContraria,
+      errori: collected.errori,
+    });
 
     const mergedMappaDialettica = {
       orientamentoFavorevole: mergedFav,
       orientamentoContrario: mergedCont,
       puntiAperti: Array.from(
         new Set([
-          ...(currentMappaDialettica.puntiAperti ?? []),
-          ...(rawMapping.mappaDialettica.puntiAperti ?? []),
+          ...avvisiTesi,
+          // Gli avvisi delle ricerche precedenti si ricalcolano: "nessun contrario" non sopravvive a una tesi trovata.
+          ...(currentMappaDialettica.puntiAperti ?? []).filter((punto) => !SYSTEM_NOTICE.test(punto)),
+          ...(rawMapping.mappaDialettica.puntiAperti ?? []).filter((punto) => !SYSTEM_NOTICE.test(punto)),
+          ...copertura.avvisi,
         ])
       ),
     };
@@ -881,9 +1164,11 @@ export const refineResearchFlow = ai.defineFlow(
 
     const newConceptMap = buildConceptMap({
       prompt: originalPrompt,
-      sources: newSources,
+      // Anche le fonti già note: le tesi aggiornate vanno collegate a tutte le loro fonti.
+      sources: [...knownSources, ...newSources],
       mappaDialettica: mergedMappaDialettica,
       normeRiferimento: mergedInquadramento.normeRiferimento,
+      normeLette: collected.norme,
     });
 
     const finalConceptMap = mergeConceptMaps(
@@ -891,13 +1176,54 @@ export const refineResearchFlow = ai.defineFlow(
       newConceptMap
     );
 
+    const passaggiLetti = finalConceptMap.nodes.filter((node) => Array.isArray(node.metadata?.passaggi)).length;
+    const normeLette = finalConceptMap.nodes.filter((node) => node.metadata?.origine === "normattiva").length;
+    logDeepAnalysisEvent("phase_finished", {
+      correlationId,
+      action: "refine_research",
+      phase: "coverage",
+      status: "completed",
+      sourceCount: finalConceptMap.sourceIds.length,
+      coverage: copertura.stato,
+    });
+
     return {
       inquadramento: mergedInquadramento,
       mappaDialettica: mergedMappaDialettica,
       mappaConcettuale: finalConceptMap,
+      copertura: { ...copertura.stato, motivazioniLette: passaggiLetti, normeLette },
     };
   }
 );
+
+type Report = z.infer<typeof ReportSintesiSchema>;
+
+/** Toglie gli identificativi inesistenti e segnala le decisioni citate ma assenti dai dati. */
+function verifyReport(
+  report: Report,
+  sources: { ids: Set<string>; nodeToSource: Map<string, string>; evidence: string }
+): { report: z.infer<typeof ReportSintesiVerificatoSchema>; removed: number } {
+  let removed = 0;
+  const clean = (text: string) => {
+    const result = cleanCitations(text, sources);
+    removed += result.removed;
+    // Un'affermazione che poggiava solo su fonti inventate resta leggibile, ma dichiarata.
+    return result.removed > 0 && result.valid === 0 ? `${result.text} ${NO_SOURCE_NOTE}` : result.text;
+  };
+  const cleaned: Report = {
+    titoloReport: clean(report.titoloReport),
+    executiveSummary: clean(report.executiveSummary),
+    contestoENorme: clean(report.contestoENorme),
+    argomentazioniAzione: report.argomentazioniAzione.map(clean),
+    rischiEEccezioni: report.rischiEEccezioni.map(clean),
+    conclusioniStrategiche: clean(report.conclusioniStrategiche),
+  };
+  const citazioniNonVerificate = findUnverifiedDecisions(
+    Object.values(cleaned).flat(),
+    sources.evidence
+  );
+  return { report: { ...cleaned, ...(citazioniNonVerificate.length ? { citazioniNonVerificate } : {}) }, removed };
+}
 
 export const generateSynthesisReportFlow = ai.defineFlow(
   {
@@ -910,8 +1236,8 @@ export const generateSynthesisReportFlow = ai.defineFlow(
       userId: z.string().min(1),
       sessionId: z.string().optional(),
       correlationId: z.string().optional(),
-    }), 
-    outputSchema: ReportSintesiSchema,
+    }),
+    outputSchema: ReportSintesiVerificatoSchema,
   },
   async ({
     quesitoOriginale,
@@ -923,39 +1249,43 @@ export const generateSynthesisReportFlow = ai.defineFlow(
   }) => {
     const correlationId = createDeepAnalysisCorrelationId(inputCorrelationId);
 
-    const filterActiveSources = (
-      fonti: NonNullable<z.infer<typeof MappaDialetticaSchema>["orientamentoFavorevole"]>["fonti"] | undefined
-    ) => {
-      return (fonti ?? []).filter((source) => !source.escluso);
+    const tutteLeFonti = [
+      ...(mappaDialettica.orientamentoFavorevole?.fonti ?? []),
+      ...(mappaDialettica.orientamentoContrario?.fonti ?? []),
+    ];
+    const excludedIds = new Set(tutteLeFonti.filter((fonte) => fonte.escluso).map((fonte) => fonte.id));
+
+    type Orientamento = z.infer<typeof MappaDialetticaSchema>["orientamentoFavorevole"];
+    /** Senza le fonti escluse; una tesi rimasta senza fonti non entra nella sintesi. */
+    const activeThesis = (orientamento: Orientamento): Orientamento => {
+      if (!orientamento) return null;
+      const fonti = orientamento.fonti.filter((fonte) => !excludedIds.has(fonte.id));
+      if (fonti.length === 0 && orientamento.fonti.length > 0) return null;
+      return {
+        ...orientamento,
+        fonti,
+        passaggiChiave: (orientamento.passaggiChiave ?? []).filter((item) => !excludedIds.has(item.fonteId)),
+      };
     };
 
     const mappaFiltrata = {
-      orientamentoFavorevole: mappaDialettica.orientamentoFavorevole
-        ? {
-            ...mappaDialettica.orientamentoFavorevole,
-            fonti: filterActiveSources(
-              mappaDialettica.orientamentoFavorevole.fonti
-            ),
-          }
-        : null,
-      orientamentoContrario: mappaDialettica.orientamentoContrario
-        ? {
-            ...mappaDialettica.orientamentoContrario,
-            fonti: filterActiveSources(
-              mappaDialettica.orientamentoContrario.fonti
-            ),
-          }
-        : null,
+      orientamentoFavorevole: activeThesis(mappaDialettica.orientamentoFavorevole),
+      orientamentoContrario: activeThesis(mappaDialettica.orientamentoContrario),
       puntiAperti: Array.from(new Set(mappaDialettica.puntiAperti ?? [])),
     };
 
-    const conceptMap = sanitizeConceptMapForSynthesis(mappaConcettuale);
+    const conceptMap = sanitizeConceptMapForSynthesis(mappaConcettuale, excludedIds);
+    const fontiEscluse = Array.from(
+      new Set(tutteLeFonti.filter((fonte) => excludedIds.has(fonte.id)).map((fonte) => fonte.titolo ?? "Fonte"))
+    );
 
     const datiAnalisiJSON = JSON.stringify(
       {
         inquadramento,
         mappaDialettica: mappaFiltrata,
         mappaConcettuale: conceptMap,
+        // Solo il nome: l'argomentazione delle tesi può ancora nominarle.
+        ...(fontiEscluse.length ? { fontiEscluse } : {}),
       },
       null,
       2
@@ -1014,7 +1344,30 @@ export const generateSynthesisReportFlow = ai.defineFlow(
         throw new Error("Generazione del report fallita: output vuoto.");
       }
 
-      return ReportSintesiSchema.parse(response.output);
+      const { report, removed } = verifyReport(ReportSintesiSchema.parse(response.output), {
+        ids: new Set([
+          ...tutteLeFonti.map((fonte) => fonte.id).filter((id) => !excludedIds.has(id)),
+          ...(conceptMap?.sourceIds ?? []),
+          ...(conceptMap?.nodes ?? []).flatMap((node) => (node.url ? [node.url] : [])),
+        ]),
+        nodeToSource: new Map(
+          (conceptMap?.nodes ?? []).flatMap((node) => {
+            if (node.sourceId) return [[node.id, node.sourceId] as const];
+            // Norme: il modello può usare l'id del nodo o l'URL senza la data di vigenza.
+            return node.url ? [[node.id, node.url] as const, [node.url.replace(/!vig=.*$/, ""), node.url] as const] : [];
+          })
+        ),
+        // Il quesito può citare decisioni che l'utente conosce già.
+        evidence: `${quesitoOriginale}\n${JSON.stringify({ inquadramento, mappaFiltrata, conceptMap })}`,
+      });
+      logDeepAnalysisEvent("phase_finished", {
+        correlationId,
+        phase: "citation_check",
+        status: "completed",
+        removedCitations: removed,
+        unverifiedDecisions: report.citazioniNonVerificate?.length ?? 0,
+      });
+      return report;
     } catch (err: unknown) {
       logDeepAnalysisEvent("phase_failed", {
         correlationId,

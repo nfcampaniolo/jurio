@@ -37,7 +37,6 @@ export const ApprofondimentoGiurisprudenziale: React.FC = () => {
   const [sessioneDaEliminare, setSessioneDaEliminare] = useState<{ id: string; titolo: string } | null>(null);
 
   const [configurazione, setConfigurazione] = useState<DeepAnalysisConfig>({
-    confidenceLevel: 80,
     sourceWeb: true,
     sourceInternalDB: true,
   });

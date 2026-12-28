@@ -29,7 +29,10 @@ ${attachedContext ? "0. Se il quesito è generico o rimanda al documento allegat
 5. Gli allegati vengono cercati separatamente dal backend usando i loro ID: non includerli nella selezione delle fonti esterne.
 6. Per il web scegli "institutional" per verifiche normative ufficiali; altrimenti "all".
 7. Non inventare fatti o riferimenti.
-${knownIds.length ? `8. Evita query che ripropongano fonti già acquisite: ${knownIds.join(", ")}.` : ""}
+8. Se la banca dati interna è abilitata compila SEMPRE anche "ricercaFavorevole" e "ricercaContraria": due query semantiche che descrivono la massima di una decisione che accoglie la posizione di chi pone il quesito e di una che la respinge. Scrivi ciascuna come il principio che quella decisione affermerebbe ("è valida la clausola che…", "è nulla la clausola che…"), non come un ordine di ricerca. Sono ipotesi per cercare, non affermazioni.
+9. "giurisdizione": civile, penale o amministrativa, secondo il giudice competente sulla questione; null se incerta.
+10. "norme": da 1 a 4 articoli di legge italiana decisivi per il quesito, uno per voce e con l'atto (es. "art. 1957 c.c.", "art. 545-bis c.p.p.", "art. 2 l. 287/1990"). Solo articoli citati nel quesito o di cui sei certo; altrimenti lista vuota.
+${knownIds.length ? `11. Evita query che ripropongano fonti già acquisite: ${knownIds.join(", ")}.` : ""}
 `;
 }
 
@@ -38,8 +41,10 @@ export function buildResearchMappingSystemPrompt(params: {
   allSources: unknown[];
   /** Testo degli allegati letto per intero: l'inquadramento riguarda l'atto, non solo gli estratti. */
   attachedText?: string;
+  /** Testo vigente degli articoli, da Normattiva. */
+  norme?: unknown[];
 }): string {
-  const { prompt, allSources, attachedText = "" } = params;
+  const { prompt, allSources, attachedText = "", norme = [] } = params;
 
   return `
 SEI JURIO.
@@ -51,7 +56,10 @@ QUESITO:
 
 FONTI TROVATE E REALI:
 ${JSON.stringify(allSources)}
-${attachedText ? `
+${norme.length ? `
+TESTO VIGENTE DELLE NORME (Normattiva). Usalo per inquadramento e presupposti; non è una fonte da elencare in "fonti":
+${JSON.stringify(norme)}
+` : ""}${attachedText ? `
 TESTO DEGLI ALLEGATI DELL'UTENTE (fonte di tipo "documento"):
 ${attachedText}
 
@@ -77,6 +85,14 @@ METODO DI ANALISI (segui questi passaggi prima di scrivere il JSON):
 15. Non colmare lacune con nozioni ricordate dal modello. Se mancano fonti pertinenti, restituisci null per l'orientamento e usa i punti aperti per indicare con precisione quale questione richiede verifica.
 16. Se le fonti non consentono una risposta sul merito, non presentare come accertati né l'esito né la qualificazione (per esempio nullità, inderogabilità, ordine pubblico o potere officioso). Distingui sempre ciò che deriva dalle fonti da ciò che è solo un'ipotesi da verificare.
 17. I punti aperti devono essere quesiti giuridici specifici e verificabili, non formule generiche. Indica, quando pertinente, quali fatti o tipi di fonte servirebbero per risolverli.
+
+GERARCHIA E TEMPO DELLE DECISIONI:
+18. Le decisioni con "nomofilattica": true (Sezioni Unite, Adunanza Plenaria) risolvono i contrasti: pesano più delle sezioni semplici. Se una di esse ha deciso la questione, dillo nell'argomentazione e presenta l'indirizzo opposto anteriore come superato, non come alternativa di pari peso.
+19. Usa "dataSentenza": a parità di autorità vale la decisione più recente; segnala se una pronuncia successiva precisa o limita quella precedente, anche delle Sezioni Unite. "tipoMassima" indica se la decisione è conforme o difforme rispetto all'orientamento precedente.
+20. "ratio" e "passaggi" (motivazione letta dal testo integrale) valgono più della massima, che è una sintesi. Una fonte senza "passaggi" è nota solo per massima: non attribuirle ragionamenti che la massima non riporta.
+21. In "passaggiChiave" copia fino a 3 passaggi decisivi ALLA LETTERA dal campo "passaggi", con l'ID della fonte. Non modificarli e non abbreviarli con puntini: un passaggio che non coincide viene scartato. Non usare le virgolette per citare massime o ratio.
+22. "ricerche" indica quale ricerca ha trovato la fonte, NON il suo senso: decidi se è favorevole o contraria solo dal contenuto.
+23. Se le fonti riguardano solo casi analoghi e nessuna decide la questione, dichiaralo nell'argomentazione e nei punti aperti: non presentare un'analogia come orientamento sulla questione.
 `;
 }
 
@@ -154,6 +170,11 @@ REGOLE TASSATIVE:
 6. Per ogni fonte considera contenuto effettivo, fatti, ratio decidendi e limiti. Distingui principio di diritto, obiter e argomento di parte; non inferire un orientamento prevalente da una singola fonte.
 7. Nell'argomentazione esplicita il passaggio da regola e presupposti all'applicazione e alla conseguenza, segnalando i fatti mancanti. Fornisci almeno 4 frasi complete per ciascun orientamento mantenuto, senza ripetere il quesito.
 8. Non trasformare ipotesi giuridiche in conclusioni. Se manca supporto documentale sufficiente, usa null per l'orientamento e descrivi nei punti aperti cosa occorre verificare.
+9. "fontiAcquisite" contiene massime e passaggi delle fonti già in mappa: usali per riesaminare le tesi esistenti. "nuoveFonti" sono quelle trovate ora. Ogni tesi deve elencare almeno una fonte di questi due elenchi, con l'ID esatto.
+10. Se le fonti non sostengono più una tesi esistente, metti null in quell'orientamento E indicala in "tesiRitirate" con il motivo. Una tesi a null senza ritiro dichiarato viene conservata com'era.
+11. Le decisioni con "nomofilattica": true (Sezioni Unite, Adunanza Plenaria) pesano più delle sezioni semplici; a parità di autorità prevale la più recente ("dataSentenza"). Presenta come superato un indirizzo che esse hanno respinto.
+12. In "passaggiChiave" copia fino a 3 passaggi ALLA LETTERA dal campo "passaggi" delle fonti: quelli che non coincidono vengono scartati.
+13. In "puntiAperti" scrivi solo i punti nuovi: quelli già presenti si conservano da soli.
 `;
 }
 
@@ -188,5 +209,22 @@ REGOLE TASSATIVE:
     certa, esplicita il limite.
 11. Le conclusioni strategiche devono derivare
     esclusivamente dalle evidenze presenti.
+12. Cita le fonti scrivendone l'ID o l'URL tra parentesi
+    quadre alla fine della frase: [ID]. Più fonti: [ID1, ID2].
+    Gli ID che non sono nei dati vengono eliminati.
+13. Non citare per estremi (numero/anno) decisioni che
+    non compaiono nei dati, anche se le ricordi.
+14. Le decisioni con "nomofilattica": true (Sezioni Unite,
+    Adunanza Plenaria) pesano più delle sezioni semplici;
+    a parità di autorità conta la più recente. Un indirizzo
+    che esse hanno respinto è superato: dillo, e non
+    presentarlo come rischio di pari peso.
+15. Puoi usare le virgolette solo per testo copiato alla
+    lettera da "passaggiChiave", "passaggi" o dal testo
+    delle norme. Massime e ratio si riassumono.
+16. Se nessuna fonte decide la questione, l'executive
+    summary deve dirlo nella prima frase.
+17. Non richiamare fonti elencate in "fontiEscluse" né
+    argomenti che si reggono soltanto su di esse.
 `;
 }

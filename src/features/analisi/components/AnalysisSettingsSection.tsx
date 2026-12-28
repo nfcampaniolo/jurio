@@ -10,7 +10,6 @@ import {
   Play, 
   X,
   Info,
-  Target,
   Search
 } from "lucide-react";
 import type { DeepAnalysisConfig } from "@/features/analisi/hooks/types";
@@ -199,29 +198,6 @@ export const AnalysisSettingsSection: React.FC<AnalysisSettingsSectionProps> = (
                 {(!config.sourceWeb && !config.sourceInternalDB) && (
                   <p className="text-[11px] text-red-600 dark:text-red-400 mt-2.5 flex items-center gap-1.5 font-light"><AlertCircle size={13}/> È obbligatorio selezionare almeno una fonte di ricerca.</p>
                 )}
-              </div>
-
-              {/* 2. Livello di Confidenza */}
-              <div className="mb-8">
-                <LabelWithInfo 
-                  id="confidenza" 
-                  label="Soglia di Pertinenza"
-                  icon={<Target size={13} className="opacity-70" />}
-                  description="È la soglia minima di similarità semantica usata per selezionare i risultati, non una misura della probabilità che una conclusione sia corretta. Una soglia più alta restringe i risultati; una più bassa amplia la ricerca. Il range ammesso è 50-100%."
-                  isActive={activeInfo === "confidenza"}
-                  onToggle={toggleInfo}
-                  rightElement={
-                    <span className="text-xs font-mono font-medium text-(--color-text) bg-(--color-bg) px-2 py-0.5 rounded-sm border border-(--color-border) shadow-xs">
-                      {config.confidenceLevel}%
-                    </span>
-                  }
-                />
-                <input 
-                  type="range" min="50" max="100" step="5"
-                  value={config.confidenceLevel}
-                  onChange={(e) => setConfig({...config, confidenceLevel: Number(e.target.value)})}
-                  className="w-full accent-(--color-text) cursor-pointer mt-2"
-                />
               </div>
 
               <hr className="border-(--color-border) my-6" />

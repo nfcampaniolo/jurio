@@ -26,7 +26,6 @@ export const DraftPhase: React.FC<Props> = ({
 }) => {
   const [localLoading, setLocalLoading] = useState(false);
   const riepilogoConfig = configurazione ?? {
-    confidenceLevel: 80,
     sourceWeb: true,
     sourceInternalDB: true,
   };
@@ -57,7 +56,6 @@ export const DraftPhase: React.FC<Props> = ({
             {riepilogoConfig.sourceInternalDB && <span className="inline-flex items-center gap-1.5"><Database size={12} /> Banca dati</span>}
             {riepilogoConfig.sourceWeb && <span className="inline-flex items-center gap-1.5"><Globe size={12} /> Web</span>}
             <span>{documentiAllegatiCount ?? 0} documenti allegati</span>
-            <span>Soglia di pertinenza {riepilogoConfig.confidenceLevel}%</span>
           </div>
           <button
             type="button"

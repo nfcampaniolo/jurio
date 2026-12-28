@@ -2,14 +2,15 @@
 
 import React, { useState } from "react";
 import { ShieldCheck, ShieldAlert, Layers, Search } from "lucide-react";
-import type { OrientamentoDialettico, PrecedenteReperito } from "../hooks/types";
+import type { DeepAnalysisSession, OrientamentoDialettico, PrecedenteReperito } from "../hooks/types";
+import { completaFonte } from "../utils/citazioni";
 import { PrecedenteCard } from "./PrecedenteCard";
 
 interface Props {
   orientamentoFavorevole?: OrientamentoDialettico | null;
   orientamentoContrario?: OrientamentoDialettico | null;
   onToggleEsclusione: (id: string, escluso: boolean) => void;
-  nodiMappa?: { id: string; sourceId?: string | null }[];
+  nodiMappa?: NonNullable<DeepAnalysisSession["mappaConcettuale"]>["nodes"];
 }
 
 // Funzione di utilità per verificare la validità di una fonte ed escludere ID corrotti o non reperiti
@@ -48,8 +49,8 @@ export const FontiOrientamentoSwitch: React.FC<Props> = ({
   // Sessioni precedenti possono contenere l'id del nodo (prov_xxx) invece di quello del provvedimento
   const idDocumento = (id: string) =>
     nodiMappa?.find((n) => n.id === id && n.sourceId)?.sourceId ?? id;
-  const fontiFav = (orientamentoFavorevole?.fonti || []).filter(isFonteValida);
-  const fontiCont = (orientamentoContrario?.fonti || []).filter(isFonteValida);
+  const fontiFav = (orientamentoFavorevole?.fonti || []).filter(isFonteValida).map((fonte) => completaFonte(fonte, nodiMappa));
+  const fontiCont = (orientamentoContrario?.fonti || []).filter(isFonteValida).map((fonte) => completaFonte(fonte, nodiMappa));
 
   const favAttive = fontiFav.filter((p) => !p.escluso).length;
   const contAttive = fontiCont.filter((p: PrecedenteReperito) => !p.escluso).length;
@@ -65,7 +66,9 @@ export const FontiOrientamentoSwitch: React.FC<Props> = ({
         if (!normalizedSearch) return true;
         return [
           fonte.id,
+          fonte.titolo,
           fonte.organo,
+          fonte.sezione,
           fonte.numeroProvvedimento,
           fonte.anno?.toString(),
           fonte.massimaUfficiale,

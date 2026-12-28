@@ -5,6 +5,7 @@ import {
   ShieldCheck, 
   ShieldAlert, 
   Lightbulb, 
+  HelpCircle,
   Copy, 
   CheckCircle2, 
   Network, 
@@ -17,15 +18,12 @@ import type { DeepAnalysisSession, PrecedenteReperito } from "../hooks/types";
 import { ArgomentazioneItem } from "./ArgomentazioneItem";
 import { OrientamentoItem, type MappedOrientamento } from "./OrientamentoItem";
 import { PrecedenteChip } from "./PrecedenteChip";
+import { completaFonte, elencoFonti, mapReferences, numeriFonti, parseReferences } from "../utils/citazioni";
 import { AI_CONTENT_ATTRIBUTES, AI_DOCUMENT_NOTICE, copyAiGeneratedText } from "@/shared/services/aiDisclosure";
 
 interface ReportSintesiProps {
   session: DeepAnalysisSession;
 }
-
-type MappedRef = 
-  | { type: "web"; url: string; label: string; id: string }
-  | { type: "interna"; id: string };
 
 export const ReportSintesi: React.FC<ReportSintesiProps> = ({ session }) => {
   const [copiato, setCopiato] = useState<boolean>(false);
@@ -37,83 +35,64 @@ export const ReportSintesi: React.FC<ReportSintesiProps> = ({ session }) => {
   const tutteLeFonti: PrecedenteReperito[] = [...fontiFav, ...fontiCont];
   const fontiValide: PrecedenteReperito[] = tutteLeFonti.filter((p: PrecedenteReperito) => !p.escluso);
 
-  const parseReferences = (text: string) => {
-    if (!text) return { cleanText: "", rawRefs: [] };
-    
-    let cleaned = text
-      .replace(/(?:Argomentazioni e Rischi Operativi|Punti di Forza dell['’]Azione|Rischi ed Eccezioni Avverse|Conclusioni Operative)[:\s]*/gi, "")
-      .trim();
+  const elenco = elencoFonti(session);
+  const puntiAperti = mappaDialettica?.puntiAperti ?? [];
+  /** Testo leggibile con i riferimenti come numeri dell'elenco fonti. */
+  const conNumeri = (text?: string) => {
+    const { cleanText, rawRefs } = parseReferences(text, fontiValide);
+    return [cleanText, numeriFonti(rawRefs, elenco)].filter(Boolean).join(" ");
+  };
 
-    const rawRefs: string[] = [];
+  const nonVerificate = sintesiStrategica?.citazioniNonVerificate ?? [];
 
-    const refPattern = /(?:\(([^)]+)\)|\[([^]]+)\])/g;
-    cleaned = cleaned.replace(refPattern, (match, p1, p2) => {
-      const group1 = p1 || p2;
-      if (group1 && (group1.includes("-") || group1.startsWith("http"))) {
-        group1.split(",").map((s: string) => s.trim()).filter(Boolean).forEach((t: string) => rawRefs.push(t));
-        return "";
-      }
-      return match;
+  const orientamenti: MappedOrientamento[] = [];
+  if (mappaDialettica?.orientamentoFavorevole) {
+    orientamenti.push({ 
+      tipo: "Favorevole", 
+      titoloTesi: mappaDialettica.orientamentoFavorevole.titoloTesi,
+      argomentazioneLogica: mappaDialettica.orientamentoFavorevole.argomentazioneLogica,
+      fonti: (mappaDialettica.orientamentoFavorevole.fonti || []).filter((f: PrecedenteReperito) => !f.escluso).map((f) => completaFonte(f, session.mappaConcettuale?.nodes)),
+      passaggiChiave: (mappaDialettica.orientamentoFavorevole.passaggiChiave ?? []).filter((p) => elenco.some((voce) => voce.id === p.fonteId)),
+      numeriFonti: numeriFonti((mappaDialettica.orientamentoFavorevole.fonti || []).map((f) => f.id), elenco)
     });
-
-    const trailingPattern = /\[(.*?)\]\.?\s*$/;
-    const trailingMatch = cleaned.match(trailingPattern);
-    if (trailingMatch) {
-      trailingMatch[1].split(",").map((s: string) => s.trim()).filter(Boolean).forEach((t: string) => rawRefs.push(t));
-      cleaned = cleaned.replace(trailingPattern, "").trim();
-    }
-
-    return {
-      cleanText: cleaned.replace(/\s+([.,])/g, "$1").replace(/\s+/g, " ").trim(),
-      rawRefs: Array.from(new Set(rawRefs))
-    };
-  };
-
-  const mapRefsToObjects = (rawRefs: string[]): MappedRef[] => {
-    return rawRefs.map((ref: string): MappedRef | null => {
-      if (ref.startsWith("http")) {
-        try {
-          const domain = new URL(ref).hostname.replace("www.", "");
-          return { type: "web", url: ref, label: domain, id: ref };
-        } catch {
-          return null;
-        }
-      }
-      
-      const found = fontiValide.find((f: PrecedenteReperito) => f.id === ref);
-      if (found) {
-        if (found.fonte === "web") {
-          return { type: "web", url: found.id, label: "Fonte Web", id: found.id };
-        }
-        return { type: "interna", id: found.id };
-      }
-      
-      return null;
-    }).filter((item): item is MappedRef => item !== null);
-  };
+  }
+  if (mappaDialettica?.orientamentoContrario) {
+    orientamenti.push({ 
+      tipo: "Contrario", 
+      titoloTesi: mappaDialettica.orientamentoContrario.titoloTesi,
+      argomentazioneLogica: mappaDialettica.orientamentoContrario.argomentazioneLogica,
+      fonti: (mappaDialettica.orientamentoContrario.fonti || []).filter((f: PrecedenteReperito) => !f.escluso).map((f) => completaFonte(f, session.mappaConcettuale?.nodes)),
+      passaggiChiave: (mappaDialettica.orientamentoContrario.passaggiChiave ?? []).filter((p) => elenco.some((voce) => voce.id === p.fonteId)),
+      numeriFonti: numeriFonti((mappaDialettica.orientamentoContrario.fonti || []).map((f) => f.id), elenco)
+    });
+  }
 
   const copiaReport = async () => {
-    const cleanArgs = sintesiStrategica?.argomentazioniAzione?.map((a: string) => parseReferences(a).cleanText) || [];
-    const cleanRischi = sintesiStrategica?.rischiEEccezioni?.map((r: string) => parseReferences(r).cleanText) || [];
-    const conclusioniParsed = parseReferences(sintesiStrategica?.conclusioniStrategiche || "");
-
-    const testo = `
-INQUADRAMENTO GIURIDICO
-${inquadramento?.qualificazioneGiuridica || ""}
-Norme: ${inquadramento?.normeRiferimento?.join(", ") || ""}
-
-EXECUTIVE SUMMARY
-${sintesiStrategica?.executiveSummary || ""}
-
-PUNTI DI FORZA DELL'AZIONE
-${cleanArgs.join("\n")}
-
-RISCHI ED ECCEZIONI AVVERSE
-${cleanRischi.join("\n")}
-
-CONCLUSIONI OPERATIVE
-${conclusioniParsed.cleanText}
-    `.trim();
+    const tesi = orientamenti.map((item) => [
+      `Orientamento ${item.tipo.toLowerCase()}: ${item.titoloTesi} ${item.numeriFonti ?? ""}`.trim(),
+      item.argomentazioneLogica,
+      ...(item.passaggiChiave ?? []).map((passaggio) =>
+        `«${passaggio.testo}» ${numeriFonti([passaggio.fonteId], elenco)}`.trim()),
+    ].join("\n"));
+    const sezioni: Array<[string, string[]]> = [
+      ["INQUADRAMENTO GIURIDICO", [
+        inquadramento?.qualificazioneGiuridica ?? "",
+        inquadramento?.normeRiferimento?.length ? `Norme: ${inquadramento.normeRiferimento.join(", ")}` : "",
+      ]],
+      ["EXECUTIVE SUMMARY", [conNumeri(sintesiStrategica?.executiveSummary)]],
+      ["MAPPA DIALETTICA", tesi],
+      ["PUNTI DI FORZA DELL'AZIONE", (sintesiStrategica?.argomentazioniAzione ?? []).map(conNumeri)],
+      ["RISCHI ED ECCEZIONI AVVERSE", (sintesiStrategica?.rischiEEccezioni ?? []).map(conNumeri)],
+      ["CONCLUSIONI OPERATIVE", [conNumeri(sintesiStrategica?.conclusioniStrategiche)]],
+      ["PUNTI APERTI", puntiAperti],
+      ["CITAZIONI DA VERIFICARE", nonVerificate],
+      ["FONTI", elenco.map((voce) => `[${voce.numero}] ${voce.descrizione}${voce.url ? ` - ${voce.url}` : ""}`)],
+    ];
+    const testo = sezioni
+      .map(([titolo, righe]) => [titolo, righe.filter(Boolean)] as const)
+      .filter(([, righe]) => righe.length > 0)
+      .map(([titolo, righe]) => `${titolo}\n${righe.join("\n")}`)
+      .join("\n\n");
 
     // Testo generato dall'AI: si copia marcato come tale (AI Act, art. 50(2)).
     await copyAiGeneratedText(testo);
@@ -125,26 +104,12 @@ ${conclusioniParsed.cleanText}
 
   if (!sintesiStrategica) return null;
 
-  const orientamenti: MappedOrientamento[] = [];
-  if (mappaDialettica?.orientamentoFavorevole) {
-    orientamenti.push({ 
-      tipo: "Favorevole", 
-      titoloTesi: mappaDialettica.orientamentoFavorevole.titoloTesi,
-      argomentazioneLogica: mappaDialettica.orientamentoFavorevole.argomentazioneLogica,
-      fonti: (mappaDialettica.orientamentoFavorevole.fonti || []).filter((f: PrecedenteReperito) => !f.escluso)
-    });
-  }
-  if (mappaDialettica?.orientamentoContrario) {
-    orientamenti.push({ 
-      tipo: "Contrario", 
-      titoloTesi: mappaDialettica.orientamentoContrario.titoloTesi,
-      argomentazioneLogica: mappaDialettica.orientamentoContrario.argomentazioneLogica,
-      fonti: (mappaDialettica.orientamentoContrario.fonti || []).filter((f: PrecedenteReperito) => !f.escluso)
-    });
-  }
-
-  const conclusioniParsed = parseReferences(sintesiStrategica.conclusioniStrategiche || "");
-  const conclusioniMappedRefs = mapRefsToObjects(conclusioniParsed.rawRefs);
+  const conclusioniParsed = parseReferences(sintesiStrategica.conclusioniStrategiche, fontiValide);
+  const conclusioniMappedRefs = mapReferences(conclusioniParsed.rawRefs, fontiValide);
+  const conclusioniNumeri = numeriFonti(conclusioniParsed.rawRefs, elenco);
+  const riassunto = parseReferences(sintesiStrategica.executiveSummary, fontiValide);
+  const riassuntoNumeri = numeriFonti(riassunto.rawRefs, elenco);
+  const contesto = parseReferences(sintesiStrategica.contestoENorme, fontiValide);
 
   return (
     <div {...AI_CONTENT_ATTRIBUTES} className="mx-auto max-w-3xl bg-(--color-surface) rounded-xl border border-(--color-border) shadow-xs overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700 print:border-none print:shadow-none print:bg-white print:text-black print:max-w-none">
@@ -188,7 +153,7 @@ ${conclusioniParsed.cleanText}
             Sintesi Strategica
           </h1>
           <p className="text-xs text-(--color-muted) font-light print:text-gray-600">
-            Pratica: {session.title || "Approfondimento"} · Fonti esaminate: {fontiValide.length}
+            Pratica: {session.title || "Approfondimento"} · Fonti: {elenco.length}
           </p>
           {/* AI Act, art. 50: visibile anche nel PDF esportato con la stampa. */}
           <p className="text-[11px] text-(--color-muted) print:text-gray-600" role="note">
@@ -202,7 +167,8 @@ ${conclusioniParsed.cleanText}
             Executive Summary
           </h3>
           <p className="text-base font-medium leading-relaxed text-(--color-text) print:text-black" style={{ fontFamily: "var(--font-serif)" }}>
-            {sintesiStrategica.executiveSummary}
+            {riassunto.cleanText}
+            {riassuntoNumeri && <span className="text-xs font-normal"> {riassuntoNumeri}</span>}
           </p>
         </section>
 
@@ -234,6 +200,17 @@ ${conclusioniParsed.cleanText}
                   {inquadramento.fattispecieEstratta}
                 </p>
               </div>
+
+              {contesto.cleanText && (
+                <div>
+                  <span className="mb-1 block text-[10px] font-bold uppercase tracking-widest text-(--color-muted) print:text-gray-500">
+                    Contesto e Norme
+                  </span>
+                  <p className="text-xs font-light leading-relaxed text-(--color-muted) print:text-black">
+                    {contesto.cleanText}
+                  </p>
+                </div>
+              )}
 
               <div>
                 <span className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-(--color-muted) print:text-gray-500">
@@ -292,6 +269,7 @@ ${conclusioniParsed.cleanText}
                     key={idx} 
                     rawText={arg} 
                     fontiValide={fontiValide} 
+                    elenco={elenco}
                     colorClass="bg-emerald-500" 
                   />
                 ))}
@@ -311,6 +289,7 @@ ${conclusioniParsed.cleanText}
                     key={idx} 
                     rawText={ecc} 
                     fontiValide={fontiValide} 
+                    elenco={elenco}
                     colorClass="bg-amber-500" 
                   />
                 ))}
@@ -331,6 +310,7 @@ ${conclusioniParsed.cleanText}
             
             <p className="text-base font-medium leading-relaxed text-(--color-text) print:text-black" style={{ fontFamily: "var(--font-serif)" }}>
               {conclusioniParsed.cleanText}
+              {conclusioniNumeri && <span className="hidden text-xs font-normal print:inline"> {conclusioniNumeri}</span>}
             </p>
 
             {conclusioniMappedRefs.length > 0 && (
@@ -361,6 +341,49 @@ ${conclusioniParsed.cleanText}
                 </div>
               </div>
             )}
+          </section>
+        )}
+
+        {/* 5. PUNTI APERTI */}
+        {(puntiAperti.length > 0 || nonVerificate.length > 0) && (
+          <section className="space-y-3 border-t border-(--color-border) pt-6 print:border-gray-300">
+            <h3 className="flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-widest text-(--color-text) print:text-black">
+              <HelpCircle size={15} className="text-(--color-muted) print:text-gray-500" />
+              Punti Aperti
+            </h3>
+            {nonVerificate.length > 0 && (
+              <p role="alert" className="text-xs font-medium leading-relaxed text-amber-700 dark:text-amber-400 print:text-black">
+                Citazioni da verificare: il testo richiama decisioni che non risultano tra le fonti della ricerca (n. {nonVerificate.join(", n. ")}).
+              </p>
+            )}
+            <ul className="list-outside list-disc space-y-2 pl-4 text-xs leading-relaxed text-(--color-muted) print:text-black">
+              {puntiAperti.map((punto: string) => <li key={punto}>{punto}</li>)}
+            </ul>
+          </section>
+        )}
+
+        {/* 6. ELENCO DELLE FONTI: anche nel PDF, dove i riferimenti sono numeri. */}
+        {elenco.length > 0 && (
+          <section className="space-y-3 border-t border-(--color-border) pt-6 print:border-gray-300">
+            <h3 className="flex items-center gap-2.5 text-[11px] font-bold uppercase tracking-widest text-(--color-text) print:text-black">
+              <BookOpen size={15} className="text-(--color-muted) print:text-gray-500" />
+              Elenco delle Fonti
+            </h3>
+            <ol className="space-y-2 text-xs leading-relaxed text-(--color-muted) print:text-black">
+              {elenco.map((voce) => (
+                <li key={voce.id} className="flex gap-2 print:break-inside-avoid">
+                  <span className="shrink-0">[{voce.numero}]</span>
+                  <span className="min-w-0 break-words">
+                    {voce.url ? (
+                      <>
+                        <a href={voce.url} target="_blank" rel="noopener noreferrer" className="hover:underline">{voce.descrizione}</a>
+                        <span className="hidden print:block print:break-all print:text-[10px]">{voce.url}</span>
+                      </>
+                    ) : voce.descrizione}
+                  </span>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
 
