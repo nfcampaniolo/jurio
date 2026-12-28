@@ -9,7 +9,8 @@
 /**
  * Tool che valgono una ricerca (7 minuti) di tempo risparmiato, con le chiavi di mcp_usage
  * (normalizeUsageKey: minuscole). Restano fuori pianiJurio (scheda dei piani), catalogoPrompt
- * (elenco di istruzioni) ed estrattoAnonimizzato (lettura a parti di un provvedimento già trovato).
+ * (elenco di istruzioni), estrattoAnonimizzato (lettura a parti di un provvedimento già trovato),
+ * elencoDocumenti e documentoMascherato (documenti dell'utente, non ricerche).
  */
 export const MCP_SEARCH_TOOLS = [
   "ricercasemantica",

@@ -94,6 +94,10 @@ describe("Jurio Constants & Usage Limits Test Suite", () => {
       }
     );
 
+    it("masked_document è solo del piano Business (oltre ad admin)", () => {
+      expect(Object.keys(JURIO_USAGE_LIMITS.masked_document).sort()).toEqual(["admin", "business", "business_m"]);
+    });
+
     it("i piani specificati nelle feature dovrebbero appartenere a ALLOWED_PLANS o essere 'global'", () => {
       Object.entries(JURIO_USAGE_LIMITS).forEach(([, plans]) => {
         Object.keys(plans).forEach((planKey) => {

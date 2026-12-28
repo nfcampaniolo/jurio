@@ -6,6 +6,7 @@ import { PlanFeatureError } from "../_errors";
 import { getDb } from "../_deps";
 import { logSafeError } from "../_logging";
 import { extractPdfTextFromStorage } from "./pdfText";
+import { maskUserDocumentText } from "./maskedUserDocument";
 import { getMaskedSentenceText, maskedSentencePlainText } from "./maskedSentenceText";
 
 const db = getDb();
@@ -15,7 +16,7 @@ export interface ExtractDocumentRequestBody {
   storagePath?: string;
   /**
    * Accettato per compatibilità ("readable"): i provvedimenti (sentences/*.pdf) escono sempre senza timbri,
-   * a paragrafi e anonimizzati.
+   * a paragrafi e anonimizzati. "masked": documento dell'utente con i dati personali sostituiti da segnaposto.
    */
   format?: string;
 }
@@ -41,6 +42,14 @@ interface ExtractedText {
   pages: number;
   /** Presente per i provvedimenti: il testo è già anonimizzato e il chiamante non deve rifarlo. */
   anonymized?: true;
+  /** Presente per i documenti dell'utente mascherati: il server MCP rifiuta le risposte che non lo hanno. */
+  masked?: true;
+}
+
+/** Testo di un documento dell'utente con i segnaposto al posto dei dati personali. */
+async function extractMaskedUserDocument(storagePath: string): Promise<ExtractedText> {
+  const { text, pages } = await extractPdfTextFromStorage(storagePath);
+  return { text: await maskUserDocumentText(text), pages, masked: true };
 }
 
 /**
@@ -288,14 +297,20 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
       return;
     }
 
-    await validateUserPlanAndLimits(uid, "extract_document", userSnap);
+    // Con un token del connettore MCP un documento dell'utente esce sempre mascherato, anche se il client non
+    // lo chiede: il testo in chiaro resta riservato alla web app.
+    const masked = !!userDocument && (isOpaqueOAuthToken || body.format === "masked");
+
+    await validateUserPlanAndLimits(uid, masked ? "masked_document" : "extract_document", userSnap);
 
     // 5. Estrazione Documento da Storage
     let extracted: ExtractedText;
     try {
       extracted = sentenceId
         ? await extractSentenceText(sentenceId)
-        : await extractPdfTextFromStorage(storagePathRaw);
+        : masked
+          ? await extractMaskedUserDocument(storagePathRaw)
+          : await extractPdfTextFromStorage(storagePathRaw);
     } catch (err: unknown) {
       const code = err instanceof Error ? err.message : "";
       if (code === "FILE_NOT_FOUND") {
@@ -304,6 +319,11 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
       }
       if (code === "FILE_TOO_LARGE") {
         res.status(413).json({ error: "Payload Too Large: Il file supera la dimensione massima consentita di 30MB." });
+        return;
+      }
+      if (code === "MASKING_UNAVAILABLE") {
+        // Non 503: mcpFetch ritenterebbe subito, consumando di nuovo la quota.
+        res.status(500).json({ error: "Mascheramento non disponibile: riprova tra qualche minuto." });
         return;
       }
       throw err;
@@ -315,6 +335,7 @@ async function extractDocumentTextHandler(req: Request, res: Response): Promise<
       text: extracted.text,
       pages: extracted.pages,
       ...(extracted.anonymized ? { anonymized: true } : {}),
+      ...(extracted.masked ? { masked: true } : {}),
     });
 
   } catch (err: unknown) {
