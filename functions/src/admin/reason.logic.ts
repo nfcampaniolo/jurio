@@ -7,6 +7,7 @@ import { MAX_INPUT_CHARS_DOCUMENT } from "../_constants";
 import { ReasoningAdminRequestBody, ReasoningAdminResponse } from "./_interfaces";
 import { logSafeError } from "../_logging";
 import { anonymizeSentenceFields } from "../privacy/sentenceAnonymization";
+import { partySurnamesOf } from "../mpc/anonimizza";
 
 async function generateMassimazioneJson(
   client: OpenAI,
@@ -99,7 +100,9 @@ export async function executeReasoningAdmin(req: Request, res: Response): Promis
 
     // La massimazione viene salvata in "sentences" e letta dalla web app così com'è: si anonimizza qui,
     // prima che arrivi al client, nonostante l'istruzione nel prompt (il modello a volte cita le parti).
-    const anonymized = { ...parsedJson, ...anonymizeSentenceFields(parsedJson) };
+    // I cognomi si cercano anche nel testo integrale ricevuto: nell'intestazione le parti compaiono per esteso
+    // ("proposto da ROSSI MARIO"), mentre la massima le richiama spesso solo per cognome ("il Rossi").
+    const anonymized = { ...parsedJson, ...anonymizeSentenceFields(parsedJson, partySurnamesOf(question)) };
 
     const responsePayload: ReasoningAdminResponse = {
       message: anonymized,

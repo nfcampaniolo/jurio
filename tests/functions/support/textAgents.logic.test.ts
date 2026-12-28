@@ -8,10 +8,18 @@ const mocks = vi.hoisted(() => {
   const userGet = vi.fn();
   const tokenGet = vi.fn();
   const tokenDelete = vi.fn();
+  const sentenceGet = vi.fn();
+  const documentGet = vi.fn();
+  const cacheGet = vi.fn();
+  const cacheSet = vi.fn();
   const collection = vi.fn((name: string) => ({
-    doc: vi.fn(() => name === "oauth_tokens"
-      ? { get: tokenGet, ref: { delete: tokenDelete } }
-      : { get: userGet }),
+    doc: vi.fn(() => {
+      if (name === "oauth_tokens") return { get: tokenGet, ref: { delete: tokenDelete } };
+      if (name === "sentences") return { get: sentenceGet };
+      if (name === "documents") return { get: documentGet };
+      if (name === "sentence_texts") return { get: cacheGet, set: cacheSet };
+      return { get: userGet };
+    }),
   }));
   const db = { collection };
   const fileExists = vi.fn();
@@ -21,7 +29,7 @@ const mocks = vi.hoisted(() => {
   const bucket = vi.fn(() => ({ file }));
   const storage = { bucket };
   return {
-    recognize, speechClient, userGet, tokenGet, tokenDelete, collection, db,
+    recognize, speechClient, userGet, tokenGet, tokenDelete, sentenceGet, documentGet, cacheGet, cacheSet, collection, db,
     fileExists, getMetadata, download, file, bucket, storage,
     getDb: vi.fn(() => db),
     getAdminStorage: vi.fn(() => storage),
@@ -37,6 +45,7 @@ vi.mock("@functions/_deps", () => ({
   getDb: mocks.getDb,
   getAdminStorage: mocks.getAdminStorage,
 }));
+vi.mock("firebase-admin/firestore", () => ({ FieldValue: { serverTimestamp: () => "ts" } }));
 vi.mock("@functions/_utils", () => ({
   corsHandlerDomain: vi.fn((_req: unknown, _res: unknown, handler: () => Promise<void>) => handler()),
   withSecureApiEndpoint: mocks.secureEndpoint,
@@ -76,7 +85,9 @@ function audioRequest(contentType = "audio/mpeg", filename = "recording.mp3", bo
   };
 }
 
-function extractRequest(storagePath = "docs/contract.pdf", token = "a".repeat(64)) {
+const USER_DOC = "users/user-1/documents/doc-1.pdf";
+
+function extractRequest(storagePath = USER_DOC, token = "a".repeat(64)) {
   return {
     method: "POST",
     body: { storagePath },
@@ -109,6 +120,10 @@ describe("speech and document text agents", () => {
     mocks.getMetadata.mockResolvedValue([{ size: "20" }]);
     mocks.download.mockResolvedValue([Buffer.from("pdf bytes")]);
     mocks.pdfExtract.mockResolvedValue({ text: "Prima riga\nseconda riga\n\n\nterza", numpages: 3 });
+    mocks.sentenceGet.mockResolvedValue({ exists: true });
+    mocks.documentGet.mockResolvedValue({ data: () => undefined });
+    mocks.cacheGet.mockResolvedValue({ data: () => undefined });
+    mocks.cacheSet.mockResolvedValue(undefined);
   });
 
   it("transcribes a supported multipart audio file with Italian speech recognition", async () => {
@@ -248,9 +263,9 @@ describe("speech and document text agents", () => {
     expect(mocks.file).not.toHaveBeenCalled();
   });
 
-  it("authenticates through app check, removes traversal segments, and returns cleaned PDF text", async () => {
+  it("authenticates through app check and returns the cleaned text of the user's own document", async () => {
     // Arrange
-    const request = extractRequest("../docs/../contract.pdf", "firebase-token");
+    const request = extractRequest(USER_DOC, "firebase-token");
     const res = response();
 
     // Act
@@ -260,7 +275,7 @@ describe("speech and document text agents", () => {
     expect(mocks.requireAppCheck).toHaveBeenCalledWith(request);
     expect(mocks.requireUid).toHaveBeenCalledWith(request);
     expect(mocks.validate).toHaveBeenCalledWith("user-1", "extract_document", { exists: true });
-    expect(mocks.file).toHaveBeenCalledWith("/docs//contract.pdf");
+    expect(mocks.file).toHaveBeenCalledWith(USER_DOC);
     expect(mocks.pdfExtract).toHaveBeenCalledWith(Buffer.from("pdf bytes"));
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
@@ -270,11 +285,12 @@ describe("speech and document text agents", () => {
     });
   });
 
-  it("with format 'readable' strips page stamps from court decisions and keeps paragraphs", async () => {
+  it("returns court decisions without page stamps, in paragraphs and anonymized, and caches them", async () => {
     // Arrange
     mocks.pdfExtract.mockResolvedValueOnce({
       text: [
         "SENTENZA",
+        "sul ricorso proposto da Rossi Mario;",
         "Il ricorso è infondato.",
         "Corte di Cassazione - copia non ufficiale",
         "2 ",
@@ -292,14 +308,89 @@ describe("speech and document text agents", () => {
     // Assert
     expect(res.json).toHaveBeenCalledWith({
       success: true,
-      text: "SENTENZA\n\nIl ricorso è infondato.\n\nP.Q.M.\n\nRigetta il ricorso.",
+      text: "SENTENZA\n\nsul ricorso proposto da [omissis]; Il ricorso è infondato.\n\nP.Q.M.\n\nRigetta il ricorso.",
       pages: 2,
+      anonymized: true,
     });
+    expect(mocks.cacheSet).toHaveBeenCalledWith(expect.objectContaining({ partySurnames: ["Rossi"] }));
+  });
+
+  it("serves court decisions from the cache, the same text as the web page and the chat", async () => {
+    // Arrange
+    mocks.cacheGet.mockResolvedValueOnce({
+      data: () => ({ version: 4, pages: 5, blocks: [{ type: "paragraph", text: "dalla cache" }], partySurnames: ["Rossi"] }),
+    });
+    const res = response();
+
+    // Act
+    await executeExtractDocumentText(extractRequest("sentences/abc-123.pdf") as never, res as never);
+
+    // Assert
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ success: true, text: "dalla cache", pages: 5, anonymized: true });
+  });
+
+  it("returns 404 for the PDF of a decision no longer in the database", async () => {
+    // Arrange
+    mocks.sentenceGet.mockResolvedValueOnce({ exists: false });
+    const res = response();
+
+    // Act
+    await executeExtractDocumentText(extractRequest("sentences/abc-123.pdf") as never, res as never);
+
+    // Assert
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(mocks.download).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "docs/contract.pdf",
+    "../docs/../contract.pdf",
+    "sentenc..es/abc-123.pdf",
+    "/sentences/abc-123.pdf",
+    "reports/usage/2026.pdf",
+    "users/user-1/documents/../../user-2/documents/doc.pdf",
+  ])("rejects the storage path %s before authentication and quota", async (storagePath) => {
+    // Arrange
+    const res = response();
+
+    // Act
+    await executeExtractDocumentText(extractRequest(storagePath) as never, res as never);
+
+    // Assert
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(mocks.validate).not.toHaveBeenCalled();
+    expect(mocks.file).not.toHaveBeenCalled();
+  });
+
+  it("refuses another user's document unless it is shared with the caller", async () => {
+    // Arrange
+    const other = "users/user-2/documents/doc-9.pdf";
+    const forbidden = response();
+
+    // Act
+    await executeExtractDocumentText(extractRequest(other) as never, forbidden as never);
+
+    // Assert
+    expect(forbidden.status).toHaveBeenCalledWith(403);
+    expect(mocks.validate).not.toHaveBeenCalled();
+    expect(mocks.file).not.toHaveBeenCalled();
+
+    // Arrange
+    mocks.documentGet.mockResolvedValueOnce({ data: () => ({ visibleTo: ["user-2", "user-1"] }) });
+    const shared = response();
+
+    // Act
+    await executeExtractDocumentText(extractRequest(other) as never, shared as never);
+
+    // Assert
+    expect(shared.status).toHaveBeenCalledWith(200);
+    expect(mocks.file).toHaveBeenCalledWith(other);
   });
 
   it("ignores format 'readable' outside the sentences folder", async () => {
     // Arrange
-    const request = { ...extractRequest(), body: { storagePath: "docs/contract.pdf", format: "readable" } };
+    const request = { ...extractRequest(), body: { storagePath: USER_DOC, format: "readable" } };
     const res = response();
 
     // Act

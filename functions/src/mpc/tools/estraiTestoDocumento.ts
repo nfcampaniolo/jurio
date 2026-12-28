@@ -82,10 +82,10 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
       }
 
       const storagePath = `sentences/${currentDocId}.pdf`;
-      const res = await mcpFetch<{ pages?: number; text?: string }>(
+      const res = await mcpFetch<{ pages?: number; text?: string; anonymized?: boolean }>(
         JURIO_EXTRACT_TEXT_URL,
         authHeader,
-        // "readable": senza i timbri "copia non ufficiale" e con i paragrafi ricomposti.
+        // "readable" per le versioni precedenti dell'endpoint: oggi i provvedimenti escono sempre a paragrafi.
         { storagePath, format: "readable" }
       );
 
@@ -93,8 +93,10 @@ export function registerEstraiTestoDocumento(server: McpServer, authHeader: stri
         return { content: [{ type: "text", text: res.errorText }], isError: res.isError };
       }
 
-      // Il testo integrale (copia non ufficiale) contiene i nomi delle parti: si mascherano prima di paginare.
-      const fullText = anonimizzaTesto(res.data?.text ?? "");
+      // L'endpoint restituisce il testo già anonimizzato (lo stesso della pagina web e della chat): rifarlo
+      // aggiungerebbe solo falsi positivi. Se manca l'indicazione (endpoint non ancora aggiornato), si maschera qui.
+      const text = res.data?.text ?? "";
+      const fullText = res.data?.anonymized === true ? text : anonimizzaTesto(text);
       const pagine = res.data?.pages ?? 0;
       const parti = splitInParti(fullText);
       const totaleParti = parti.length;
