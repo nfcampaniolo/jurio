@@ -15,6 +15,8 @@ interface ChatInputProps {
   inputValue: string;
   setInputValue: (value: string) => void;
   handleSendMessage: () => void;
+  /** Ferma la risposta in corso. */
+  onStop?: () => void;
   attachedDocs: AttachedDocument[];
   removeAttachment: (id: string) => void;
   clearAllAttachments: () => void;
@@ -62,6 +64,7 @@ export const ChatInput = ({
   inputValue,
   setInputValue,
   handleSendMessage,
+  onStop,
   attachedDocs,
   removeAttachment,
   clearAllAttachments,
@@ -415,6 +418,17 @@ export const ChatInput = ({
                     </>
                   )}
 
+                  {isStreaming && onStop ? (
+                  <button
+                    type="button"
+                    onClick={onStop}
+                    aria-label="Interrompi la risposta"
+                    title="Interrompi la risposta"
+                    className="w-10 h-10 flex items-center justify-center rounded-md transition-all duration-200 shrink-0 bg-(--color-text) hover:opacity-80 text-(--color-surface) active:scale-95 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e3a536]"
+                  >
+                    <span className="w-3 h-3 rounded-xs bg-current" aria-hidden="true" />
+                  </button>
+                  ) : (
                   <button 
                     onClick={handleSendMessage} 
                     disabled={(!inputValue.trim() && attachedDocs.length === 0 && !conflictText) || isProcessingFiles || isStreaming || isRecording} 
@@ -435,6 +449,7 @@ export const ChatInput = ({
                       <Send size={16} className={inputValue.trim() || attachedDocs.length > 0 ? "translate-x-0.5" : ""} />
                     )}
                   </button>
+                  )}
                 </>
               )}
             </div>

@@ -96,6 +96,9 @@ export const LegalChatPage = () => {
     messagesEndRef,
     handleSendMessage,
     handleContinue,
+    handleRegenerate,
+    handleStop,
+    regenerableId,
     toggleDocSelection,
     removeAttachment,
     seo,
@@ -260,7 +263,9 @@ export const LegalChatPage = () => {
             activeSourceId={activeSourceId}
             setActiveSourceId={setActiveSourceId}
             handleSourceClick={handleSourceClick}
-            onContinue={() => void handleContinue()}
+            onContinue={isReadOnly ? undefined : () => void handleContinue()}
+            onRegenerate={(message) => void handleRegenerate(message)}
+            regenerableId={regenerableId}
             answerFeedbackContext={answerFeedbackContext}
           />
 
@@ -274,6 +279,7 @@ export const LegalChatPage = () => {
           inputValue={inputValue}
           setInputValue={setInputValue}
           handleSendMessage={handleSendMessage}
+          onStop={handleStop}
           attachedDocs={attachedDocs}
           removeAttachment={removeAttachment}
           clearAllAttachments={clearAllAttachments}

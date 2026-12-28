@@ -4,6 +4,7 @@ import { formatSentenceDate } from "../tools/_utils";
 import { decisionKeyFromCaseNumber } from "./_citations";
 import { detectWebSearchRequest, SHORT_FOLLOW_UP_CHARS } from "./_webRequest";
 import { ToolContext, ExecutionProfile } from "./_schema";
+import { compactHistory } from "./_freeContext";
 import { buildFreeSystemPrompt } from "./_freePrompt";
 import { userFileSearch, internalDatabaseSearch, webSearch } from "../tools/index";
 import {
@@ -151,7 +152,9 @@ export function prepareContextAndMessages(input: {
   /** Consulente libero: prompt con conoscenza generale ammessa e strumenti a scelta del modello. */
   freeMode?: boolean;
 }): any[] {
-  const trimmedHistory = (input.history ?? []).slice(-CFG.limits.historyWindow);
+  const trimmedHistory = input.freeMode
+    ? compactHistory(input.history ?? [])
+    : (input.history ?? []).slice(-CFG.limits.historyWindow);
   const uiFiltersString = input.filters && input.filters.length > 0
     ? JSON.stringify(input.filters, null, 2)
     : "Nessun filtro imposto.";

@@ -42,6 +42,8 @@ export interface Message {
   incomplete?: boolean;
   /** Id Firestore della risposta appena generata (i messaggi caricati dallo storico hanno già id = id Firestore). */
   firestoreId?: string;
+  /** Testo mostrato mentre veniva scritto: niente animazione di battitura alla fine. */
+  streamed?: boolean;
   /** Voto già dato alla risposta (pollice su/giù). */
   feedback?: { voto?: 'su' | 'giu' };
 }

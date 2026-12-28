@@ -18,6 +18,9 @@ interface MessageListProps {
   handleSourceClick: (e: React.MouseEvent, source: Source) => void;
   /** Chiede al modello il seguito di una risposta interrotta. */
   onContinue?: () => void;
+  /** Ripete l'ultima domanda e sostituisce la risposta. */
+  onRegenerate?: (message: Message) => void;
+  regenerableId?: string | null;
   /** Chat o thread del fascicolo: il voto si salva sulla risposta (task 9). */
   answerFeedbackContext?: AnswerFeedbackContext | null;
 }
@@ -37,6 +40,8 @@ export const MessageList = ({
   setActiveSourceId,
   handleSourceClick,
   onContinue,
+  onRegenerate,
+  regenerableId,
   answerFeedbackContext
 }: MessageListProps) => {
   const [completedMessages, setCompletedMessages] = useState<Record<string, boolean>>({});
@@ -46,6 +51,28 @@ export const MessageList = ({
   useEffect(() => () => {
     if (copiedTimeoutRef.current) clearTimeout(copiedTimeoutRef.current);
   }, []);
+
+  // Durante la scrittura la chat segue il testo, finché l'utente non scorre verso l'alto.
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const followRef = useRef(true);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const lastMessage = messages[messages.length - 1];
+  const isRevealing = Boolean(lastMessage?.streamed && !lastMessage.isHistorical && (isStreaming || !completedMessages[lastMessage.id]));
+  useEffect(() => {
+    const content = contentRef.current;
+    if (!isRevealing || !content || typeof ResizeObserver === "undefined") return;
+    // Si segue l'altezza del testo mostrato, che avanza più piano di quello ricevuto.
+    const observer = new ResizeObserver(() => {
+      const container = scrollRef.current;
+      if (container && followRef.current) container.scrollTop = container.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [isRevealing]);
+  const handleScroll = () => {
+    const container = scrollRef.current;
+    if (container) followRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+  };
 
   const copyMessage = async (message: Message) => {
     try {
@@ -66,7 +93,7 @@ export const MessageList = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:pr-12 w-full custom-scrollbar">
+    <div ref={scrollRef} onScroll={handleScroll} className="flex-1 flex flex-col overflow-y-auto overflow-x-hidden p-3 sm:p-4 lg:pr-12 w-full custom-scrollbar">
       
       {messages.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center text-neutral-400 dark:text-neutral-500 space-y-3 my-auto">
@@ -78,11 +105,13 @@ export const MessageList = ({
           </p>
         </div>
       ) : (
-        <div className="flex flex-col space-y-5 md:space-y-6">
+        <div ref={contentRef} className="flex flex-col space-y-5 md:space-y-6">
           {messages.map((msg, index) => {
             const isLastMessage = index === messages.length - 1;
-            const shouldAnimate = isLastMessage && !msg.isHistorical;
-            const isFullyDisplayed = !shouldAnimate || (!isStreaming && completedMessages[msg.id]);
+            const shouldAnimate = isLastMessage && !msg.isHistorical && !msg.streamed;
+            const isLive = Boolean(msg.streamed) && isLastMessage && isStreaming;
+            const isRevealed = isLastMessage && !msg.isHistorical && Boolean(msg.streamed);
+            const isFullyDisplayed = !isLive && (!(shouldAnimate || isRevealed) || (!isStreaming && completedMessages[msg.id]));
             
             const sourceIds = msg.sources 
               ? msg.sources.map(s => s.documento_id || s._id_interno || s.url_riferimento || s.link || 'fonte-sconosciuta')
@@ -126,6 +155,7 @@ export const MessageList = ({
                         text={msg.content} 
                         speed={5} 
                         animate={shouldAnimate}
+                        smooth={isRevealed && (isStreaming || !completedMessages[msg.id])}
                         isStreaming={isStreaming && isLastMessage} // FIX FONDAMENTALE PASSATO AL TYPEWRITER
                         onComplete={() => handleTypingComplete(msg.id)}
                       />
@@ -150,7 +180,23 @@ export const MessageList = ({
                     </div>
                   )}
 
-                  {msg.content && (
+                  {isLive && msg.content && (
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400" role="status">
+                      {agentStatusText === "Controllo delle citazioni..." ? agentStatusText : "Risposta in corso: le citazioni vengono controllate alla fine."}
+                    </p>
+                  )}
+
+                  {msg.role === "model" && msg.id === regenerableId && isLastMessage && isFullyDisplayed && !isStreaming && onRegenerate && (
+                    <button
+                      type="button"
+                      onClick={() => onRegenerate(msg)}
+                      className="inline-flex items-center rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-600 hover:border-[#e3a536] hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e3a536] dark:border-neutral-700 dark:text-neutral-300 dark:hover:text-white"
+                    >
+                      Rigenera
+                    </button>
+                  )}
+
+                  {msg.content && !isLive && (
                     <button
                       type="button"
                       onClick={() => void copyMessage(msg)}
@@ -197,7 +243,7 @@ export const MessageList = ({
                       })}
                     </div>
                   )}
-                  {msg.role === "model" && msg.content && !msg.sources?.some(isDisplayableSource) && (
+                  {msg.role === "model" && msg.content && !isLive && !msg.sources?.some(isDisplayableSource) && (
                     <p className="mt-0.5 text-xs text-amber-700 dark:text-amber-300" role="note">
                       Nessuna fonte verificabile disponibile per questa risposta.
                     </p>

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => {
   const tool = (name: string) => Object.assign(vi.fn(), { __action: { name } });
   return {
-    generate: vi.fn(), database: tool("internalDatabaseSearch"), web: tool("webSearch"), read: tool("readFullText"), norma: tool("testoNorma"), file: tool("userFileSearch"),
+    generate: vi.fn(), readDocs: vi.fn(), database: tool("internalDatabaseSearch"), web: tool("webSearch"), read: tool("readFullText"), norma: tool("testoNorma"), file: tool("userFileSearch"),
   };
 });
 vi.mock("@functions/genai/_config", () => ({
@@ -13,7 +13,7 @@ vi.mock("@functions/genai/_config", () => ({
 }));
 vi.mock("@functions/genai/tools/index", () => ({
   userFileSearch: m.file, internalDatabaseSearch: m.database, webSearch: m.web, doctrineSearch: vi.fn(),
-  dynamicTools: [], freeTools: [m.database, m.web, m.read, m.norma, m.file], readAttachedDocumentsInOrder: vi.fn(),
+  dynamicTools: [], freeTools: [m.database, m.web, m.read, m.norma, m.file], readAttachedDocumentsInOrder: m.readDocs,
 }));
 
 import { legalAgentFlow, LOW_CONFIDENCE_NOTICE, WEB_NO_RESULTS_NOTICE } from "@functions/genai/legalAgent/flow";
@@ -120,11 +120,95 @@ describe("legal-agent flow: free mode", () => {
     expect(m.generate.mock.calls[1][0].toolChoice).toBe("none");
   });
 
+  describe("attachments", () => {
+    const chunk = { id: "d1_chunk_0", documentId: "d1", fileName: "contratto.pdf", paragraphText: "Clausola 9", originalPosition: 0, _distance: 0, _score: 1, _type: "document_chunk", sourceType: "document" };
+    const sentText = () => JSON.stringify(m.generate.mock.calls[0][0].messages);
+    beforeEach(() => m.generate.mockResolvedValueOnce({ text: "Analisi", finishReason: "stop" }));
+
+    it("sends the whole document when it fits, without a semantic search", async () => {
+      m.readDocs.mockResolvedValue({ text: "=== DOCUMENTO: contratto.pdf ===\nClausola 1 ... Clausola 9", chunks: [chunk], truncated: false });
+      const result = await run("Quali clausole sono rischiose per il conduttore?", { docs: ["d1"] });
+      expect(sentText()).toContain("Clausola 1 ... Clausola 9");
+      expect(sentText()).not.toContain("non è leggibile");
+      expect(m.file).not.toHaveBeenCalled();
+      expect(result.fonti[0]).toMatchObject({ documento_id: "d1", identificativo: "contratto.pdf" });
+    });
+
+    it("tells the model when one of the documents could not be read", async () => {
+      m.readDocs.mockResolvedValue({ text: "Testo", chunks: [chunk], truncated: false });
+      await run("Confronta i due contratti", { docs: ["d1", "d2"] });
+      expect(sentText()).toContain("[1 dei documenti allegati non è leggibile");
+    });
+
+    it("sends only the opening and the relevant passages of a document over the limit", async () => {
+      m.readDocs.mockResolvedValue({ text: `INIZIO${"x".repeat(13_000)}FINE`, chunks: [chunk], truncated: true });
+      m.file.mockResolvedValue([{ ...chunk, paragraphText: "Passaggio pertinente" }]);
+      await run("Quali clausole sono rischiose?", { docs: ["d1"] });
+      expect(sentText()).toContain("INIZIO");
+      expect(sentText()).not.toContain("FINE\\n");
+      expect(sentText()).toContain("troppo lunghi");
+      expect(sentText()).toContain("Passaggio pertinente");
+    });
+  });
+
+  it("uses the full model for short questions and remembers the first message of a long chat", async () => {
+    m.generate.mockResolvedValueOnce({ text: "Diffida", finishReason: "stop" });
+    const long = [{ role: "user", content: "Canone non pagato da marzo" }, ...Array.from({ length: 21 }, (_, i) => ({ role: i % 2 === 0 ? "model" : "user", content: `messaggio ${i}` }))];
+    await run("Scrivi una diffida", { history: long });
+    const request = m.generate.mock.calls[0][0];
+    expect(request.model).toBe("vertexai/gemini-3.5-flash");
+    expect(request.config.thinkingConfig.thinkingLevel).not.toBe("LOW");
+    expect(request.messages[1].content[0].text).toBe("Canone non pagato da marzo");
+  });
+
   it("rejects with the explicit error when no text comes even on the second attempt", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
     m.generate.mockResolvedValue({ text: "", finishReason: "stop" });
     await expect(run("Domanda")).rejects.toThrow("Non è stato possibile generare la risposta");
     expect(m.generate).toHaveBeenCalledTimes(2);
+  });
+
+  describe("live text and stop", () => {
+    const runLive = (sendChunk: (chunk: unknown) => void, abortSignal?: AbortSignal) =>
+      (legalAgentFlow as unknown as (input: unknown, context: unknown) => Promise<FlowResult & { incompleta: boolean }>)(
+        { prompt: "Domanda", userId: "u1" }, { sendChunk, abortSignal });
+    type Request = { onChunk: (chunk: unknown) => void };
+
+    it("sends the text while it is written and withdraws the preamble of a search", async () => {
+      m.database.mockResolvedValue([{ message: "Nessun risultato" }]);
+      m.generate
+        .mockImplementationOnce(async (request: Request) => { request.onChunk({ text: "Cerco subito." }); return asks("internalDatabaseSearch", { query: "x" }); })
+        .mockImplementationOnce(async (request: Request) => { request.onChunk({ text: "Ris" }); request.onChunk({ text: "posta" }); return { text: "Risposta", finishReason: "stop" }; });
+      const sent: Array<Record<string, unknown>> = [];
+      await runLive((chunk) => sent.push(chunk as Record<string, unknown>));
+      expect(sent.filter((c) => c.delta || c.reset)).toEqual([{ delta: "Cerco subito." }, { reset: true }, { delta: "Ris" }, { delta: "posta" }]);
+    });
+
+    it("turns a stopped text into an incomplete answer with checked citations", async () => {
+      const controller = new AbortController();
+      m.database.mockResolvedValue([{ id: "s1", caseNumber: "100/2020", court: "Cassazione", _score: 0.7, _type: "giurisprudenza_semantica", sourceType: "case_law" }]);
+      m.generate
+        .mockResolvedValueOnce(asks("internalDatabaseSearch", { query: "x" }))
+        .mockImplementationOnce(async (request: Request) => {
+          request.onChunk({ text: "Cass. n. 100/2020 conferma. Cass. n. 99999/2023 anche" });
+          controller.abort();
+          throw new Error("aborted");
+        });
+      const result = await runLive(vi.fn(), controller.signal);
+      expect(result.incompleta).toBe(true);
+      expect(result.risposta).toBe("Cass. n. 100/2020 conferma. Cass. n. 99999/2023 [non verificata nelle fonti] anche");
+      expect(result.fonti).toHaveLength(1);
+    });
+
+    it("rejects without an error message when nothing was written yet, and starts no more calls", async () => {
+      const controller = new AbortController();
+      m.database.mockImplementation(async () => { controller.abort(); return []; });
+      m.generate.mockResolvedValueOnce(asks("internalDatabaseSearch", { query: "x" }));
+      const sendChunk = vi.fn();
+      await expect(runLive(sendChunk, controller.signal)).rejects.toThrow("interrotta dall'utente");
+      expect(m.generate).toHaveBeenCalledOnce();
+      expect(sendChunk).not.toHaveBeenCalledWith(expect.objectContaining({ error: expect.anything() }));
+    });
   });
 });

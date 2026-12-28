@@ -5,6 +5,7 @@ import { getDb, sanitize } from "../../_deps";
 import { legalAgentFlow } from "./flow";
 import { extractMetadataFromThread } from "../supportAgent/_metadata";
 import { logSafeError } from "../../_logging";
+import { FREE_HISTORY_MESSAGES, isFreeModeEnabled, RECENT_MESSAGES } from "./_freeContext";
 import { 
   setupLegalAgentSse, 
   sendLegalAgentSse, 
@@ -19,6 +20,9 @@ const db = getDb();
 export async function executeLegalAgent(req: Request, res: Response): Promise<any> {
   return withSecureApiEndpoint(req, res, async (uid): Promise<void> => {
     let clientDisconnected = false;
+    const freeMode = isFreeModeEnabled();
+    // Consulente libero: se il browser chiude la connessione ("Interrompi") si ferma anche il modello.
+    const abort = new AbortController();
 
     req.on("aborted", () => {
       clientDisconnected = true;
@@ -26,6 +30,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
 
     res.on("close", () => {
       clientDisconnected = true;
+      if (freeMode) abort.abort();
     });
 
     const body = req.body ?? {};
@@ -40,6 +45,7 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       new_fascicolo_uuid,
       title,
       continuation,
+      replaceMessageId,
     } = body;
 
     // --- Azione: Migrazione Chat a Fascicolo ---
@@ -90,6 +96,11 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       return;
     }
 
+    if (replaceMessageId !== undefined && (typeof replaceMessageId !== "string" || !/^[\w-]{1,128}$/.test(replaceMessageId))) {
+      res.status(400).json({ error: "Bad Request", details: "Risposta da rigenerare non valida." });
+      return;
+    }
+
     // --- Normalizzazione Dati ---
     const normalizedDocs = Array.isArray(docs)
       ? docs.filter((value: unknown): value is string => typeof value === "string" && value.trim().length > 0).slice(0, 50)
@@ -103,6 +114,24 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       ? db.collection("fascicoli").doc(parentId).collection("threads").doc(threadId!).collection("messages")
       : db.collection("chats").doc(parentId).collection("messages");
 
+    // Recupero parallelo di utente, conversazione e cronologia
+    const [userSnap, parentSnap, historySnap] = await Promise.all([
+      db.collection("register").doc(uid).get(),
+      db.collection(isFascicolo ? "fascicoli" : "chats").doc(parentId).get(),
+      messagesRef.orderBy("timestamp", "desc").limit((freeMode ? FREE_HISTORY_MESSAGES : RECENT_MESSAGES) + (replaceMessageId ? 2 : 0)).get()
+    ]);
+
+    if (!userSnap.exists) {
+      throw new Error("NOT_FOUND");
+    }
+
+    // La cronologia va al modello e il salvataggio scrive il proprietario: la conversazione dev'essere dell'utente.
+    // Una conversazione nuova non esiste ancora: la crea il primo salvataggio.
+    const owner = parentSnap.exists ? parentSnap.data()?.user : undefined;
+    if (owner && owner !== uid) {
+      throw new Error("Accesso alla conversazione negato.");
+    }
+
     const backgroundTasks: Promise<void>[] = [];
 
     if (isFascicolo && fascicoloId && normalizedDocs.length > 0) {
@@ -112,22 +141,26 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
         })
       );
     }
-
-    // Recupero parallelo di utente e cronologia
-    const [userSnap, historySnap] = await Promise.all([
-      db.collection("register").doc(uid).get(),
-      messagesRef.orderBy("timestamp", "desc").limit(6).get()
-    ]);
-
-    if (!userSnap.exists) {
-      throw new Error("NOT_FOUND");
-    }
     
+    // "Rigenera": solo l'ultima risposta, con la domanda salvata. I due messaggi non entrano nella cronologia.
+    const replaced = replaceMessageId ? historySnap.docs.slice(0, 2) : [];
+    let requestPrompt = prompt.trim();
+    if (replaceMessageId) {
+      const [answer, question] = replaced;
+      const savedPrompt = String(question?.data().content ?? "").trim();
+      if (answer?.id !== replaceMessageId || answer.data().role !== "model" || question?.data().role !== "user" || !savedPrompt) {
+        res.status(409).json({ error: "Conflict", details: "Si può rigenerare solo l'ultima risposta." });
+        return;
+      }
+      requestPrompt = savedPrompt;
+    }
+
     // Validazione piano e limiti
     const usageConsumedAt = new Date();
     await validateUserPlanAndLimits(uid, "legal_agent", userSnap);
 
     const dbHistory = historySnap.docs
+      .slice(replaced.length)
       .map((doc: admin.firestore.QueryDocumentSnapshot) => {
         const data = doc.data();
         const role = String(data.role ?? "user");
@@ -150,10 +183,13 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
     // Avvio dello streaming Server-Sent Events
     setupLegalAgentSse(res);
     sendLegalAgentSse(res, { status: "Avvio dell'agente legale..." });
+    const modelMessageId = messagesRef.doc().id;
+    // Se l'utente interrompe, il browser rilegge con questo id la parte salvata.
+    if (freeMode) sendLegalAgentSse(res, { messaggioId: modelMessageId });
 
     try {
       const flowStream = legalAgentFlow.stream({
-        prompt: prompt.trim(),
+        prompt: requestPrompt,
         filters: normalizedFilters,
         docs: normalizedDocs,
         history: dbHistory,
@@ -164,14 +200,18 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
         fascicoloTitolo: isFascicolo && typeof context?.title === "string" ? context.title : null,
         continuation: continuation === true,
         planId: String(userSnap.data()?.planId ?? "") || undefined,
-      });
+      }, ...(freeMode ? [{ abortSignal: abort.signal }] : []));
 
       for await (const chunk of flowStream.stream) {
-        if (clientDisconnected || res.writableEnded) break;
+        // Consulente libero: dopo l'interruzione si attende la chiusura del flow, che restituisce il testo già scritto.
+        if (clientDisconnected || res.writableEnded) {
+          if (freeMode) continue;
+          break;
+        }
         sendLegalAgentSse(res, { message: chunk });
       }
 
-      if (clientDisconnected) {
+      if (clientDisconnected && !freeMode) {
         // Nessuna risposta consegnata né salvata: l'utilizzo viene restituito (riconciliazione task 9).
         console.warn("[legalAgent] Client disconnesso prematuramente", JSON.stringify({ esito: "client_disconnesso" }));
         await refundDailyFeature(uid, "legal_agent", usageConsumedAt).catch((error) => {
@@ -185,10 +225,9 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       const sanitizedResult = sanitize(finalOutput);
 
       // Prima si salva, poi si consegna: il browser riceve l'id del messaggio per il feedback sulla risposta (task 9).
-      const modelMessageId = messagesRef.doc().id;
       const saved = await persistLegalAgentConversation({
         uid,
-        prompt: prompt.trim(),
+        prompt: requestPrompt,
         result: sanitizedResult,
         messagesRef,
         parentId,
@@ -199,14 +238,17 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
         requestedAt: usageConsumedAt,
         telemetria,
         modelMessageId,
+        ...(replaced.length > 0 ? { replacedRefs: replaced.map((doc) => doc.ref) } : {}),
       }).then(() => true, (error) => {
         logSafeError("LEGAL_AGENT_PERSISTENCE_FAILED", error);
         return false;
       });
       // Una riga per richiesta riuscita: con le righe "client_disconnesso" e i rimborsi riconcilia utilizzi e risposte.
-      console.log("[legalAgent] Request outcome", JSON.stringify({ esito: saved ? "salvata" : "non_salvata" }));
+      console.log("[legalAgent] Request outcome", JSON.stringify({
+        esito: saved ? "salvata" : "non_salvata", ...(clientDisconnected ? { interrotta: true } : {}),
+      }));
 
-      if (!res.writableEnded) {
+      if (!res.writableEnded && !clientDisconnected) {
         sendLegalAgentSse(res, { result: saved ? { ...sanitizedResult, messaggioId: modelMessageId } : sanitizedResult });
         sendLegalAgentSseRaw(res, "[DONE]");
         res.end();
@@ -215,12 +257,15 @@ export async function executeLegalAgent(req: Request, res: Response): Promise<an
       await Promise.all(backgroundTasks);
     } catch (streamErr) {
       const msg = streamErr instanceof Error ? streamErr.message : "Internal error";
-      logSafeError("LEGAL_AGENT_STREAM_FAILED", streamErr);
+      if (abort.signal.aborted) console.warn("[legalAgent] Client disconnesso prematuramente", JSON.stringify({ esito: "client_disconnesso" }));
+      else logSafeError("LEGAL_AGENT_STREAM_FAILED", streamErr);
 
       // Nessuna risposta consegnata: l'utilizzo scalato da validateUserPlanAndLimits viene restituito.
       await refundDailyFeature(uid, "legal_agent", usageConsumedAt).catch((error) => {
         logSafeError("LEGAL_AGENT_USAGE_REFUND_FAILED", error);
       });
+
+      if (abort.signal.aborted) return;
 
       // Se gli header SSE sono già partiti, inviamo l'errore come evento SSE
       if (res.headersSent && !res.writableEnded) {

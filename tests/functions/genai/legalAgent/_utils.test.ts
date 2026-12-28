@@ -123,6 +123,17 @@ describe("legal-agent response helpers", () => {
     expect(mocks.batch.set).toHaveBeenCalledWith(chatRef, expect.objectContaining({ createdAt: expect.anything() }), { merge: true });
   });
 
+  it("Rigenera: deletes the replaced messages in the same batch that saves the new ones", async () => {
+    mocks.db.collection.mockReturnValue({ doc: vi.fn(() => ({ get: vi.fn(async () => ({ exists: true })) })) });
+    const replaced = [{ id: "old-answer" }, { id: "old-question" }];
+    await persistLegalAgentConversation({
+      uid: "u1", prompt: "Domanda", result: { risposta: "Nuova", fonti: [] }, messagesRef: { doc: vi.fn(() => ({ id: "m" })) } as never,
+      parentId: "chat-1", isFascicolo: false, threadId: null, isFirstMessage: false, replacedRefs: replaced as never,
+    });
+    expect(mocks.batch.delete.mock.calls.map(([ref]) => ref)).toEqual(replaced);
+    expect(mocks.batch.commit).toHaveBeenCalledOnce();
+  });
+
   it("skips missing fascicoli, non-array docs, and empty document lists", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
 

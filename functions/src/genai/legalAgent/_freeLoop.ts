@@ -8,11 +8,6 @@ import type { ExecutionProfile, ToolContext } from "./_schema";
  * Il ciclo è qui e non in Genkit (maxTurns) perché oltre il limite Genkit solleva un errore e la risposta va persa.
  */
 
-/** Interruttore: LEGAL_AGENT_FREE=true nel file .env del progetto (assente = percorso precedente). */
-export function isFreeModeEnabled(): boolean {
-  return process.env.LEGAL_AGENT_FREE === "true";
-}
-
 /** Giri con strumenti; la risposta finale è in più. */
 export const MAX_TOOL_ROUNDS = 8;
 /** Oltre questo tempo non si avviano altre ricerche: la funzione scade a 300 secondi. */
@@ -24,6 +19,8 @@ export const TOOL_CALL_LIMITS: Record<string, number> = {
   readFullText: 3,
   webSearch: 3,
   testoNorma: 8,
+  // Documenti troppo lunghi per essere letti per intero: servono più ricerche nello stesso testo.
+  userFileSearch: 6,
 };
 const DEFAULT_CALL_LIMIT = 3;
 
@@ -57,6 +54,12 @@ export interface FreeLoopOptions {
   generate: (stage: string, request: Record<string, unknown>) => Promise<any>;
   onToolDone?: (name: string, output: unknown, durationMs: number) => void;
   now?: () => number;
+  /** Risultati raccolti: l'elenco è del chiamante, che li conserva anche se il ciclo viene interrotto. */
+  toolResponses?: any[];
+  onText?: (delta: string) => void;
+  onReset?: () => void;
+  /** Interruzione da parte dell'utente. */
+  signal?: AbortSignal;
 }
 
 export interface FreeLoopResult {
@@ -71,14 +74,15 @@ export interface FreeLoopResult {
 const hasText = (response: any): boolean => typeof response?.text === "string" && response.text.trim().length > 0;
 
 export async function runFreeLoop(options: FreeLoopOptions): Promise<FreeLoopResult> {
-  const { tools, toolContext, profile, sendStatus, generate, onToolDone } = options;
+  const { tools, toolContext, profile, sendStatus, generate, onToolDone, onText, onReset, signal } = options;
   const now = options.now ?? Date.now;
   const start = now();
   const messages = [...options.messages];
-  const toolResponses: any[] = [];
+  const toolResponses = options.toolResponses ?? [];
   const callsByTool = new Map<string, number>();
   const seenCalls = new Set<string>();
   let rounds = 0;
+  let streamed = false;
   let stoppedBy: LoopStop = "risposta";
 
   const request = (thinkingLevel: ExecutionProfile["thinkingLevel"], toolChoice: "auto" | "none") => ({
@@ -89,6 +93,14 @@ export async function runFreeLoop(options: FreeLoopOptions): Promise<FreeLoopRes
     returnToolRequests: true,
     context: toolContext,
     config: { maxOutputTokens: profile.maxOutputTokens, thinkingConfig: { thinkingLevel } },
+    ...(signal ? { abortSignal: signal } : {}),
+    ...(onText ? {
+      onChunk: (chunk: any) => {
+        if (typeof chunk?.text !== "string" || chunk.text.length === 0) return;
+        streamed = true;
+        onText(chunk.text);
+      },
+    } : {}),
   });
 
   /** Ogni richiesta riceve una risposta, anche se rifiutata: Gemini esige una risposta per ogni chiamata. */
@@ -109,6 +121,8 @@ export async function runFreeLoop(options: FreeLoopOptions): Promise<FreeLoopRes
   };
 
   for (;;) {
+    signal?.throwIfAborted();
+    streamed = false;
     const response = await generate(`giro_${rounds + 1}`, request(profile.thinkingLevel, "auto"));
     const requests: ToolRequestPart[] = Array.isArray(response?.toolRequests) ? response.toolRequests : [];
 
@@ -118,6 +132,7 @@ export async function runFreeLoop(options: FreeLoopOptions): Promise<FreeLoopRes
       break;
     }
 
+    if (streamed) onReset?.();
     rounds += 1;
     // Il contenuto originale del modello conserva le firme di ragionamento che Gemini richiede nel giro successivo.
     messages.push({ role: "model", content: response.message?.content ?? requests });
@@ -134,6 +149,7 @@ export async function runFreeLoop(options: FreeLoopOptions): Promise<FreeLoopRes
     }
   }
 
+  signal?.throwIfAborted();
   sendStatus("Stesura della risposta...");
   messages.push({ role: "user", content: [{ text: FINAL_ANSWER_INSTRUCTION }] });
   // Ragionamento ridotto: conta nel limite di token in uscita e può averlo esaurito.
