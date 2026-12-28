@@ -11,10 +11,12 @@ const mocks = vi.hoisted(() => {
   const validate = vi.fn();
   const rag = vi.fn();
   const fallback = vi.fn();
-  return { cors, auth, embeddingCreate, nearest, select, get, db, validate, rag, fallback };
+  const logInfo = vi.fn();
+  return { cors, auth, embeddingCreate, nearest, select, get, db, validate, rag, fallback, logInfo };
 });
 
 vi.mock("@functions/_deps", () => ({ getDb: () => mocks.db }));
+vi.mock("firebase-functions/logger", () => ({ info: mocks.logInfo }));
 vi.mock("@functions/_utils", () => ({
   corsHandlerDomain: mocks.cors,
   validateUserPlanAndLimits: mocks.validate,
@@ -84,6 +86,51 @@ describe("sentence vector search endpoint", () => {
     }));
     expect(mocks.rag).toHaveBeenCalledWith("sentences", ["sentence-1"]);
     expect(mocks.fallback).not.toHaveBeenCalled();
+  });
+
+  it("logs the search timing with filter field names but no query text or values", async () => {
+    // Arrange
+    const { executeVectorSearchJurio } = await import("@functions/research/sentences.logic");
+    const res = response();
+
+    // Act
+    await executeVectorSearchJurio({
+      method: "POST",
+      body: { query: "diritto civile", filters: [{ field: "area", operator: "==", value: "Lavoro" }] },
+    } as never, res as never);
+
+    // Assert
+    expect(mocks.logInfo).toHaveBeenCalledTimes(1);
+    const [event, fields] = mocks.logInfo.mock.calls[0];
+    expect(event).toBe("SEARCH_TIMING");
+    expect(fields).toEqual({
+      filterFields: ["area"],
+      filtered: true,
+      caller: "mcp",
+      knnMs: expect.any(Number),
+      knnCalls: 1,
+      totalMs: expect.any(Number),
+      fallback: false,
+      results: 1,
+    });
+    expect(JSON.stringify(fields)).not.toMatch(/diritto|Lavoro|user-1/);
+  });
+
+  it("marks an unfiltered app search as not filtered", async () => {
+    // Arrange
+    mocks.auth.mockResolvedValue({ uid: "user-1", isOAuthRequest: false });
+    const { executeVectorSearchJurio } = await import("@functions/research/sentences.logic");
+    const res = response();
+
+    // Act
+    await executeVectorSearchJurio({ method: "POST", body: { query: "diritto civile" } } as never, res as never);
+
+    // Assert
+    expect(mocks.logInfo).toHaveBeenCalledWith("SEARCH_TIMING", expect.objectContaining({
+      filterFields: [],
+      filtered: false,
+      caller: "app",
+    }));
   });
 
   it("rejects an invalid query before authentication", async () => {

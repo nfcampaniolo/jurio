@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { info as logInfo } from "firebase-functions/logger";
 import { FieldValue } from "firebase-admin/firestore";
 import { pseudonymizeOutbound, withPseudonymization } from "../privacy/pseudonymization";
 import { getOpenAIClient, authenticateRequest, applyFirestoreFilters, safeTruncateText, parseLimitParam, handleVectorSearchError } from "./_helper";
@@ -17,6 +18,7 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
     if (req.method === "OPTIONS") return res.status(204).end();
     if (req.method !== "POST") return res.status(405).send("Method Not Allowed");
 
+    const startedAt = Date.now();
     try {
       const client = getOpenAIClient();
       const body = (req.body ?? {}) as SearchRequestBody;
@@ -61,10 +63,14 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
       );
 
       const appliedFilters = applyFirestoreFilters(baseQuery, filters);
+      // Durata delle sole findNearest, per distinguere la ricerca vettoriale dal resto (embedding, fallback).
+      let knnMs = 0;
+      let knnCalls = 0;
 
       const performSearchAndScoring = async (vector: number[], currentKwObjects: any[]): Promise<ScoredJurioItem[]> => {
         const candidateLimit = Math.min(Math.max(limit * 2, 50), 100);
       
+        const knnStartedAt = Date.now();
         const sSnap = await appliedFilters
           .findNearest({
             vectorField: "embedding",
@@ -74,6 +80,8 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
             distanceResultField: "distance"
           })
           .get();
+        knnMs += Date.now() - knnStartedAt;
+        knnCalls += 1;
 
         const maxScoringCandidates = Math.min(limit * 2, 40); 
         const candidateDocs = sSnap.docs.slice(0, maxScoringCandidates);
@@ -197,6 +205,16 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
         );
       }
 
+      logSearchTiming({
+        filterFields: filters.map((f) => (f && typeof f.field === "string" ? f.field : "?")),
+        caller: isOAuthRequest ? "mcp" : "app",
+        knnMs,
+        knnCalls,
+        totalMs: Date.now() - startedAt,
+        fallback: geminiResponsePayload !== null,
+        results: extractedIds.length,
+      });
+
       return res.status(200).json({
         ids: extractedIds,
         topMatches,
@@ -215,4 +233,22 @@ export async function executeVectorSearchJurio(req: Request, res: Response): Pro
       return handleVectorSearchError(res, err, "JURIO-SEARCH");
     }
   });
+}
+
+/**
+ * Tempi di ogni ricerca riuscita, per capire se le ricerche lente sono quelle senza filtro.
+ * Solo i nomi dei campi filtrati: niente testo della query, valori dei filtri o utente.
+ * In Cloud Logging: jsonPayload.message="SEARCH_TIMING".
+ */
+function logSearchTiming(fields: {
+  filterFields: string[];
+  caller: "mcp" | "app";
+  knnMs: number;
+  knnCalls: number;
+  totalMs: number;
+  fallback: boolean;
+  results: number;
+}): void {
+  const filterFields = fields.filterFields.slice(0, 10).map((field) => field.slice(0, 40));
+  logInfo("SEARCH_TIMING", { ...fields, filterFields, filtered: filterFields.length > 0 });
 }
