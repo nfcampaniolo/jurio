@@ -5,13 +5,14 @@ import { WEB_ERROR_NOTICE, WEB_NO_RESULTS_NOTICE } from "./_webRequest";
 import { TurnTelemetry } from "./_telemetry";
 import { DRAFTING_MAX_OUTPUT_TOKENS, getExecutionProfile, generateChatTitle, prepareContextAndMessages, appendOrchestrationRule, extractAndFormatSources, appendRetrievalContext, extractToolName, executeRequestedTools } from "./_helper";
 import { FlowChunkPayload, ToolContext } from "./_schema";
-import { userFileSearch, internalDatabaseSearch, webSearch, doctrineSearch, dynamicTools, readAttachedDocumentsInOrder } from "../tools/index";
+import { userFileSearch, internalDatabaseSearch, webSearch, doctrineSearch, dynamicTools, freeTools, readAttachedDocumentsInOrder } from "../tools/index";
 import { logSafeError } from "../../_logging";
 import { getActivePseudonymizationVault } from "../../privacy/pseudonymization";
 import { extractConversationFilters, stripExclusionClauses } from "../tools/_retrieval";
 import {
-  anchorCitations, buildCitationRules, collectTurnCitationSources, decisionsFromHistory,
+  anchorCitations, buildCitationRules, collectTurnCitationSources, decisionsCitedInFullTexts, decisionsFromHistory,
 } from "./_citations";
+import { isFreeModeEnabled, runFreeLoop } from "./_freeLoop";
 import {
   buildReviewInstruction, checkReviewFindings, detectDocumentReviewRequest, parseReviewOutput, renderReview,
   ReviewOutputSchema, type ReviewOutput,
@@ -285,14 +286,17 @@ export const legalAgentFlow = ai.defineFlow(
     });
     const selectedModel = profile.model;
 
+    // Consulente libero: il modello decide se e quante volte usare gli strumenti. Spento = percorso precedente.
+    const freeMode = isFreeModeEnabled();
+
     const titlePromise = input.isFirstMessage
       ? generateChatTitle(prompt, true)
       : Promise.resolve(undefined);
 
     const messages = prepareContextAndMessages({
-      ...input, prompt: isContinuation ? CONTINUATION_INSTRUCTION : prompt, now: requestTime,
+      ...input, prompt: isContinuation ? CONTINUATION_INSTRUCTION : prompt, now: requestTime, freeMode,
     });
-    appendOrchestrationRule(messages);
+    if (!freeMode) appendOrchestrationRule(messages);
 
     const toolContext: ToolContext = {
       userId: input.userId,
@@ -309,7 +313,7 @@ export const legalAgentFlow = ai.defineFlow(
     };
     // Richiesta esplicita di ricerca web: la esegue il sistema in questo turno, non la decide il modello.
     const webRequested = !isContinuation && detectWebSearchRequest(prompt);
-    const availableTools = dynamicTools.filter((tool) =>
+    const availableTools = freeMode ? freeTools : dynamicTools.filter((tool) =>
       !(toolContext.docs.length > 0 && isToolNamed(tool, "userFileSearch")) &&
       !(webRequested && isToolNamed(tool, "webSearch"))
     );
@@ -387,7 +391,7 @@ export const legalAgentFlow = ai.defineFlow(
     const orchestrationReminder = `\n\n[SISTEMA - ISTRUZIONE IMPERATIVA]: Se la richiesta prevede di cercare provvedimenti, sentenze o casi analoghi, DEVI OBBLIGATORIAMENTE USARE ORA il tool 'internalDatabaseSearch' passandogli gli argomenti chiave. È SEVERAMENTE VIETATO inventare giurisprudenza o rispondere affidandoti solo alla memoria. Usa sempre i tool.`;
     
     const lastUserMessage = messages[messages.length - 1];
-    if (!isContinuation && !reviewDocument && lastUserMessage && lastUserMessage.role === "user") {
+    if (!freeMode && !isContinuation && !reviewDocument && lastUserMessage && lastUserMessage.role === "user") {
       lastUserMessage.content.push({ text: orchestrationReminder });
     }
 
@@ -397,6 +401,9 @@ export const legalAgentFlow = ai.defineFlow(
     const instructionChecklist = buildInstructionChecklist(userInstructions);
     if (instructionChecklist && lastUserMessage && lastUserMessage.role === "user") {
       lastUserMessage.content.push({ text: instructionChecklist });
+    }
+    if (freeMode && webRequested && lastUserMessage && lastUserMessage.role === "user") {
+      lastUserMessage.content.push({ text: "\n\n[L'utente chiede una ricerca sul web: usa 'webSearch' in questo turno prima di rispondere.]" });
     }
     let doctrineSearchFailed = false;
     const primaryDomains = getWebDomains("primary");
@@ -414,7 +421,7 @@ export const legalAgentFlow = ai.defineFlow(
     let unverifiedCitations = 0;
 
     // Se il modello si ferma per il limite di token, chiede il seguito fino a MAX_AUTO_CONTINUATIONS volte.
-    const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number) => {
+    const continueIfCut = async (base: any[], first: GenerationLike, model: string, maxOutputTokens: number, extra: Record<string, unknown> = {}) => {
       let text = rawText(first);
       let reason = finishReasonOf(first);
       for (let i = 0; i < MAX_AUTO_CONTINUATIONS && reason === "length"; i++) {
@@ -422,6 +429,7 @@ export const legalAgentFlow = ai.defineFlow(
         safeSend({ status: "Completamento del testo..." });
         const continuationStart = Date.now();
         const next = await telemetry.generation("continuazione_automatica", model, () => generateWithQuotaRetry(() => ai.generate({
+          ...extra,
           model,
           messages: [
             ...base,
@@ -514,6 +522,43 @@ export const legalAgentFlow = ai.defineFlow(
         // Testo impaginato dal codice: arriva nel risultato finale, non in streaming.
         completion = { text: renderReview(check, { truncated: reviewDocument.truncated, maxChars: reviewMaxChars }), reason: "stop" };
         markStage("reviewMs", reviewStart);
+      } else if (freeMode) {
+        currentStage = "freeLoop";
+        safeSend({ status: "Analisi del quesito..." });
+        const loopStart = Date.now();
+        const loop = await runFreeLoop({
+          messages,
+          tools: availableTools,
+          toolContext,
+          profile,
+          sendStatus: (status) => safeSend({ status }),
+          generate: (stage, request) => telemetry.generation(stage, profile.model, () => generateWithQuotaRetry(() => ai.generate(request as any))),
+          onToolDone: (name, output, durationMs) => telemetry.recordTool(name, "modello", output, durationMs),
+        });
+        finalResponse = loop.response;
+        activeToolResponses = loop.toolResponses;
+        markStage("freeLoopMs", loopStart);
+        if (!responseText(finalResponse)) {
+          logEmptyGeneration({
+            stage: "freeLoop", attempt: 2, response: finalResponse,
+            durationMs: Date.now() - loopStart, sourcesCount: countSources(activeToolResponses, rawOutputs),
+          });
+          throw new EmptyGenerationError();
+        }
+        completion = await continueIfCut(loop.messages, finalResponse, profile.model, profile.maxOutputTokens, { tools: availableTools, toolChoice: "none" });
+        safeSend({ text: completion.text });
+
+        maxInternalScore = internalSearchConfidence(activeToolResponses).maxScore;
+        const webOutputs = activeToolResponses.filter((tr) => tr.toolResponse?.name === "webSearch").map((tr) => tr.toolResponse?.output);
+        if (webRequested && webOutputs.length > 0) {
+          const outcomes = webOutputs.map(classifyWebSearchOutput);
+          webOutcome = outcomes.includes("results") ? "results" : outcomes.includes("empty") ? "empty" : "error";
+        }
+        doctrineSearchFailed = activeToolResponses.some((tr) => tr.toolResponse?.name === "doctrineSearch" &&
+          Array.isArray(tr.toolResponse.output) && tr.toolResponse.output.some((item) => typeof item?.error === "string"));
+        console.log("[legalAgentFlow] Free loop", JSON.stringify({
+          rounds: loop.rounds, toolCalls: activeToolResponses.length, stoppedBy: loop.stoppedBy, durationMs: Date.now() - loopStart,
+        }));
       } else {
         safeSend({ status: "Districando..." });
         const turn1Start = Date.now();
@@ -767,7 +812,11 @@ export const legalAgentFlow = ai.defineFlow(
       ];
       const citationSources = collectTurnCitationSources(toolOutputs);
       const check = anchorCitations(completion.text, {
-        knownDecisions: new Set([...citationSources.decisions.keys(), ...decisionsFromHistory(input.history)]),
+        knownDecisions: new Set([
+          ...citationSources.decisions.keys(),
+          ...decisionsFromHistory(input.history),
+          ...(freeMode ? decisionsCitedInFullTexts(toolOutputs) : []),
+        ]),
         literalTexts: citationSources.literalTexts,
       });
       completion = { ...completion, text: check.text };
@@ -798,6 +847,7 @@ export const legalAgentFlow = ai.defineFlow(
         answer: completion.text,
         planId: input.planId,
         doctrineSearchFailed,
+        doctrineSearched: freeMode ? activeToolResponses.some((tr) => tr.toolResponse?.name === "doctrineSearch") : undefined,
       });
       const limitsLine = buildLimitsLine(assessment.limits);
       let text = fixHeadingAgreement(completion.text);
@@ -814,7 +864,9 @@ export const legalAgentFlow = ai.defineFlow(
 
     // Estrazione Fonti Combinata 
     const defaultSourceType = toolContext.docs.length > 0 ? "documento_allegato" : "database_interno";
-    const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses, { citedDecisions });
+    const fontiFinali = extractAndFormatSources(sourceMessages, rawOutputs, defaultSourceType, activeToolResponses, {
+      citedDecisions, ...(freeMode ? { minSources: CFG.limits.maxSources } : {}),
+    });
 
     const telemetria = telemetry.finish({
       finishReason: completion.reason,

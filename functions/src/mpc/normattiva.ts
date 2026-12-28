@@ -168,6 +168,32 @@ export function oggiRoma(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
+export const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
+
+export function dataIsoValida(s: string): boolean {
+  if (!DATA_ISO.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+/** URN da interrogare: testo vigente alla data, oppure testo originale della Gazzetta Ufficiale. */
+export function urnDaLeggere(urn: string, dataVigenza: string, versioneOriginale = false): string {
+  return versioneOriginale ? `${urn.replace(/[!@].*$/, "")}@originale` : urnConVigenza(urn, dataVigenza);
+}
+
+/** Spiegazione di un esito negativo, per il modello e per l'utente. */
+export function messaggioErroreNorma(motivo: "non_trovato" | "richiesta_non_valida" | "non_disponibile", riferimento: string, urn: string): string {
+  switch (motivo) {
+    case "non_trovato":
+      return `Normattiva non ha trovato ${riferimento} (URN ${urn}). Controlla numero dell'articolo e estremi dell'atto; ` +
+        "se la data di vigenza è anteriore all'atto o l'articolo non esisteva ancora, prova senza data.";
+    case "richiesta_non_valida":
+      return `Normattiva non riconosce l'URN ${urn} generata da '${riferimento}'. Controlla tipo, numero e anno dell'atto.`;
+    case "non_disponibile":
+      return `Normattiva non risponde in questo momento. Riprova tra poco; intanto il testo è consultabile su ${linkNormattiva(urn)}`;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // HTML dell'articolo → testo
 // ---------------------------------------------------------------------------

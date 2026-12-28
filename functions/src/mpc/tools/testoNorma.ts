@@ -2,15 +2,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { getDb } from "../../_deps";
 import { verifyPlanAndLimits } from "../helpers";
-import { articoloNormattiva, linkNormattiva, oggiRoma, urnConVigenza, urnDaRiferimento, type ArticoloNormattiva } from "../normattiva";
-
-const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
-
-function dataValida(s: string): boolean {
-  if (!DATA_ISO.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
+import {
+  articoloNormattiva, DATA_ISO, dataIsoValida, linkNormattiva, messaggioErroreNorma, oggiRoma, urnDaLeggere, urnDaRiferimento,
+  type ArticoloNormattiva,
+} from "../normattiva";
 
 const daIso = (s: string) => s.split("-").reverse().join("/");
 
@@ -93,7 +88,7 @@ export function registerTestoNorma(server: McpServer, authHeader: string): void 
         return { content: [{ type: "text", text: authCheck.text }], isError: authCheck.isError };
       }
 
-      if (dataVigenza && !dataValida(dataVigenza)) {
+      if (dataVigenza && !dataIsoValida(dataVigenza)) {
         return { content: [{ type: "text", text: `Data di vigenza non valida: '${dataVigenza}'. Usa il formato AAAA-MM-GG.` }], isError: true };
       }
 
@@ -103,19 +98,11 @@ export function registerTestoNorma(server: McpServer, authHeader: string): void 
       }
 
       const data = dataVigenza ?? oggiRoma();
-      const urn = versioneOriginale ? `${richiesta.urn.replace(/[!@].*$/, "")}@originale` : urnConVigenza(richiesta.urn, data);
+      const urn = urnDaLeggere(richiesta.urn, data, versioneOriginale);
       const esito = await articoloNormattiva(urn);
 
       if (!esito.ok) {
-        const testi = {
-          non_trovato:
-            `Normattiva non ha trovato ${riferimento} (URN ${urn}). Controlla numero dell'articolo e estremi dell'atto; ` +
-            "se la data di vigenza è anteriore all'atto o l'articolo non esisteva ancora, prova senza data.",
-          richiesta_non_valida: `Normattiva non riconosce l'URN ${urn} generata da '${riferimento}'. Controlla tipo, numero e anno dell'atto.`,
-          non_disponibile:
-            `Normattiva non risponde in questo momento. Riprova tra poco; intanto il testo è consultabile su ${linkNormattiva(urn)}`,
-        } as const;
-        return { content: [{ type: "text", text: testi[esito.motivo] }], isError: esito.motivo !== "non_trovato" };
+        return { content: [{ type: "text", text: messaggioErroreNorma(esito.motivo, riferimento, urn) }], isError: esito.motivo !== "non_trovato" };
       }
 
       return {

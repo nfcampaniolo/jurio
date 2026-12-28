@@ -3,6 +3,7 @@ import { userManualSearch } from "./support";
 import { userFileSearch, readAttachedDocumentsInOrder } from "./userFileSearch";
 import { webSearch, doctrineSearch } from "./webSearch";
 import { readFullText } from "./readFullText";
+import { testoNorma } from "./testoNorma";
 import { enableFirebaseTelemetry } from "@genkit-ai/firebase";
 
 // Metriche e tracce restano attive, ma senza il contenuto di input e output: i testi degli utenti
@@ -18,6 +19,9 @@ export const dynamicTools = [
   userManualSearch,
   readFullText,
 ];
+
+/** Strumenti del Consulente libero (LEGAL_AGENT_FREE): in più il testo ufficiale delle norme. */
+export const freeTools = [...dynamicTools, testoNorma];
 
 export { userFileSearch, readAttachedDocumentsInOrder };
 export { internalDatabaseSearch };

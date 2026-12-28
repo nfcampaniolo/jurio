@@ -54,6 +54,12 @@ const CATEGORIES: PiiCategory[] = [
 
 const activeVault = new AsyncLocalStorage<PseudonymizationVault>();
 
+/**
+ * Firma opaca che Gemini allega alle parti e che va restituita identica nei giri successivi con gli strumenti.
+ * Non è testo: una sua porzione può avere la forma di un IBAN o di una targa e la sostituzione la invaliderebbe.
+ */
+const OPAQUE_FIELD = "thoughtSignature";
+
 /** Segnaposto nella forma canonica emessa dal vault. */
 const CANONICAL_TOKEN = new RegExp(`\\{(?:${CATEGORIES.join("|")})_\\d+\\}`, "g");
 
@@ -278,7 +284,9 @@ export class PseudonymizationVault {
         return;
       }
       if (isRecord(value)) {
-        Object.entries(value).forEach(([key, item]) => visit(item, key));
+        Object.entries(value).forEach(([key, item]) => {
+          if (key !== OPAQUE_FIELD) visit(item, key);
+        });
       }
     };
 
@@ -569,7 +577,7 @@ export class PseudonymizationVault {
       if (isOpaqueObject(item)) return item;
       const out = Object.create(Object.getPrototypeOf(item)) as Record<string, unknown>;
       seen.set(item, out);
-      for (const [key, entry] of Object.entries(item)) out[key] = visit(entry);
+      for (const [key, entry] of Object.entries(item)) out[key] = key === OPAQUE_FIELD ? entry : visit(entry);
       return out;
     };
     return visit(value) as T;
