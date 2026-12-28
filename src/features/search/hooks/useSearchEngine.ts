@@ -143,7 +143,7 @@ export function useSearchEngine(
     const vectorOut = await withTrace(
       "search_vector_hybrid",
       { qlen: query.length, filterCount: activeFilters.length },
-      () => vectorSearch(query, activeFilters, filters.numberPages)
+      () => vectorSearch(query, activeFilters, filters.numberPages, { rerank: true })
     );
 
     const filterAndMapDocs = (docs: SentenceMatch[]): DocumentoGiurisprudenziale[] => {

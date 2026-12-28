@@ -34,6 +34,8 @@ describe("admin interface contracts", () => {
       logo_fonte: null,
       organo_giudicante: "Corte di Cassazione",
       sezione: "Prima",
+      materia: null,
+      tipo_massima: null,
       numero_sentenza: "123",
       dataSentenza: "2025-01-01",
       data_sentenza: null,

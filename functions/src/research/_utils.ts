@@ -98,7 +98,9 @@ export const calculateMatchScore = (targetText: string, kwObjects: any[], docDat
 
   if (docData) {
     const organo = String(docData.organo_giudicante || "").toUpperCase();
-    if (organo.includes("UNITE")) {
+    // Le Sezioni Unite sono in `sezione` ("SEZIONI UNITE CIVILI"); l'organo è sempre "CORTE DI CASSAZIONE".
+    const sezione = String(docData.sezione || "").toUpperCase();
+    if (organo.includes("UNITE") || sezione.includes("SEZIONI UNITE")) {
       authorityBonus = 0.06;
     } else if (organo.includes("CASSAZIONE")) {
       authorityBonus = 0.02;

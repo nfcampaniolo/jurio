@@ -40,6 +40,17 @@ describe("VectorSearch Service Suite", () => {
     mockGetVectorSearchUrl.mockReturnValue("https://api.vectorsearch.test/query");
   });
 
+  test("chiede il riordino AI solo quando richiesto", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ status: "SUCCESS" }) });
+
+    await vectorSearch("mutuo", [], 10, { rerank: true });
+    await vectorSearch("mutuo", [], 10);
+
+    const bodies = mockFetch.mock.calls.map(([, init]) => JSON.parse((init as { body: string }).body));
+    expect(bodies[0].rerank).toBe(true);
+    expect(bodies[1]).not.toHaveProperty("rerank");
+  });
+
   test("esegue con successo la ricerca vettoriale e restituisce i risultati normalizzati", async () => {
     const mockApiResponse = {
       ids: ["id_1", "id_2"],

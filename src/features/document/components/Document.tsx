@@ -243,6 +243,13 @@ export const Document: React.FC<Props> = ({ documento }) => {
         </div>
       )}
 
+      {/* Motivo della pertinenza (riordino AI della ricerca) */}
+      {isGiurisprudenza && documento.motivo_pertinenza && (
+        <p className="mt-4 text-xs sm:text-sm text-(--color-muted) font-light wrap-break-word">
+          <span className="font-semibold text-(--color-text)">Perché è pertinente (AI):</span> {documento.motivo_pertinenza}
+        </p>
+      )}
+
       {/* Massima */}
       {isGiurisprudenza && (documento.highlighted_massima || documento.highlighted_fattispecie || documento.massima) && (
         <div className="mt-4 text-sm sm:text-base text-(--color-text) font-light wrap-break-word leading-relaxed">
