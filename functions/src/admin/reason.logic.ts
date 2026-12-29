@@ -9,10 +9,39 @@ import { logSafeError } from "../_logging";
 import { anonymizeSentenceFields } from "../privacy/sentenceAnonymization";
 import { partySurnamesOf } from "../mpc/anonimizza";
 
+// La funzione ha 300 secondi in tutto: la somma dei due limiti deve restare sotto.
+const DEEPSEEK_TIMEOUT_MS = 75_000;
+const OPENAI_TIMEOUT_MS = 150_000;
+/** Dopo un timeout di DeepSeek si va direttamente su OpenAI per questo tempo (memoria della singola istanza). */
+const DEEPSEEK_COOLDOWN_MS = 10 * 60_000;
+
+let deepseekPausedUntil = 0;
+
+class ProviderTimeoutError extends Error {}
+
+/**
+ * Limite di tempo sull'intera chiamata, lettura del corpo e tentativi interni dell'SDK compresi.
+ * L'opzione `timeout` dell'SDK non basta: si disattiva all'arrivo degli header, mentre DeepSeek sotto carico
+ * risponde subito 200 e poi invia righe vuote anche per 10 minuti.
+ */
+async function withDeadline<T>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await call(controller.signal);
+  } catch (error) {
+    if (controller.signal.aborted) throw new ProviderTimeoutError("Tempo massimo superato");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function generateMassimazioneJson(
   client: OpenAI,
   model: string,
-  question: string
+  question: string,
+  signal: AbortSignal
 ): Promise<Record<string, unknown>> {
   const response = await client.chat.completions.create({
     model,
@@ -21,7 +50,7 @@ async function generateMassimazioneJson(
       { role: "user", content: `${PROMPT_MASSIMAZIONE}\n\nTESTO DA ANALIZZARE:\n${question}` },
     ],
     response_format: { type: "json_object" },
-  });
+  }, { signal });
 
   const rawContent = response.choices[0]?.message?.content ?? "";
   const cleanJson = rawContent.replace(/```json/gi, "").replace(/```/g, "").trim();
@@ -63,23 +92,34 @@ export async function executeReasoningAdmin(req: Request, res: Response): Promis
     let modelUsed = "";
 
     // 5. Chiamate LLM Multi-Provider
-    // TENTATIVO 1: DEEPSEEK
-    try {
-      if (!process.env.DEEPSEEK_API_KEY) throw new Error("DEEPSEEK_API_KEY mancante");
+    // TENTATIVO 1: DEEPSEEK (saltato se è andato in timeout da poco e OpenAI è disponibile)
+    const skipDeepseek = Boolean(process.env.OPENAI_API_KEY) && Date.now() < deepseekPausedUntil;
+    if (!skipDeepseek) {
+      try {
+        if (!process.env.DEEPSEEK_API_KEY) throw new Error("DEEPSEEK_API_KEY mancante");
 
-      const dsClient = new OpenAI({
-        apiKey: process.env.DEEPSEEK_API_KEY,
-        baseURL: "https://api.deepseek.com",
-      });
+        const dsClient = new OpenAI({
+          apiKey: process.env.DEEPSEEK_API_KEY,
+          baseURL: "https://api.deepseek.com",
+        });
 
-      parsedJson = await generateMassimazioneJson(dsClient, "deepseek-chat", question);
-      providerUsed = "deepseek";
-      modelUsed = "deepseek-chat";
+        parsedJson = await withDeadline(DEEPSEEK_TIMEOUT_MS, (signal) =>
+          generateMassimazioneJson(dsClient, "deepseek-chat", question, signal)
+        );
+        providerUsed = "deepseek";
+        modelUsed = "deepseek-chat";
+      } catch (dsError) {
+        if (dsError instanceof ProviderTimeoutError) {
+          deepseekPausedUntil = Date.now() + DEEPSEEK_COOLDOWN_MS;
+          logSafeError("REASONING_DEEPSEEK_TIMEOUT_FALLING_BACK_TO_OPENAI", dsError);
+        } else {
+          logSafeError("REASONING_DEEPSEEK_FAILED_FALLING_BACK_TO_OPENAI", dsError);
+        }
+      }
+    }
 
-    } catch (dsError) {
-      logSafeError("REASONING_DEEPSEEK_FAILED_FALLING_BACK_TO_OPENAI", dsError);
-      
-      // TENTATIVO 2: OPENAI FALLBACK
+    // TENTATIVO 2: OPENAI FALLBACK
+    if (!providerUsed) {
       if (!process.env.OPENAI_API_KEY) {
         console.error("[JURIO-REASONING-ADMIN] OPENAI_API_KEY mancante. Impossibile eseguire fallback.");
         res.status(500).json({ error: "Internal Server Error" });
@@ -87,7 +127,9 @@ export async function executeReasoningAdmin(req: Request, res: Response): Promis
       }
 
       const oaClient = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-      parsedJson = await generateMassimazioneJson(oaClient, "gpt-4o-mini", question);
+      parsedJson = await withDeadline(OPENAI_TIMEOUT_MS, (signal) =>
+        generateMassimazioneJson(oaClient, "gpt-4o-mini", question, signal)
+      );
       providerUsed = "openai_fallback";
       modelUsed = "gpt-4o-mini";
     }
