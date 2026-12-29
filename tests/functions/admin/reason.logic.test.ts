@@ -62,7 +62,10 @@ describe("admin reasoning endpoint", () => {
 
     // Assert
     expect(mocks.validate).toHaveBeenCalledWith("admin-uid", "admin", expect.any(Object));
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ model: "deepseek-chat" }));
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "deepseek-chat" }),
+      { signal: expect.any(AbortSignal) },
+    );
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
       message: { summary: "ok" }, status: "SENT_BY_BOT", model: "deepseek-chat", provider: "deepseek",
